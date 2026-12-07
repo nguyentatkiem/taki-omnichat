@@ -1,0 +1,25 @@
+# Bí mật — KHÔNG BAO GIỜ commit
+.env
+.env.*
+!.env.example
+!.env.*.example
+**/backend/.env
+*.pem
+*.key
+*.dump
+*.sql.gz
+_migration/
+
+# Phụ thuộc & build
+node_modules/
+dist/
+.turbo/
+coverage/
+
+# Dữ liệu chạy thật (Postgres, phiên Zalo, log)
+data/
+**/data/pgdata/
+*.log
+
+# Máy
+.DS_Store

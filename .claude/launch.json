@@ -1,0 +1,47 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "ngu-phai-offline",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "8731",
+        "--bind",
+        "127.0.0.1",
+        "--directory",
+        "/Users/nguyenkiem/Projects/ngu-phai-tranh-hung"
+      ],
+      "port": 8731
+    },
+    {
+      "name": "ngu-phai-app-www",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "8732",
+        "--bind",
+        "127.0.0.1",
+        "--directory",
+        "/Users/nguyenkiem/Projects/ngu-phai-app/www"
+      ],
+      "port": 8732
+    },
+    {
+      "name": "takikit-out",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "3731",
+        "--bind",
+        "127.0.0.1",
+        "--directory",
+        "/Users/nguyenkiem/Projects/takikit/out"
+      ],
+      "port": 3731
+    }
+  ]
+}
