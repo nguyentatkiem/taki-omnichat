@@ -1,4 +1,4 @@
-<!-- Đã sửa bởi TAKI Academy — 07/12/2026 — GĐ2: đổi chip kênh thì tải lại danh sách ngay. -->
+<!-- Đã sửa bởi TAKI Academy — 07/12/2026 — GĐ2: đổi chip kênh thì tải lại danh sách ngay; gửi tin lỗi thì báo (trước đây im lặng). -->
 <template>
   <MobileChatView v-if="isMobile" />
   <div v-else class="smax-chat-grid">
@@ -58,7 +58,7 @@
       :typing-users="currentTypers"
       :show-contact-panel="showContactPanel"
       class="smax-msg-col"
-      @send="sendMessage"
+      @send="onSend"
       @ask-ai="generateAiSuggestion"
       @toggle-contact-panel="showContactPanel = !showContactPanel"
       @add-reaction="onAddReaction"
@@ -273,6 +273,17 @@ async function onRemoveReaction(msgId: string, reaction: string) {
   await removeReaction(selectedConvId.value, msgId, reaction);
 }
 const toast = useToast();
+
+/** GĐ2: gửi tin — báo lỗi thay vì im lặng (kênh mới: cửa sổ 24h, Gateway lỗi…; Zalo: nick mất kết nối…). */
+async function onSend(content: string, replyMessageId?: string | null, styles?: Array<{ st: string; start: number; len: number }>) {
+  try {
+    const m = await sendMessage(content, replyMessageId, styles);
+    if (m?.sendStatus === 'failed') toast.push(`Gửi lỗi: ${m.sendError || 'kênh từ chối'}`, 'error', 5000);
+  } catch (err) {
+    const msg = (err as { response?: { data?: { error?: string } } }).response?.data?.error;
+    toast.push(`Chưa gửi được: ${msg || 'lỗi mạng, thử lại'}`, 'error', 5000);
+  }
+}
 
 async function onDeleteMessage(msgId: string) {
   if (!selectedConvId.value) return;

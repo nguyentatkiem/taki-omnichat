@@ -1,3 +1,4 @@
+// Đã sửa bởi TAKI Academy — 07/12/2026 — GĐ2: hàm gửi trả về tin đã gửi (không còn void) → nới kiểu tham số.
 import { ref, computed, watch } from 'vue';
 
 interface PendingMessage {
@@ -47,7 +48,7 @@ export function useOfflineQueue() {
     });
   }
 
-  async function flush(sendFn: (conversationId: string, content: string) => Promise<void>) {
+  async function flush(sendFn: (conversationId: string, content: string) => Promise<unknown>) {
     if (flushing) return;
     flushing = true;
     try {

@@ -1,4 +1,4 @@
-// Đã sửa bởi TAKI Academy — 07/12/2026 — GĐ2: danh sách hội thoại gồm kênh ngoài Zalo + lọc theo kênh (conversation-scope); hội thoại kênh ngoài Zalo (zaloAccountId rỗng) — bỏ qua phần riêng Zalo; gửi tin/ảnh kênh mới trả 422 tới khi xong bước gửi tin GĐ2.
+// Đã sửa bởi TAKI Academy — 07/12/2026 — GĐ2: danh sách hội thoại gồm kênh ngoài Zalo + lọc theo kênh (conversation-scope); hội thoại kênh ngoài Zalo (zaloAccountId rỗng) — bỏ qua phần riêng Zalo; gửi tin kênh mới rẽ sang Gateway (channel-send, bước 7 — nhánh Zalo giữ nguyên); gửi ảnh kênh mới vẫn 422.
 /**
  * chat-routes.ts — REST API for conversations and messages.
  * All routes require JWT auth and are scoped to the user's org.
@@ -9,6 +9,7 @@ import { authMiddleware } from '../auth/auth-middleware.js';
 import { requireZaloAccess } from '../zalo/zalo-access-middleware.js';
 import { channelFilter, memberScope, visibleConversations } from '../channels/conversation-scope.js';
 import { readableChannelAccountIds } from '../channels/channel-access.js';
+import { ChannelSendRejected, sendToChannel } from '../channels/channel-send.js';
 import { zaloPool } from '../zalo/zalo-pool.js';
 import { zaloRateLimiter } from '../zalo/zalo-rate-limiter.js';
 import { logger } from '../../shared/utils/logger.js';
@@ -820,8 +821,19 @@ export async function chatRoutes(app: FastifyInstance) {
     });
     if (!conversation) return reply.status(404).send({ error: 'Conversation not found' });
     if (!conversation.zaloAccountId || !conversation.zaloAccount) {
-      // GĐ2: nhánh gửi qua Gateway cho kênh mới làm ở bước 7 — tới lúc đó báo rõ, không gửi.
-      return reply.status(422).send({ error: 'Chưa hỗ trợ gửi tin cho kênh này', code: 'NOT_ZALO' });
+      // GĐ2 bước 7: kênh ngoài Zalo → Gateway → Chatwoot. Văn bản thuần (styles/trích dẫn chưa hỗ trợ).
+      // Quyền gửi đã kiểm ở requireZaloAccess('chat') theo ChannelAccountAccess.
+      try {
+        const io = (app as any).io as Server | undefined;
+        return await sendToChannel(
+          { conversationId: id, orgId: user.orgId, userId: user.id, content },
+          { emit: (orgId, event, payload) => io?.to(`org:${orgId}`).emit(event, payload) },
+        );
+      } catch (err) {
+        if (err instanceof ChannelSendRejected) return reply.status(err.status).send({ error: err.message, code: err.code });
+        logger.error('[chat] gửi tin kênh mới lỗi:', err);
+        return reply.status(500).send({ error: 'Không gửi được tin' });
+      }
     }
 
     const instance = zaloPool.getInstance(conversation.zaloAccountId);

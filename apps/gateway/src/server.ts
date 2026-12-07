@@ -2,12 +2,13 @@
  * HTTP của Channel Gateway — chỉ nghe 127.0.0.1.
  *   GET  /health          tình trạng Gateway + từng adapter
  *   POST /send            gửi tin ra kênh (token nội bộ) — body: { channelType, ...SendRequest }
+ *                         GĐ 2: kênh ngoài Zalo chống gửi trùng theo idempotencyKey (Zalo đã chống ở CRM)
  *   GET  /ledger/:day     sổ đối soát của một ngày (token nội bộ) — ?ids=1 để lấy danh sách id
  *   POST /hooks/chatwoot  webhook Chatwoot có chữ ký (GĐ 2) — xem chatwoot-hook.ts
  */
 import { createHash, timingSafeEqual } from 'node:crypto';
 import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
-import { CHANNEL_TYPES, ChannelSendError, sendRequestSchema, type ChannelAdapter, type ChannelType } from '@opc/channel-sdk';
+import { CHANNEL_TYPES, ChannelSendError, sendRequestSchema, type ChannelAdapter, type ChannelType, type SendResult } from '@opc/channel-sdk';
 import { z } from 'zod';
 import { registerChatwootHook, type ChatwootHookDeps } from './chatwoot-hook.ts';
 import type { Ledger } from './ledger.ts';
@@ -21,7 +22,23 @@ export interface ServerDeps {
   logger?: boolean;
   /** GĐ 2: nhận webhook Chatwoot. Không đặt = không có route. */
   chatwootHook?: ChatwootHookDeps;
+  /** GĐ 2: chống gửi trùng cho kênh ngoài Zalo. Không đặt = không chống (chỉ dùng trong test cũ). */
+  sendIdempotency?: SendIdempotency;
 }
+
+/**
+ * Sổ chống gửi trùng: giữ chỗ khoá trước khi gửi, ghi kết quả khi xong.
+ * Lỗi CHẮC CHẮN chưa gửi (retryable/permanent) → nhả khoá cho gửi lại; lỗi KHÔNG RÕ → giữ khoá (không gửi đôi).
+ */
+export interface SendIdempotency {
+  claim(key: string): Promise<boolean>;
+  get(key: string): Promise<SendResult | 'pending' | null>;
+  done(key: string, result: SendResult): Promise<void>;
+  release(key: string): Promise<void>;
+}
+
+/** Kênh đã có chống trùng riêng ở phía CRM (GĐ 1) — giữ nguyên hành vi. */
+const IDEMPOTENT_ELSEWHERE = new Set<ChannelType>(['zalo_personal']);
 
 const STATUS_BY_KIND: Record<ChannelSendError['kind'], number> = { retryable: 503, permanent: 422, ambiguous: 409 };
 
@@ -55,11 +72,20 @@ export function buildServer(deps: ServerDeps): FastifyInstance {
     if (!body.success) return reply.status(400).send({ error: z.prettifyError(body.error) });
     const adapter = deps.adapters.get(head.data.channelType);
     if (!adapter) return reply.status(501).send({ error: `Chưa có adapter cho kênh ${head.data.channelType}` });
+    const idem = IDEMPOTENT_ELSEWHERE.has(head.data.channelType) ? undefined : deps.sendIdempotency;
+    const key = `${head.data.channelType}:${body.data.idempotencyKey}`;
+    if (idem && !(await idem.claim(key))) {
+      const prev = await idem.get(key);
+      if (prev && prev !== 'pending') return { ...prev, duplicate: true };
+      return reply.status(409).send({ error: 'Tin này đã được gửi trước đó nhưng chưa rõ kết quả — không gửi lại', kind: 'ambiguous' });
+    }
     try {
       const result = await adapter.send({ id: body.data.channelAccountId, orgId: '', type: head.data.channelType, config: {} }, body.data);
+      await idem?.done(key, result);
       return result;
     } catch (err) {
       if (err instanceof ChannelSendError) {
+        if (err.kind !== 'ambiguous') await idem?.release(key);
         return reply.status(STATUS_BY_KIND[err.kind]).send({ error: err.message, kind: err.kind, upstreamStatus: err.status });
       }
       req.log.error(err);

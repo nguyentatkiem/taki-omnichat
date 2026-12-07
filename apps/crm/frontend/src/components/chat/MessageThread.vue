@@ -1,4 +1,4 @@
-<!-- Đã sửa bởi TAKI Academy — 07/12/2026 — GĐ2: đầu khung chat ghi kênh, ẩn tính năng riêng Zalo với kênh khác, cảnh báo cửa sổ 24h, thông báo chưa gửi được kênh mới. -->
+<!-- Đã sửa bởi TAKI Academy — 07/12/2026 — GĐ2: đầu khung chat ghi kênh, ẩn tính năng riêng Zalo với kênh khác, cảnh báo cửa sổ 24h; bước 7: trả lời kênh mới ngay tại đây (văn bản), khoá ô nhập khi cửa sổ 24h đã đóng. -->
 <!-- Đã sửa bởi TAKI Academy (09/2026): thêm tính năng AI trả lời tự động. Xem NGUON-GOC.md. -->
 <template>
   <div
@@ -389,17 +389,9 @@
         </template>
       </div>
 
-      <!-- GĐ2: chưa gửi được từ OmniChat cho kênh ngoài Zalo (bật ở bước gửi tin qua Gateway) -->
-      <div v-if="!isZaloConv" class="channel-send-pending" role="note">
-        <span class="csp-dot" :style="{ background: channelInfo?.background }"></span>
-        <div>
-          <div class="csp-title">Tin {{ channelInfo?.label || 'kênh này' }} đã về đây — trả lời từ OmniChat sẽ bật ở bước tiếp theo</div>
-          <div class="csp-sub">Trong lúc chờ, nhân viên trả lời khách trong trang quản trị Chatwoot; tin trả lời vẫn hiện lại ở đây.</div>
-        </div>
-      </div>
-
-      <!-- ════════ Input area: toolbar trên textarea (Smax-style) ════════ -->
-      <div v-else class="input-area">
+      <!-- ════════ Input area: toolbar trên textarea (Smax-style) ════════
+           GĐ2: kênh ngoài Zalo gửi qua Gateway → Chatwoot (văn bản). Cửa sổ 24h đóng → ẩn ô nhập (banner đỏ ở trên đã giải thích). -->
+      <div v-if="!messageWindow?.closed" class="input-area">
         <!-- CRM tag pills (Smax-style) — chỉ KH chat 1-1, ẩn ở group -->
         <TagCrmBar
           v-if="conversation.contact && conversation.threadType === 'user'"
@@ -422,19 +414,21 @@
         <div class="input-toolbar-top">
           <!-- Group 1: Media -->
           <StickerPicker v-if="isZaloConv" @select="onSendSticker" />
-          <button class="icon-tool" title="Gửi ảnh" @click="onPickImage">
+          <!-- GĐ2: ảnh/tệp cho kênh mới chưa làm (backend trả 422) → ẩn nút -->
+          <button v-if="isZaloConv" class="icon-tool" title="Gửi ảnh" @click="onPickImage">
             <ImageIcon :size="18" :stroke-width="1.5" />
           </button>
-          <button class="icon-tool" title="Gửi file" @click="onPickFile">
+          <button v-if="isZaloConv" class="icon-tool" title="Gửi file" @click="onPickFile">
             <PaperclipIcon :size="18" :stroke-width="1.5" />
           </button>
-          <span class="toolbar-divider"></span>
+          <span v-if="isZaloConv" class="toolbar-divider"></span>
 
           <!-- Group 2: Contact / format -->
           <button v-if="isZaloConv" class="icon-tool" title="Gửi danh thiếp" @click="todoToast('Danh thiếp')">
             <ContactIcon :size="18" :stroke-width="1.5" />
           </button>
           <button
+            v-if="isZaloConv"
             class="icon-tool"
             :class="{ active: formatBarVisible }"
             :title="formatBarVisible ? 'Ẩn định dạng văn bản' : 'Hiện định dạng văn bản (B I U S ...)'"
@@ -482,6 +476,21 @@
             />
           </div>
           </NickAvatarLock>
+          <!-- GĐ2: kênh mới — gửi từ hộp thư kênh (vd Fanpage TAKI Academy) -->
+          <div
+            v-else-if="channelInfo"
+            class="nick-avatar-halo"
+            :title="`Tin nhắn này được gửi qua ${channelInfo.label}${conversation.channelAccount?.displayName ? ' · ' + conversation.channelAccount.displayName : ''}`"
+          >
+            <Avatar
+              :src="null"
+              :name="conversation.channelAccount?.displayName || channelInfo.label"
+              :size="36"
+              :gradient-seed="conversation.channelAccount?.id || channelInfo.key"
+              :platform="channelInfo.key"
+              class="sender-nick-avatar"
+            />
+          </div>
 
           <div class="editor-wrap" :class="{ 'editor-locked': !privacyVisibility.canSendInConv(conversation) }">
             <QuickTemplatePopup
@@ -1640,6 +1649,8 @@ function onOpenNote() {
   toast.push('Mở ghi chú nhanh ở panel bên phải');
 }
 const inputPlaceholder = computed(() => {
+  // GĐ2: kênh ngoài Zalo — nói rõ tin đi đâu.
+  if (!isZaloConv.value && channelInfo.value) return `Trả lời qua ${channelInfo.value.label}… ("/" template)`;
   // Bỏ "Đang nhắn từ nick" vì đã có avatar nick bên trái input — gọn hơn.
   // Hint phím tắt giữ ngắn gọn.
   return 'Gõ tin nhắn… ("/" template, "@" mention, "#" tag)';
@@ -1990,7 +2001,8 @@ onMounted(() => window.addEventListener('chat:insert-suggestion', onInsertSugges
 onBeforeUnmount(() => window.removeEventListener('chat:insert-suggestion', onInsertSuggestionEvent));
 
 function onTypingEvent() {
-  emit('typing');
+  // GĐ2: "đang gõ" là tính năng Zalo (API 422 với kênh khác) → chỉ phát cho hội thoại Zalo.
+  if (isZaloConv.value) emit('typing');
   const value = inputText.value;
   if (value === '/' || /\s\/$/.test(value)) {
     showTemplatePopup.value = true;
@@ -2024,6 +2036,20 @@ function handleSend() {
   const rich = (editorRef.value as any)?.getRichPayload?.() || { text: inputText.value, styles: [] };
   const textToSend = rich.text || inputText.value;
   const styles = Array.isArray(rich.styles) && rich.styles.length > 0 ? rich.styles : undefined;
+
+  // GĐ2: kênh ngoài Zalo — văn bản thuần (không định dạng, không trích dẫn), kiểm độ dài trước khi xoá ô nhập.
+  if (!isZaloConv.value) {
+    const max = channelInfo.value?.maxText;
+    if (max && textToSend.trim().length > max) {
+      toast.push(`${channelInfo.value?.label} chỉ nhận tin tối đa ${max} ký tự (đang ${textToSend.trim().length}) — chia nhỏ giúp em`, 'error', 4500);
+      return;
+    }
+    emit('send', textToSend, null, undefined);
+    inputText.value = '';
+    editorRef.value?.clear();
+    emit('cancel-reply-edit');
+    return;
+  }
 
   if (props.editingMessage) {
     emit('edit-message', props.editingMessage.id, textToSend);
@@ -2144,14 +2170,6 @@ watch(() => props.editingMessage?.id, async (id) => {
 }
 .channel-window-banner.closed { background: #FEF2F2; border-color: #FECACA; color: #B91C1C; }
 .cwb-icon { font-size: 14px; }
-.channel-send-pending {
-  display: flex; align-items: flex-start; gap: 10px;
-  margin: 6px 12px 12px; padding: 12px 14px;
-  background: #F7F8FA; border: 1px dashed #CBD5E1; border-radius: 10px;
-}
-.csp-dot { width: 10px; height: 10px; border-radius: 50%; margin-top: 4px; flex-shrink: 0; }
-.csp-title { font-size: 13px; font-weight: 600; color: #0F172A; }
-.csp-sub { font-size: 12px; color: #64748B; margin-top: 2px; }
 
 .message-thread {
   display: flex; flex-direction: column;

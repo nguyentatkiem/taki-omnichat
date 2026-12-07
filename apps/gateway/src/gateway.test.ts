@@ -106,3 +106,64 @@ describe('HTTP', () => {
     expect(r.json()).toEqual({ day: '2026-12-07', total: 1, byAccount: { 'ca-1': 1 }, ids: { 'ca-1': ['m-1'] } });
   });
 });
+
+describe('HTTP /send — chống gửi trùng kênh ngoài Zalo (GĐ 2)', () => {
+  function memIdem() {
+    const m = new Map<string, unknown>();
+    return {
+      m,
+      claim: vi.fn(async (k: string) => (m.has(k) ? false : (m.set(k, 'pending'), true))),
+      get: vi.fn(async (k: string) => (m.get(k) ?? null) as never),
+      done: vi.fn(async (k: string, r: unknown) => { m.set(k, r); }),
+      release: vi.fn(async (k: string) => { m.delete(k); }),
+    };
+  }
+  function setup() {
+    const send = vi.fn(async () => ({ externalMessageId: '9001', sentAt: '2026-12-07T03:00:00.000Z' }));
+    const mk = (type: ChannelAdapter['type']): ChannelAdapter => ({
+      type, capabilities: { groups: false, reactions: false, stickers: false, edit: false, recall: false, readReceipt: false, typing: false },
+      start: async () => {}, stop: async () => {}, send, health: async () => 'ok',
+    });
+    const idem = memIdem();
+    const app = buildServer({
+      adapters: new Map([['webchat', mk('webchat')], ['zalo_personal', mk('zalo_personal')]]),
+      ledger: new Ledger(fakeRedis()), internalToken: 'tok', busStatus: () => 'ready', sendIdempotency: idem,
+    });
+    return { app, send, idem };
+  }
+  const H = { 'x-opc-internal-token': 'tok' };
+  const body = { channelType: 'webchat', channelAccountId: 'chatwoot:1:inbox:3', externalThreadId: '3:11', text: 'Chào chị', idempotencyKey: 'msg-0001-abcd', origin: 'human' };
+
+  it('gửi 2 lần cùng khoá → kênh chỉ nhận 1 lần, lần 2 trả lại kết quả cũ', async () => {
+    const { app, send } = setup();
+    const a = await app.inject({ method: 'POST', url: '/send', payload: body, headers: H });
+    const b = await app.inject({ method: 'POST', url: '/send', payload: body, headers: H });
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(a.json()).toEqual({ externalMessageId: '9001', sentAt: '2026-12-07T03:00:00.000Z' });
+    expect(b.json()).toMatchObject({ externalMessageId: '9001', duplicate: true });
+  });
+
+  it('đang gửi dở (chưa rõ) → lần 2 bị chặn 409, không gửi đôi', async () => {
+    const { app, send, idem } = setup();
+    idem.m.set('webchat:msg-0001-abcd', 'pending');
+    const r = await app.inject({ method: 'POST', url: '/send', payload: body, headers: H });
+    expect(r.statusCode).toBe(409);
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it('lỗi chắc chắn chưa gửi → nhả khoá (gửi lại được); lỗi không rõ → giữ khoá', async () => {
+    const { app, send, idem } = setup();
+    send.mockRejectedValueOnce(new ChannelSendError('mạng', 'retryable'));
+    expect((await app.inject({ method: 'POST', url: '/send', payload: body, headers: H })).statusCode).toBe(503);
+    expect(idem.m.has('webchat:msg-0001-abcd')).toBe(false);
+    send.mockRejectedValueOnce(new ChannelSendError('có thể đã gửi', 'ambiguous'));
+    expect((await app.inject({ method: 'POST', url: '/send', payload: body, headers: H })).statusCode).toBe(409);
+    expect(idem.m.get('webchat:msg-0001-abcd')).toBe('pending');
+  });
+
+  it('Zalo giữ nguyên hành vi GĐ 1 (chống trùng ở CRM, không dùng sổ của Gateway)', async () => {
+    const { app, idem } = setup();
+    await app.inject({ method: 'POST', url: '/send', payload: { ...body, channelType: 'zalo_personal' }, headers: H });
+    expect(idem.claim).not.toHaveBeenCalled();
+  });
+});

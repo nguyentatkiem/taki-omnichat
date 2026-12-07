@@ -555,7 +555,7 @@ export function useChat() {
 
   async function sendMessage(content: string, replyMessageId?: string | null, styles?: Array<{ st: string; start: number; len: number }>) {
     if (!selectedConvId.value || !content.trim()) return;
-    await sendMessageTo(selectedConvId.value, content, replyMessageId, styles);
+    return sendMessageTo(selectedConvId.value, content, replyMessageId, styles);
   }
 
   /** Insert message vào messages.value đúng vị trí — primary key zaloMsgIdNum (Zalo Snowflake),
@@ -578,7 +578,7 @@ export function useChat() {
     arr.splice(lo, 0, msg);
   }
 
-  async function sendMessageTo(conversationId: string, content: string, replyMessageId?: string | null, styles?: Array<{ st: string; start: number; len: number }>) {
+  async function sendMessageTo(conversationId: string, content: string, replyMessageId?: string | null, styles?: Array<{ st: string; start: number; len: number }>): Promise<Message | undefined> {
     if (!content.trim()) return;
     sendingMsg.value = true;
     try {
@@ -592,6 +592,7 @@ export function useChat() {
           insertMessageSorted(res.data);
         }
       }
+      return res.data as Message;
     } catch (err) {
       console.error('Failed to send message:', err);
       throw err;

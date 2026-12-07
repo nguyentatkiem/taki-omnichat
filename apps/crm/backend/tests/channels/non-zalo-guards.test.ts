@@ -25,8 +25,8 @@ beforeEach(() => {
   prismaMock.conversation.findFirst.mockResolvedValue(WEB_CONV);
 });
 
-describe('gửi tin vào hội thoại kênh mới (trước bước gửi qua Gateway)', () => {
-  it('POST /conversations/:id/messages → 422 NOT_ZALO, không chạm nick Zalo nào', async () => {
+describe('gửi tin vào hội thoại kênh mới rẽ sang Gateway, không vào đường Zalo', () => {
+  it('POST /conversations/:id/messages → nhánh kênh mới (chưa gắn tài khoản kênh → 422 NO_CHANNEL), không chạm nick Zalo nào', async () => {
     vi.doMock('../../src/modules/zalo/zalo-access-middleware.js', () => ({ requireZaloAccess: () => async () => {} }));
     const { chatRoutes } = await import('../../src/modules/chat/chat-routes.js');
     const app = Fastify();
@@ -34,7 +34,8 @@ describe('gửi tin vào hội thoại kênh mới (trước bước gửi qua G
     await app.register(chatRoutes);
     const r = await app.inject({ method: 'POST', url: '/api/v1/conversations/conv-web/messages', payload: { content: 'chào' } });
     expect(r.statusCode).toBe(422);
-    expect(r.json().code).toBe('NOT_ZALO');
+    expect(r.json().code).toBe('NO_CHANNEL');
+    expect(zaloPoolMock.getApi).not.toHaveBeenCalled();
     expect(zaloPoolMock.getInstance).not.toHaveBeenCalled();
     await app.close();
     vi.doUnmock('../../src/modules/zalo/zalo-access-middleware.js');

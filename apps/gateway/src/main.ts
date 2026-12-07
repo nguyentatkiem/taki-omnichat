@@ -3,7 +3,7 @@
  *
  * - Worker đọc hàng đợi `channel-inbound` (ZL CRM relay + adapter khác phát vào) → kiểm hợp đồng → ghi sổ
  *   → (AGENT_INBOUND_ENABLED=1) chuyển tin khách sang `agent-inbound` cho AI.
- * - HTTP 127.0.0.1:3210: /health, /send, /ledger/:day, /hooks/chatwoot (GĐ 2).
+ * - HTTP 127.0.0.1:3210: /health, /send (GĐ 2: chống gửi trùng theo idempotencyKey), /ledger/:day, /hooks/chatwoot (GĐ 2).
  * - GĐ 2: worker `chatwoot-events` đưa tin Chatwoot (chat web, Messenger, Instagram) vào ZL CRM;
  *   adapter Chatwoot gửi tin ra. Bật khi đặt đủ CHATWOOT_* trong .env.
  */
@@ -97,8 +97,23 @@ if (chatwootOn) {
   chatwootWorker.on('failed', (job, err) => console.error(`[gateway] sự kiện Chatwoot ${job?.id} lỗi (lần ${job?.attemptsMade}): ${err.message}`));
 }
 
+// GĐ 2: chống gửi trùng tin kênh ngoài Zalo — khoá = <kênh>:<id tin CRM>, giữ 24 giờ.
+const IDEM_TTL_S = 86_400;
+const idemKey = (k: string) => `opc:idem:send:${k}`;
+const sendIdempotency = {
+  claim: async (k: string) => (await redis.set(idemKey(k), 'pending', 'EX', IDEM_TTL_S, 'NX')) === 'OK',
+  get: async (k: string) => {
+    const v = await redis.get(idemKey(k));
+    if (!v) return null;
+    if (v === 'pending') return 'pending' as const;
+    try { return JSON.parse(v); } catch { return 'pending' as const; }
+  },
+  done: async (k: string, result: unknown) => { await redis.set(idemKey(k), JSON.stringify(result), 'EX', IDEM_TTL_S); },
+  release: async (k: string) => { await redis.del(idemKey(k)); },
+};
+
 const app = buildServer({
-  adapters, ledger, internalToken, busStatus: () => redis.status, logger: true,
+  adapters, ledger, internalToken, busStatus: () => redis.status, logger: true, sendIdempotency,
   chatwootHook: {
     secret: chatwootOn ? cw.webhookSecret : "", // thiếu cấu hình → route trả 503
     enqueue: async (jobId, payload) => {

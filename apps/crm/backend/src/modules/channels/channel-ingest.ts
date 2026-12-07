@@ -191,14 +191,20 @@ export async function ingestMessage(input: IngestInput, deps: IngestDeps = {}): 
       select: { id: true, conversationId: true, externalId: true, sendStatus: true },
     });
     if (own) {
-      if (!own.externalId || own.sendStatus === 'sending' || !own.sendStatus) {
+      // Chatwoot đã tạo tin mang opc_key của mình = tin ĐÃ ra kênh → chắc chắn 'sent',
+      // kể cả khi trước đó ghi 'failed'/'sending' vì Gateway hết giờ chờ (mục 2.3).
+      const markSent = !own.sendStatus || own.sendStatus === 'sending' || own.sendStatus === 'failed';
+      if (!own.externalId || markSent) {
         await db.message.update({
           where: { id: own.id },
           data: {
             ...(own.externalId ? {} : { externalId: input.externalMessageId }),
-            ...(own.sendStatus === 'sending' || !own.sendStatus ? { sendStatus: 'sent' } : {}),
+            ...(markSent ? { sendStatus: 'sent', sendError: null } : {}),
           },
         }).catch((err) => { if (!isUniqueViolation(err)) throw err; });
+        if (markSent) {
+          deps.emit?.(account.orgId, 'chat:message-status', { conversationId: own.conversationId, messageId: own.id, sendStatus: 'sent', sendError: null });
+        }
       }
       return { status: 'matched_outbound', messageId: own.id, conversationId: own.conversationId };
     }
@@ -278,7 +284,8 @@ export async function ingestMessage(input: IngestInput, deps: IngestDeps = {}): 
       where: { id: conv.id },
       data: {
         ...(newer ? { lastMessageAt: sentAt } : {}),
-        ...(input.historical ? {} : inbound ? { unreadCount: { increment: 1 }, isReplied: false } : { isReplied: true }),
+        // Nhân viên trả lời ngay trong Chatwoot cũng tính là đã đọc + đã trả lời.
+        ...(input.historical ? {} : inbound ? { unreadCount: { increment: 1 }, isReplied: false } : { isReplied: true, unreadCount: 0 }),
       },
     });
   }

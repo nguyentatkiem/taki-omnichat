@@ -16,13 +16,15 @@ export interface ChannelMeta {
   glyph: string;
   /** Có cửa sổ trả lời 24 giờ (Meta). */
   windowHours?: number;
+  /** Độ dài tối đa tin văn bản nền tảng nhận (khớp backend channel-send MAX_TEXT). */
+  maxText?: number;
 }
 
 export const CHANNELS: Record<ChannelKey, ChannelMeta> = {
   zalo:      { key: 'zalo',      label: 'Zalo',      background: '#0068FF', color: '#0068FF', glyph: 'Z' },
   webchat:   { key: 'webchat',   label: 'Chat web',  background: '#4F46E5', color: '#4F46E5', glyph: 'W' },
-  messenger: { key: 'messenger', label: 'Messenger', background: 'linear-gradient(135deg, #0099FF, #A033FF)', color: '#7B4BFF', glyph: 'M', windowHours: 24 },
-  instagram: { key: 'instagram', label: 'Instagram', background: 'linear-gradient(135deg, #F58529, #DD2A7B, #8134AF)', color: '#DD2A7B', glyph: 'IG', windowHours: 24 },
+  messenger: { key: 'messenger', label: 'Messenger', background: 'linear-gradient(135deg, #0099FF, #A033FF)', color: '#7B4BFF', glyph: 'M', windowHours: 24, maxText: 2000 },
+  instagram: { key: 'instagram', label: 'Instagram', background: 'linear-gradient(135deg, #F58529, #DD2A7B, #8134AF)', color: '#DD2A7B', glyph: 'IG', windowHours: 24, maxText: 1000 },
   whatsapp:  { key: 'whatsapp',  label: 'WhatsApp',  background: '#25D366', color: '#1FA855', glyph: 'W', windowHours: 24 },
   telegram:  { key: 'telegram',  label: 'Telegram',  background: '#229ED9', color: '#229ED9', glyph: 'T' },
   email:     { key: 'email',     label: 'Email',     background: '#64748B', color: '#64748B', glyph: '@' },
