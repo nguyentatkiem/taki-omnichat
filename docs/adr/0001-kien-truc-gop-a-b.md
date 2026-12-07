@@ -1,6 +1,6 @@
 # ADR 0001 — Kiến trúc gộp A+B: ZL CRM là màn hình chat trung tâm, Chatwoot chạy ẩn làm cổng kênh
 
-- Trạng thái: **Chấp nhận** (chủ dự án chọn gộp A+B ngày 07/12/2026)
+- Trạng thái: **Chấp nhận** (chủ dự án chọn gộp A+B ngày 07/12/2026; xác nhận lại sau GĐ1 cùng ngày: nâng cấp dần ZL CRM thành OmniChat, **không** dựng app mới rồi chuyển tính năng sang)
 - Tài liệu phương án: https://claude.ai/artifact/8F3DHjqZctbrnG5Df4iyyy
 
 ## Bối cảnh
