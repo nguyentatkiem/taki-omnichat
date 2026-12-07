@@ -8,6 +8,7 @@
     "start": "tsx --env-file-if-exists=.env src/main.ts"
   },
   "dependencies": {
+    "@opc/adapter-chatwoot": "workspace:*",
     "@opc/adapter-zalo-personal": "workspace:*",
     "@opc/channel-sdk": "workspace:*",
     "bullmq": "^5.76.10",

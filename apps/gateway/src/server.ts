@@ -3,11 +3,13 @@
  *   GET  /health          tình trạng Gateway + từng adapter
  *   POST /send            gửi tin ra kênh (token nội bộ) — body: { channelType, ...SendRequest }
  *   GET  /ledger/:day     sổ đối soát của một ngày (token nội bộ) — ?ids=1 để lấy danh sách id
+ *   POST /hooks/chatwoot  webhook Chatwoot có chữ ký (GĐ 2) — xem chatwoot-hook.ts
  */
 import { createHash, timingSafeEqual } from 'node:crypto';
 import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
 import { CHANNEL_TYPES, ChannelSendError, sendRequestSchema, type ChannelAdapter, type ChannelType } from '@opc/channel-sdk';
 import { z } from 'zod';
+import { registerChatwootHook, type ChatwootHookDeps } from './chatwoot-hook.ts';
 import type { Ledger } from './ledger.ts';
 
 export interface ServerDeps {
@@ -17,6 +19,8 @@ export interface ServerDeps {
   /** Tình trạng bus (Redis) cho /health. */
   busStatus: () => string;
   logger?: boolean;
+  /** GĐ 2: nhận webhook Chatwoot. Không đặt = không có route. */
+  chatwootHook?: ChatwootHookDeps;
 }
 
 const STATUS_BY_KIND: Record<ChannelSendError['kind'], number> = { retryable: 503, permanent: 422, ambiguous: 409 };
@@ -33,6 +37,7 @@ const sendBodySchema = z.object({ channelType: z.enum(CHANNEL_TYPES) }).passthro
 
 export function buildServer(deps: ServerDeps): FastifyInstance {
   const app = Fastify({ logger: deps.logger ?? false });
+  if (deps.chatwootHook) registerChatwootHook(app, deps.chatwootHook);
 
   app.get('/health', async () => {
     const adapters: Record<string, string> = {};

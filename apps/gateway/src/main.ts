@@ -3,12 +3,17 @@
  *
  * - Worker đọc hàng đợi `channel-inbound` (ZL CRM relay + adapter khác phát vào) → kiểm hợp đồng → ghi sổ
  *   → (AGENT_INBOUND_ENABLED=1) chuyển tin khách sang `agent-inbound` cho AI.
- * - HTTP 127.0.0.1:3210: /health, /send, /ledger/:day.
+ * - HTTP 127.0.0.1:3210: /health, /send, /ledger/:day, /hooks/chatwoot (GĐ 2).
+ * - GĐ 2: worker `chatwoot-events` đưa tin Chatwoot (chat web, Messenger, Instagram) vào ZL CRM;
+ *   adapter Chatwoot gửi tin ra. Bật khi đặt đủ CHATWOOT_* trong .env.
  */
 import { Queue, UnrecoverableError, Worker } from 'bullmq';
 import { Redis } from 'ioredis';
 import { QUEUES, type ChannelAdapter, type ChannelType } from '@opc/channel-sdk';
 import { createZaloPersonalAdapter } from '@opc/adapter-zalo-personal';
+import { CHATWOOT_CHANNELS, ChatwootClient, createChatwootAdapter } from '@opc/adapter-chatwoot';
+import { PermanentIngestError, processChatwootEvent } from './chatwoot-hook.ts';
+import { createCrmClient } from './crm-client.ts';
 import { ContractViolation, processInbound } from './inbound.ts';
 import { Ledger } from './ledger.ts';
 import { buildServer } from './server.ts';
@@ -58,13 +63,58 @@ const adapters = new Map<ChannelType, ChannelAdapter>([
   ['zalo_personal', createZaloPersonalAdapter({ crmUrl, internalToken })],
 ]);
 
-const app = buildServer({ adapters, ledger, internalToken, busStatus: () => redis.status, logger: true });
+// ── GĐ 2: Chatwoot ẩn ────────────────────────────────────────────────────────
+const cw = {
+  url: process.env.CHATWOOT_URL ?? '',
+  accountId: process.env.CHATWOOT_ACCOUNT_ID ?? '',
+  apiToken: process.env.CHATWOOT_API_TOKEN ?? '',
+  webhookSecret: process.env.CHATWOOT_WEBHOOK_SECRET ?? '',
+};
+const chatwootOn = Boolean(cw.url && cw.accountId && cw.apiToken && cw.webhookSecret);
+let chatwootQueue: Queue | null = null;
+let chatwootWorker: Worker | null = null;
+if (chatwootOn) {
+  const client = new ChatwootClient({ baseUrl: cw.url, accountId: cw.accountId, apiToken: cw.apiToken });
+  for (const type of CHATWOOT_CHANNELS) adapters.set(type, createChatwootAdapter({ type, client }));
+  chatwootQueue = new Queue(QUEUES.chatwootEvents, {
+    connection: redis,
+    defaultJobOptions: { attempts: 8, backoff: { type: 'exponential', delay: 3_000 }, removeOnComplete: { age: 7 * 86_400 }, removeOnFail: { age: 14 * 86_400 } },
+  });
+  const crm = createCrmClient({ crmUrl, internalToken });
+  // concurrency 1: giữ đúng thứ tự tin trong hội thoại; lưu lượng chat thấp nên đủ nhanh.
+  chatwootWorker = new Worker(
+    QUEUES.chatwootEvents,
+    async (job) => {
+      try {
+        return await processChatwootEvent(job.data, crm);
+      } catch (err) {
+        if (err instanceof PermanentIngestError) throw new UnrecoverableError(err.message);
+        throw err;
+      }
+    },
+    { connection: workerRedis, concurrency: 1 },
+  );
+  chatwootWorker.on('failed', (job, err) => console.error(`[gateway] sự kiện Chatwoot ${job?.id} lỗi (lần ${job?.attemptsMade}): ${err.message}`));
+}
+
+const app = buildServer({
+  adapters, ledger, internalToken, busStatus: () => redis.status, logger: true,
+  chatwootHook: {
+    secret: chatwootOn ? cw.webhookSecret : "", // thiếu cấu hình → route trả 503
+    enqueue: async (jobId, payload) => {
+      if (!chatwootQueue) throw new Error('Chatwoot chưa bật');
+      await chatwootQueue.add('event', payload, { jobId });
+    },
+  },
+});
 await app.listen({ host, port });
-console.log(`✅ Channel Gateway: http://${host}:${port} · bus ${busUrl.replace(/\/\/.*@/, '//*:*@')} · AI inbound ${agentEnabled ? 'BẬT' : 'tắt'}`);
+console.log(`✅ Channel Gateway: http://${host}:${port} · bus ${busUrl.replace(/\/\/.*@/, '//*:*@')} · AI inbound ${agentEnabled ? 'BẬT' : 'tắt'} · Chatwoot ${chatwootOn ? 'BẬT' : 'tắt (thiếu CHATWOOT_*)'}`);
 
 const shutdown = async () => {
   await app.close().catch(() => {});
   await worker.close().catch(() => {});
+  await chatwootWorker?.close().catch(() => {});
+  await chatwootQueue?.close().catch(() => {});
   await agentQueue?.close().catch(() => {});
   redis.disconnect();
   workerRedis.disconnect();

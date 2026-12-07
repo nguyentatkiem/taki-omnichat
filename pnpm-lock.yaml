@@ -181,6 +181,9 @@ importers:
 
   apps/gateway:
     dependencies:
+      '@opc/adapter-chatwoot':
+        specifier: workspace:*
+        version: link:../../packages/adapters/chatwoot
       '@opc/adapter-zalo-personal':
         specifier: workspace:*
         version: link:../../packages/adapters/zalo-personal
