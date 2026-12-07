@@ -7,10 +7,11 @@
 // start:
 //   1. Chatwoot ẩn (127.0.0.1:3100)             — infra/chatwoot (cần infra/chatwoot/.env)
 //   2. Redis cho Gateway (127.0.0.1:6380)        — infra/gateway
-//   3. Agentic AI + ZL CRM (`pnpm dev` trong apps/agent: 8787/5173 + 3000/5174, Postgres 5434)
-//      Bỏ qua bước 3 nếu cổng đang có hệ thống khác chạy (vd bản thật ở ~/TAKI-Agentic-AI)
+//   3. Channel Gateway (127.0.0.1:3210, GĐ 1)    — apps/gateway (cần apps/gateway/.env + `pnpm install` ở gốc)
+//   4. Agentic AI + ZL CRM (`pnpm dev` trong apps/agent: 8787/5173 + 3000/5174, Postgres 5434)
+//      Bỏ qua bước 4 nếu cổng đang có hệ thống khác chạy (vd bản thật ở ~/TAKI-Agentic-AI)
 //      hoặc thiếu apps/agent/.env, apps/crm/backend/.env, node_modules.
-// Ctrl+C dừng bước 3; Chatwoot/Redis vẫn chạy nền tới khi gọi `stop`.
+// Ctrl+C dừng bước 3–4; Chatwoot/Redis vẫn chạy nền tới khi gọi `stop`.
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import net from 'node:net';
@@ -49,6 +50,25 @@ async function start() {
     if (!compose(s.file, 'up', '-d')) console.log(`⚠️  ${s.name} không bật được — xem: docker compose -f ${s.file} logs`);
   }
 
+  const children = [];
+  const run = (name, args, cwd) => {
+    const child = spawn('pnpm', args, { cwd, stdio: 'inherit' });
+    child.on('exit', (code) => {
+      console.log(`■ ${name} dừng (mã ${code ?? 0})`);
+      children.splice(children.indexOf(child), 1);
+      if (!children.length) process.exit(code ?? 0);
+    });
+    children.push(child);
+  };
+  for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => children.forEach((c) => c.kill(sig)));
+
+  // 3. Channel Gateway
+  const gwMissing = [p('apps/gateway/.env'), p('node_modules')].filter((f) => !existsSync(f));
+  if (await portOpen(3210)) console.log('\nℹ️  Cổng 3210 đã có Channel Gateway chạy — không bật thêm.');
+  else if (gwMissing.length) console.log(`\nℹ️  Chưa bật Channel Gateway — còn thiếu: ${gwMissing.map((f) => f.replace(ROOT + '/', '')).join(', ')} (chép apps/gateway/.env.example; \`pnpm install\` ở gốc)`);
+  else { console.log('\n▶︎ Channel Gateway (127.0.0.1:3210)'); run('Channel Gateway', ['--filter', '@opc/gateway', 'start'], ROOT); }
+
+  // 4. Agentic AI + ZL CRM
   const agent = p('apps/agent');
   const missing = [p('apps/agent/.env'), p('apps/crm/backend/.env'), p('apps/agent/node_modules'), p('apps/crm/backend/node_modules'), p('apps/crm/frontend/node_modules')]
     .filter((f) => !existsSync(f));
@@ -63,11 +83,9 @@ async function start() {
     console.log('   (.env chép từ bản đang dùng; node_modules: `pnpm install` trong apps/agent, `npm ci` trong apps/crm/backend và apps/crm/frontend)');
   } else {
     console.log('\n▶︎ Agentic AI + ZL CRM (pnpm dev) — Ctrl+C để dừng\n');
-    const child = spawn('pnpm', ['dev'], { cwd: agent, stdio: 'inherit' });
-    for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => child.kill(sig));
-    child.on('exit', (code) => process.exit(code ?? 0));
-    return;
+    run('Agentic AI + ZL CRM', ['dev'], agent);
   }
+  if (children.length) { console.log('   (Ctrl+C để dừng Gateway / Agentic AI / ZL CRM)'); return; }
   console.log('');
   await status();
   console.log('\n👉 Chatwoot admin: http://localhost:3100   ·   Tắt: node scripts/dev-all.mjs stop');
@@ -76,7 +94,7 @@ async function start() {
 async function stop() {
   if (!dockerUp()) { console.log('Docker đang tắt — không có gì để dừng.'); return; }
   for (const s of STACKS) { console.log(`■ ${s.name}`); compose(s.file, 'stop'); }
-  console.log('\nAgentic AI/ZL CRM chạy bằng `pnpm dev` thì dừng bằng Ctrl+C ở cửa sổ đó.');
+  console.log('\nChannel Gateway / Agentic AI / ZL CRM chạy trong cửa sổ `dev-all start` thì dừng bằng Ctrl+C ở cửa sổ đó.');
 }
 
 if (cmd === 'start') await start();

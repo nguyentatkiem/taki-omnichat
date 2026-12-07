@@ -1,4 +1,4 @@
-# CI cho monorepo opc — GĐ 0. Đã chạy tương đương trên máy ngày 07/12/2026 (xem docs/plans/GD0-BAO-CAO.md).
+# CI cho monorepo opc — GĐ 0, thêm job workspace ở GĐ 1. Đã chạy tương đương trên máy ngày 07/12/2026 (xem docs/plans/GD0-BAO-CAO.md).
 name: ci
 
 on:
@@ -49,6 +49,20 @@ jobs:
       - run: corepack enable
       - run: pnpm install --frozen-lockfile
       - name: verify (typecheck + test + build web)
+        run: pnpm verify
+
+  workspace:
+    name: Kênh — channel-sdk, adapter, Gateway (gốc)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+      # Test hợp đồng import mã chuẩn hoá của ZL CRM (chỉ TS thuần, không cần cài apps/crm)
+      - name: verify (typecheck + test)
         run: pnpm verify
 
   infra:

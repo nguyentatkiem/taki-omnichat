@@ -1,0 +1,43 @@
+# Giấy phép bên thứ ba — TAKI OmniChat (monorepo `opc`)
+
+Cập nhật: 07/12/2026 (GĐ 1). Quy tắc: **không dùng mã AGPL**, **không dùng thư mục `enterprise/` của Chatwoot**.
+Mỗi thư viện mới đưa vào phải thêm dòng ở đây trong cùng commit.
+
+## Mã nguồn đưa vào repo
+
+| Thành phần | Vị trí | Nguồn | Giấy phép | Ghi chú |
+|---|---|---|---|---|
+| ZL CRM | `apps/crm` | github.com/dmman16pn/ZaloCRM (nhánh TAKI, git subtree squash) | Apache-2.0 (`apps/crm/LICENSE`) | File sửa có dòng `// Đã sửa bởi TAKI Academy — <ngày> — <lý do>` |
+| TAKI Agentic AI | `apps/agent` | Nội bộ TAKI Academy | Độc quyền | — |
+
+## Dịch vụ chạy kèm (ảnh Docker, không sửa mã)
+
+| Thành phần | Ảnh | Giấy phép | Ghi chú |
+|---|---|---|---|
+| Chatwoot (ẩn) | `chatwoot/chatwoot:v4.20.3` | MIT (phần lõi) | Không bật/không dùng tính năng `enterprise/` (giấy phép riêng) |
+| Postgres + pgvector | `pgvector/pgvector:pg16` | PostgreSQL License | Chỉ cho Chatwoot |
+| Redis | `redis:7-alpine` | BSD-3-Clause | Bus Gateway (6380) + Chatwoot |
+
+## Thư viện workspace gốc (`packages/*`, `apps/gateway`) — GĐ 1
+
+| Gói | Phiên bản | Giấy phép | Dùng ở |
+|---|---|---|---|
+| bullmq | 5.81 | MIT | Gateway (hàng đợi `channel-inbound`) |
+| ioredis | 5.11 | MIT | Gateway, sổ đối soát |
+| fastify | 5.12 | MIT | Gateway HTTP |
+| zod | 4.6 | MIT | channel-sdk (hợp đồng tin chuẩn hoá) |
+| tsx | 4.23 | MIT | chạy TypeScript (dev) |
+| typescript | 5.9 | Apache-2.0 | dev |
+| vitest | 5.1 | MIT | test (dev) |
+
+## Thư viện chính ZL CRM liên quan GĐ 1 (đã có sẵn trong `apps/crm/backend`)
+
+| Gói | Phiên bản | Giấy phép |
+|---|---|---|
+| zca-js | 2.1 | MIT |
+| @prisma/client | 7.5 | Apache-2.0 |
+| bullmq | 5.76 | MIT |
+| ioredis | 5.10 | MIT |
+| fastify | 5.8 | MIT |
+
+Danh sách đầy đủ theo cây phụ thuộc: `pnpm licenses list` (gốc), `npx license-checker --summary` (trong `apps/crm/backend`).

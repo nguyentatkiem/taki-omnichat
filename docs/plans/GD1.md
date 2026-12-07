@@ -1,4 +1,4 @@
-# Giai đoạn 1 — Channel SDK, Gateway, Zalo lên bus (kế hoạch chờ duyệt)
+# Giai đoạn 1 — Channel SDK, Gateway, Zalo lên bus (kế hoạch — ĐÃ DUYỆT 07/12/2026, đã làm xong, xem `GD1-BAO-CAO.md`)
 
 Ngày lập: 07/12/2026 · Theo: `prompts/01-…` mục 5, 6.1, 9 · Tuần ước tính: 3–6
 
@@ -28,9 +28,9 @@ Zalo ─▶ zalo-pool ─▶ handleIncomingMessage ─▶ bảng messages       
                                                   │ đọc theo con trỏ (created_at, id), 1 giây/lần
                                                   ▼
                        apps/crm  modules/channels/zalo-relay.ts   (MỚI)
-                                                  │ NormalizedMessage, jobId = msg:<id> (BullMQ tự chống trùng)
+                                                  │ NormalizedMessage, jobId = m_<sha256(kênh,nick,id tin)> (BullMQ tự chống trùng)
                                                   ▼
-                              Redis 6380 · hàng đợi `channel.inbound`
+                              Redis 6380 · hàng đợi `channel-inbound`
                                                   ▼
                        apps/gateway (127.0.0.1:3210)               (MỚI)
                        ├─ worker: ghi sổ đối soát + chuyển tiếp `agent.inbound` (GĐ 3 dùng)
@@ -57,9 +57,9 @@ Zalo ─▶ zalo-pool ─▶ handleIncomingMessage ─▶ bảng messages       
 | 4 | **Zalo relay** (`modules/channels/zalo-relay.ts`): con trỏ → `NormalizedMessage` → BullMQ. `origin` lấy từ `senderType` + `sentVia`. | mới | Không |
 | 5 | **Đường gửi nội bộ** `POST /api/internal/channels/zalo/send`: token nội bộ, chỉ nhận từ 127.0.0.1, dùng `zalo-messaging-impl` (có rate limiter), trả `externalMessageId`. Chống gửi trùng bằng `idempotencyKey` (Redis `SET NX`, 24h). | mới | Không |
 | 6 | Đăng ký module + route khi khởi động (2–3 dòng trong file khởi động backend, có dòng chú thích "Đã sửa bởi TAKI Academy"). | `app.ts` | **Có — 1 chỗ nhỏ** |
-| 7 | **`apps/gateway`** (Fastify, 127.0.0.1:3210): `/health`, `/send` (token nội bộ) → registry adapter; worker `channel.inbound` → sổ đối soát theo ngày + chuyển `agent.inbound`; dead-letter sau 5 lần lỗi. | mới | Không |
+| 7 | **`apps/gateway`** (Fastify, 127.0.0.1:3210): `/health`, `/send` (token nội bộ) → registry adapter; worker `channel-inbound` → sổ đối soát theo ngày + chuyển `agent-inbound`; dead-letter sau 5 lần lỗi. | mới | Không |
 | 8 | **`packages/adapters/zalo-personal`**: `ChannelAdapter` cho Zalo cá nhân — `send()` gọi route ở bước 5; `start()` là no-op (tin vào đi qua relay); capabilities như mục 6.1. | mới | Không |
-| 9 | **Đối soát 7 ngày**: `node scripts/channel-reconcile.mjs --days 7` so số tin trong DB với số tin Gateway đã nhận, theo ngày × nick; liệt kê id bị thiếu. | mới | Không |
+| 9 | **Đối soát 7 ngày**: `npx tsx src/modules/channels/reconcile-cli.ts --days 7` (trong `apps/crm/backend`) so số tin trong DB với số tin Gateway đã nhận, theo ngày × nick; liệt kê id bị thiếu. | mới | Không |
 | 10 | `dev-all.mjs` bật thêm Gateway; CI thêm job `channel-sdk` + `gateway`; cập nhật `THIRD-PARTY-LICENSES.md` gốc. | sửa file của opc | Không |
 
 **Để sang GĐ sau (không làm ở GĐ 1):** `Handoff`, `handledBy` (GĐ 3), `KnowledgeChunk`/pgvector (GĐ 3), tin sửa/thu hồi lên bus (GĐ 2), gộp `AutoReplyDraft` vào `AgentRun` (GĐ 3 — GĐ 1 chỉ tạo bảng), nâng `zca-js` (cần nick phụ để thử — làm khi anh có nick phụ).
@@ -67,7 +67,7 @@ Zalo ─▶ zalo-pool ─▶ handleIncomingMessage ─▶ bảng messages       
 ## 4. Kiểm thử
 
 - Unit (vitest): channel-sdk (schema), relay (map tin Zalo → `NormalizedMessage` với payload mẫu đã ẩn danh trong `__fixtures__`), chống trùng jobId, con trỏ chạy tiếp sau khi "tắt Redis", route gửi (rate limit, idempotency, từ chối IP ngoài), gateway (`fastify.inject`).
-- **Thử migration trên bản sao dữ liệu thật** (không đụng DB đang dùng): khôi phục bản sao lưu Docker vào một DB riêng `opc_gd1_test` trên Postgres 5434 → chạy migration → kiểm số dòng backfill (2 nick, 4.357 liên hệ, 483 hội thoại, 15.154 tin) → chạy `down.sql` → DB về đúng như trước → xoá DB thử.
+- **Thử migration trên bản sao dữ liệu thật** (không đụng DB đang dùng): khôi phục bản sao lưu Docker vào một DB riêng `opc_gd1_test` (thực tế dùng Postgres 16 Homebrew 127.0.0.1:5432) → chạy migration → kiểm số dòng backfill (2 nick, 4.357 liên hệ, 483 hội thoại, 15.154 tin) → chạy `down.sql` → DB về đúng như trước → xoá DB thử.
 - Hồi quy: toàn bộ 418 test backend ZL CRM + build frontend phải xanh sau mỗi commit đụng `apps/crm`.
 - Thử đầu cuối trên máy: tin giả ghi vào DB thử → thấy trên bus → Gateway ghi sổ. **Không gửi tin thật** cho khách. Thử gửi thật chỉ trên nick phụ + khi anh cho phép.
 
@@ -89,7 +89,11 @@ Code và test GĐ 1 làm được ngay. Nhưng **cổng "7 ngày chạy song son
 
 → Cuối GĐ 1 tôi sẽ hỏi anh chốt hai việc đó rồi mới bắt đầu đếm 7 ngày.
 
-## 7. Quyết định cần anh chốt trước khi code
+## 7. Quyết định — anh đã chốt 07/12/2026
+
+✅ 1. Đọc sổ tin nhắn · ✅ 2. Cài GitNexus (1.6.12, chỉ mục ở gốc `opc/.gitnexus`) · ✅ 3. Cho phép DB thử `opc_gd1_test` (đã xoá sau khi thử)
+
+Nội dung câu hỏi ban đầu:
 
 1. **Thiết kế "đọc sổ tin nhắn"** (mục 2) thay vì chèn móc vào hàm nhận tin Zalo.
 2. **GitNexus**: `apps/crm/CLAUDE.md` bắt buộc phân tích ảnh hưởng bằng GitNexus trước khi sửa hàm, nhưng **máy chưa cài GitNexus** (không có lệnh, không có chỉ mục). Lựa chọn: cài qua `npx gitnexus analyze` (tải gói npm), hoặc thay bằng phân tích thủ công (tìm mọi nơi gọi + chạy đủ test) — GĐ 1 chỉ sửa đúng 1 chỗ nhỏ ở bước 6.
