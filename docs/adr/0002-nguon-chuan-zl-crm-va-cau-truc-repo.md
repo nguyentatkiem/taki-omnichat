@@ -1,6 +1,6 @@
 # ADR 0002 — Một nguồn chuẩn cho ZL CRM và cấu trúc repo
 
-- Trạng thái: **Đề xuất — chờ chủ dự án chốt**
+- Trạng thái: **Đã chấp nhận (07/12/2026)** — monorepo `opc` bằng git subtree; thực hiện với `--squash` (xem mục Cập nhật cuối file)
 
 ## Vấn đề
 Có hai bản ZL CRM lệch nhau hai chiều (khảo sát 07/12/2026):
@@ -26,3 +26,11 @@ Sửa ở một bản sẽ không sang bản kia → lỗi đã sửa có thể 
 ## Điều kiện trước khi làm
 - Hai repo không còn thay đổi chưa commit (commit vào nhánh `wip/…` hoặc chủ dự án tự xử lý).
 - Sao lưu `~/.taki-zlcrm/pgdata` bằng `pg_dump` trước mọi bước đụng tới ZL CRM.
+
+
+## Cập nhật 07/12/2026 — thực hiện
+
+- `apps/crm` ← `~/ZL-CRM` nhánh `merge/taki-patches` (`bf8ab0f`), `apps/agent` ← `~/TAKI-Agentic-AI` nhánh `wip/truoc-gd0-20261207` (`eaa102f`), cả hai bằng `git subtree add --squash`.
+- **Vì sao squash thay vì giữ toàn bộ lịch sử:** (1) lịch sử `~/ZL-CRM` có lộ một API key `zcrm_…` và một JWT trong tài liệu/script cũ — đưa nguyên lịch sử vào sẽ mang theo bí mật nếu sau này đẩy repo lên GitHub; (2) lịch sử TAKI nặng 140 MB. Lịch sử đầy đủ vẫn nằm ở hai repo gốc; `git subtree pull --squash` vẫn kéo được bản mới.
+- `apps/agent/services/zl-crm` đã thay bằng **liên kết** tới `apps/crm` → chỉ còn một bản mã ZL CRM trong repo.
+- Hệ thống đang chạy thật vẫn ở `~/TAKI-Agentic-AI` cho tới khi chuyển (việc riêng, cần anh duyệt — đụng phiên Zalo).

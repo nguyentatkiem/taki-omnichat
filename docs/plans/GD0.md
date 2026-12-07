@@ -1,4 +1,4 @@
-# Giai đoạn 0 — Nền móng (kế hoạch chờ duyệt)
+# Giai đoạn 0 — Nền móng (đã duyệt 07/12/2026 · kết quả: `GD0-BAO-CAO.md`)
 
 Ngày lập: 07/12/2026 · Theo: `prompts/01-MASTER-PROMPT-DAC-TA-GHEP-PHAN-MEM.md` mục 9–11.
 
@@ -27,7 +27,8 @@ Ngày lập: 07/12/2026 · Theo: `prompts/01-MASTER-PROMPT-DAC-TA-GHEP-PHAN-MEM.
 | Dịch vụ | Cổng | Trạng thái |
 |---|---|---|
 | ZL CRM backend / frontend | 3000 / 5174 | có sẵn |
-| ZL CRM Postgres riêng | 5433 | có sẵn |
+| ZL CRM Postgres riêng (`~/.taki-zlcrm`) | 5434 | có sẵn |
+| Postgres Docker cũ `zalo-crm-db` (dữ liệu thật) | 5433 | có sẵn |
 | TAKI Agentic AI API / web / public | 8787 / 5173 / 8788 | có sẵn |
 | Caddy (opc-auth) | 8099 | có sẵn |
 | AI Video Studio | 5186 | có sẵn, không đụng |

@@ -45,13 +45,14 @@ const portOpen = (port) => new Promise((resolve) => {
   s.setTimeout(500, () => { s.destroy(); resolve(false); });
 });
 const ports = [
-  [3000, 'ZL CRM backend', 'co-san'], [5174, 'ZL CRM frontend', 'co-san'], [5433, 'Postgres ZL CRM', 'co-san'],
+  [3000, 'ZL CRM backend', 'co-san'], [5174, 'ZL CRM frontend', 'co-san'], [5434, 'Postgres ZL CRM (~/.taki-zlcrm)', 'co-san'], [5433, 'Postgres Docker cũ zalo-crm-db', 'co-san'],
   [8787, 'TAKI API', 'co-san'], [5173, 'TAKI web', 'co-san'], [8099, 'Caddy opc-auth', 'co-san'],
   [3100, 'Chatwoot (mới)', 'moi'], [3210, 'Gateway (mới)', 'moi'], [6380, 'Redis Gateway (mới)', 'moi'],
 ];
 for (const [port, name, kind] of ports) {
   const open = await portOpen(port);
-  if (kind === 'moi') add(open ? 'canh-bao' : 'ok', `Cổng ${port} trống cho ${name}`, open ? 'đang bị chiếm' : 'trống');
+  // Cổng mới đang mở thường là chính opc đã bật (dev-all.mjs) — kiểm tra bằng `node scripts/dev-all.mjs status`
+  if (kind === 'moi') add(open ? 'thong-tin' : 'ok', `Cổng ${port} cho ${name}`, open ? 'đang có dịch vụ chạy (nếu không phải opc → đổi cổng)' : 'trống');
   else add(open ? 'ok' : 'thong-tin', `Cổng ${port} — ${name}`, open ? 'đang chạy' : 'đang tắt');
 }
 

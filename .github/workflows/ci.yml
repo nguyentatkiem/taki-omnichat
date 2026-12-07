@@ -1,0 +1,63 @@
+# CI cho monorepo opc — GĐ 0. Đã chạy tương đương trên máy ngày 07/12/2026 (xem docs/plans/GD0-BAO-CAO.md).
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  crm:
+    name: ZL CRM (apps/crm)
+    runs-on: ubuntu-latest
+    env:
+      # prisma generate chỉ cần biến tồn tại, không kết nối DB
+      DATABASE_URL: postgresql://ci:ci@127.0.0.1:5432/ci
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            apps/crm/backend/package-lock.json
+            apps/crm/frontend/package-lock.json
+      - name: Backend — cài, prisma generate, build (tsc), test
+        working-directory: apps/crm/backend
+        run: |
+          npm ci --no-audit --no-fund
+          npx prisma generate
+          npm run build
+          npm test
+      - name: Frontend — cài, build (vue-tsc + vite)
+        working-directory: apps/crm/frontend
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+
+  agent:
+    name: TAKI Agentic AI (apps/agent)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/agent
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+      - name: verify (typecheck + test + build web)
+        run: pnpm verify
+
+  infra:
+    name: Kiểm tra cấu hình Docker
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          cp infra/chatwoot/.env.example infra/chatwoot/.env
+          sed -i 's/^POSTGRES_PASSWORD=.*/POSTGRES_PASSWORD=ci/' infra/chatwoot/.env
+          docker compose -f infra/chatwoot/docker-compose.yml config -q
+          docker compose -f infra/gateway/docker-compose.yml config -q

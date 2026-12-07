@@ -1,0 +1,18 @@
+# Redis riêng cho Channel Gateway (BullMQ) — tách khỏi Redis 6379 của ZL CRM cũ.
+# Chỉ mở 127.0.0.1:6380. Bật/tắt qua: node scripts/dev-all.mjs [start|stop]
+
+name: opc-gateway
+
+services:
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    # BullMQ yêu cầu noeviction; appendonly để không mất job khi tắt máy
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory-policy", "noeviction"]
+    ports:
+      - "127.0.0.1:6380:6379"
+    volumes:
+      - redis_data:/data
+
+volumes:
+  redis_data:

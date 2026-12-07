@@ -1,0 +1,85 @@
+#!/usr/bin/env node
+// Một lệnh bật/tắt cả hệ thống TAKI OmniChat trên máy.
+//   node scripts/dev-all.mjs            = start
+//   node scripts/dev-all.mjs stop       tắt Chatwoot + Redis Gateway (giữ nguyên dữ liệu)
+//   node scripts/dev-all.mjs status     xem cổng nào đang chạy
+//
+// start:
+//   1. Chatwoot ẩn (127.0.0.1:3100)             — infra/chatwoot (cần infra/chatwoot/.env)
+//   2. Redis cho Gateway (127.0.0.1:6380)        — infra/gateway
+//   3. Agentic AI + ZL CRM (`pnpm dev` trong apps/agent: 8787/5173 + 3000/5174, Postgres 5434)
+//      Bỏ qua bước 3 nếu cổng đang có hệ thống khác chạy (vd bản thật ở ~/TAKI-Agentic-AI)
+//      hoặc thiếu apps/agent/.env, apps/crm/backend/.env, node_modules.
+// Ctrl+C dừng bước 3; Chatwoot/Redis vẫn chạy nền tới khi gọi `stop`.
+import { spawn, spawnSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import net from 'node:net';
+import { resolve } from 'node:path';
+
+const ROOT = resolve(import.meta.dirname, '..');
+const p = (...x) => resolve(ROOT, ...x);
+const cmd = process.argv[2] ?? 'start';
+
+const STACKS = [
+  { name: 'Chatwoot (ẩn)', file: p('infra/chatwoot/docker-compose.yml'), needs: p('infra/chatwoot/.env') },
+  { name: 'Redis Gateway', file: p('infra/gateway/docker-compose.yml') },
+];
+const PORTS = [
+  [3100, 'Chatwoot'], [6380, 'Redis Gateway'], [3210, 'Channel Gateway (GĐ 1)'],
+  [8787, 'Agentic AI API'], [5173, 'Agentic AI web'], [3000, 'ZL CRM backend'], [5174, 'ZL CRM web'], [5434, 'Postgres ZL CRM'],
+];
+
+const portOpen = (port) => new Promise((ok) => {
+  const s = net.connect({ host: '127.0.0.1', port }, () => { s.destroy(); ok(true); });
+  s.on('error', () => ok(false));
+  s.setTimeout(700, () => { s.destroy(); ok(false); });
+});
+const compose = (file, ...args) => spawnSync('docker', ['compose', '-f', file, ...args], { stdio: 'inherit' }).status === 0;
+const dockerUp = () => spawnSync('docker', ['info'], { stdio: 'ignore' }).status === 0;
+
+async function status() {
+  for (const [port, name] of PORTS) console.log(`${(await portOpen(port)) ? '🟢' : '⚪️'} ${String(port).padEnd(5)} ${name}`);
+}
+
+async function start() {
+  if (!dockerUp()) { console.error('❌ Docker đang tắt — mở Docker Desktop rồi chạy lại.'); process.exit(1); }
+  for (const s of STACKS) {
+    if (s.needs && !existsSync(s.needs)) { console.log(`⚠️  Bỏ qua ${s.name}: thiếu ${s.needs} (xem .env.example)`); continue; }
+    console.log(`▶︎ ${s.name}`);
+    if (!compose(s.file, 'up', '-d')) console.log(`⚠️  ${s.name} không bật được — xem: docker compose -f ${s.file} logs`);
+  }
+
+  const agent = p('apps/agent');
+  const missing = [p('apps/agent/.env'), p('apps/crm/backend/.env'), p('apps/agent/node_modules'), p('apps/crm/backend/node_modules'), p('apps/crm/frontend/node_modules')]
+    .filter((f) => !existsSync(f));
+  const busy = [];
+  for (const port of [8787, 5173, 3000, 5174]) if (await portOpen(port)) busy.push(port);
+
+  if (busy.length) {
+    console.log(`\nℹ️  Cổng ${busy.join(', ')} đang có hệ thống khác chạy (có thể là bản thật ở ~/TAKI-Agentic-AI) — không bật Agentic AI/ZL CRM từ repo này.`);
+  } else if (missing.length) {
+    console.log('\nℹ️  Chưa bật Agentic AI/ZL CRM từ repo này — còn thiếu:');
+    for (const f of missing) console.log(`   - ${f.replace(ROOT + '/', '')}`);
+    console.log('   (.env chép từ bản đang dùng; node_modules: `pnpm install` trong apps/agent, `npm ci` trong apps/crm/backend và apps/crm/frontend)');
+  } else {
+    console.log('\n▶︎ Agentic AI + ZL CRM (pnpm dev) — Ctrl+C để dừng\n');
+    const child = spawn('pnpm', ['dev'], { cwd: agent, stdio: 'inherit' });
+    for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => child.kill(sig));
+    child.on('exit', (code) => process.exit(code ?? 0));
+    return;
+  }
+  console.log('');
+  await status();
+  console.log('\n👉 Chatwoot admin: http://localhost:3100   ·   Tắt: node scripts/dev-all.mjs stop');
+}
+
+async function stop() {
+  if (!dockerUp()) { console.log('Docker đang tắt — không có gì để dừng.'); return; }
+  for (const s of STACKS) { console.log(`■ ${s.name}`); compose(s.file, 'stop'); }
+  console.log('\nAgentic AI/ZL CRM chạy bằng `pnpm dev` thì dừng bằng Ctrl+C ở cửa sổ đó.');
+}
+
+if (cmd === 'start') await start();
+else if (cmd === 'stop') await stop();
+else if (cmd === 'status') await status();
+else { console.error(`Lệnh không hợp lệ: ${cmd} (start | stop | status)`); process.exit(1); }
