@@ -1,0 +1,150 @@
+import { describe, expect, it, vi } from 'vitest';
+import { ChannelSendError, ingestMessageSchema } from '@opc/channel-sdk';
+import * as fx from './__fixtures__/payloads.ts';
+import {
+  ChatwootClient,
+  chatwootCapabilities,
+  createChatwootAdapter,
+  normalizeChatwootEvent,
+  signChatwootPayload,
+  verifyChatwootSignature,
+} from './index.ts';
+
+const NOW = new Date('2026-12-07T05:01:00.000Z');
+
+describe('chữ ký webhook', () => {
+  const body = JSON.stringify(fx.webIncomingText);
+  const ts = String(Math.floor(NOW.getTime() / 1000));
+  const sig = signChatwootPayload('bi-mat', ts, body);
+
+  it('đúng chữ ký, đúng giờ → hợp lệ', () => {
+    expect(verifyChatwootSignature({ secret: 'bi-mat', timestamp: ts, signature: sig, rawBody: body, nowMs: NOW.getTime() })).toEqual({ ok: true });
+  });
+  it('sửa 1 ký tự body → sai', () => {
+    expect(verifyChatwootSignature({ secret: 'bi-mat', timestamp: ts, signature: sig, rawBody: body + ' ', nowMs: NOW.getTime() })).toEqual({ ok: false, reason: 'mismatch' });
+  });
+  it('sai secret → sai', () => {
+    expect(verifyChatwootSignature({ secret: 'khac', timestamp: ts, signature: sig, rawBody: body, nowMs: NOW.getTime() }).ok).toBe(false);
+  });
+  it('lệch giờ > 5 phút → stale (chống phát lại)', () => {
+    expect(verifyChatwootSignature({ secret: 'bi-mat', timestamp: ts, signature: sig, rawBody: body, nowMs: NOW.getTime() + 301_000 })).toEqual({ ok: false, reason: 'stale' });
+  });
+  it('thiếu header → missing', () => {
+    expect(verifyChatwootSignature({ secret: 'bi-mat', timestamp: undefined, signature: sig, rawBody: body })).toEqual({ ok: false, reason: 'missing' });
+  });
+});
+
+describe('chuẩn hoá payload', () => {
+  it('tin khách trên chat web → IngestMessage hợp lệ', () => {
+    const r = normalizeChatwootEvent(fx.webIncomingText, NOW);
+    expect(r.kind).toBe('message');
+    if (r.kind !== 'message') return;
+    expect(ingestMessageSchema.safeParse(r.message).success).toBe(true);
+    expect(r.message).toMatchObject({
+      externalAccountId: 'chatwoot:1:inbox:3',
+      channelType: 'webchat',
+      externalThreadId: '3:42',
+      externalMessageId: '1001',
+      direction: 'inbound',
+      origin: 'contact',
+      contentType: 'text',
+      historical: false,
+      senderVerified: false,
+      sender: { externalId: '3f6c1d8e-widget-uuid', displayName: 'Khách Thử', phone: '+84901234567' },
+    });
+  });
+
+  it('XOÁ pubsub_token (khoá phiên widget) khỏi payload lưu lại', () => {
+    const r = normalizeChatwootEvent(fx.webIncomingText, NOW);
+    expect(JSON.stringify(r)).not.toContain('BI-MAT-PHIEN-WIDGET');
+  });
+
+  it('khách đã xác thực HMAC → senderVerified', () => {
+    const r = normalizeChatwootEvent(fx.webIncomingVerified, NOW);
+    expect(r.kind === 'message' && r.message.senderVerified).toBe(true);
+  });
+
+  it('ảnh Messenger → contentType image + tệp đính kèm', () => {
+    const r = normalizeChatwootEvent(fx.messengerIncomingImage, NOW);
+    expect(r.kind === 'message' && r.message).toMatchObject({
+      channelType: 'messenger', contentType: 'image', externalThreadId: '5:7',
+      attachments: [{ kind: 'image', mime: 'image/jpeg', size: 2048 }],
+    });
+  });
+
+  it('tin OmniChat gửi ra → có outboundKey để không nhập trùng', () => {
+    const r = normalizeChatwootEvent(fx.webOutgoingFromOpc, NOW);
+    expect(r.kind === 'message' && r.message).toMatchObject({ direction: 'outbound', origin: 'human', outboundKey: 'crm-msg-0001', senderVerified: false });
+  });
+
+  it('agent bot → origin automation', () => {
+    const r = normalizeChatwootEvent(fx.webOutgoingFromBot, NOW);
+    expect(r.kind === 'message' && r.message.origin).toBe('automation');
+  });
+
+  it('bỏ ghi chú nội bộ, tin hoạt động, kênh chưa hỗ trợ, sự kiện khác', () => {
+    expect(normalizeChatwootEvent(fx.privateNote, NOW).kind).toBe('skip');
+    expect(normalizeChatwootEvent(fx.activityMessage, NOW).kind).toBe('skip');
+    expect(normalizeChatwootEvent(fx.telegramOnUnknownChannel, NOW).kind).toBe('skip');
+    expect(normalizeChatwootEvent(fx.conversationCreated, NOW).kind).toBe('skip');
+  });
+
+  it('message_updated thất bại → trạng thái + lỗi nền tảng', () => {
+    expect(normalizeChatwootEvent(fx.messengerFailedUpdate, NOW)).toEqual({
+      kind: 'status', externalAccountId: 'chatwoot:1:inbox:5', externalMessageId: '2002', status: 'failed',
+      error: '(#10) Message sent outside allowed window',
+    });
+  });
+
+  it('tin cũ hơn 10 phút (job bù tin) → historical', () => {
+    const r = normalizeChatwootEvent(fx.webIncomingText, new Date('2026-12-07T06:00:00.000Z'));
+    expect(r.kind === 'message' && r.message.historical).toBe(true);
+  });
+});
+
+describe('adapter gửi tin', () => {
+  function setup(response: { status: number; body: unknown } | Error) {
+    const fetchMock = vi.fn(async (_url: string | URL | Request, _init?: RequestInit) => {
+      if (response instanceof Error) throw response;
+      return new Response(JSON.stringify(response.body), { status: response.status, headers: { 'content-type': 'application/json' } });
+    });
+    const client = new ChatwootClient({ baseUrl: 'http://cw.test/', accountId: 1, apiToken: 'tok', fetch: fetchMock as typeof fetch });
+    const adapter = createChatwootAdapter({ type: 'messenger', client });
+    const req = { channelAccountId: 'ca-1', externalThreadId: '5:7', threadType: 'direct' as const, text: 'Dạ còn ạ', idempotencyKey: 'crm-msg-0001', origin: 'human' as const };
+    return { fetchMock, adapter, req };
+  }
+
+  it('gọi đúng API, gửi kèm opc_key, trả id tin Chatwoot', async () => {
+    const { fetchMock, adapter, req } = setup({ status: 200, body: { id: 3001, created_at: 1796620100 } });
+    const r = await adapter.send({ id: 'ca-1', orgId: 'o', type: 'messenger', config: {} }, req);
+    expect(r).toEqual({ externalMessageId: '3001', sentAt: new Date(1796620100 * 1000).toISOString() });
+    const [url, init] = fetchMock.mock.calls[0]!;
+    expect(String(url)).toBe('http://cw.test/api/v1/accounts/1/conversations/7/messages');
+    expect((init!.headers as Record<string, string>).api_access_token).toBe('tok');
+    expect(JSON.parse(String(init!.body))).toEqual({ content: 'Dạ còn ạ', message_type: 'outgoing', private: false, content_attributes: { opc_key: 'crm-msg-0001' } });
+  });
+
+  it('422 (vd quá 24h) → permanent; 503 → retryable', async () => {
+    const a = setup({ status: 422, body: { error: 'outside window' } });
+    await expect(a.adapter.send({ id: 'ca-1', orgId: 'o', type: 'messenger', config: {} }, a.req)).rejects.toMatchObject({ kind: 'permanent', status: 422 });
+    const b = setup({ status: 503, body: {} });
+    await expect(b.adapter.send({ id: 'ca-1', orgId: 'o', type: 'messenger', config: {} }, b.req)).rejects.toMatchObject({ kind: 'retryable' });
+  });
+
+  it('hết giờ chờ khi gửi → ambiguous (không tự gửi lại)', async () => {
+    const err = Object.assign(new Error('timeout'), { name: 'TimeoutError' });
+    const { adapter, req } = setup(err);
+    await expect(adapter.send({ id: 'ca-1', orgId: 'o', type: 'messenger', config: {} }, req)).rejects.toMatchObject({ kind: 'ambiguous' });
+  });
+
+  it('externalThreadId sai dạng → permanent, không gọi Chatwoot', async () => {
+    const { fetchMock, adapter, req } = setup({ status: 200, body: { id: 1 } });
+    await expect(adapter.send({ id: 'ca-1', orgId: 'o', type: 'messenger', config: {} }, { ...req, externalThreadId: 'abc' })).rejects.toBeInstanceOf(ChannelSendError);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('capabilities: Messenger có cửa sổ 24h, chat web thì không', () => {
+    expect(chatwootCapabilities('messenger').messageWindowHours).toBe(24);
+    expect(chatwootCapabilities('webchat').messageWindowHours).toBeUndefined();
+  });
+});

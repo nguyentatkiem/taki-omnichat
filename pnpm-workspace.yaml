@@ -7,6 +7,8 @@ onlyBuiltDependencies:
   - esbuild
 allowBuilds:
   esbuild: true
+  # Phần tăng tốc tuỳ chọn của msgpackr (BullMQ) — không build vẫn chạy bằng JS
+  msgpackr-extract: false
 ignoredBuiltDependencies:
   # Phần tăng tốc tuỳ chọn của msgpackr (BullMQ) — không build vẫn chạy bằng JS
   - msgpackr-extract

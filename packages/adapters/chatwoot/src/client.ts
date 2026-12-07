@@ -1,0 +1,104 @@
+/**
+ * Gọi API Chatwoot v4.20.3 (docs/adr/0003-chatwoot-contract.md mục 2, 4).
+ * Một bản cài Chatwoot ẩn + một tài khoản → cấu hình theo biến môi trường của Gateway, không theo từng kênh.
+ */
+import { ChannelSendError } from '@opc/channel-sdk';
+
+export interface ChatwootClientOptions {
+  /** vd http://127.0.0.1:3100 (Gateway gọi trên máy, không qua chat.takiuni.com) */
+  baseUrl: string;
+  accountId: string | number;
+  /** api_access_token của user/agent bot dành riêng cho OmniChat */
+  apiToken: string;
+  fetch?: typeof fetch;
+  timeoutMs?: number;
+}
+
+export interface CreatedMessage {
+  id: number;
+  created_at?: number | string;
+}
+
+export interface ChatwootConversationSummary {
+  id: number;
+  inbox_id: number;
+  last_activity_at?: number;
+}
+
+export function classifyChatwootStatus(status: number): ChannelSendError['kind'] {
+  if (status === 429 || status >= 500) return 'retryable';
+  return 'permanent'; // 401/403 sai token, 404 hội thoại không còn, 422 nền tảng từ chối (vd quá 24h)
+}
+
+export class ChatwootClient {
+  private readonly base: string;
+  private readonly doFetch: typeof fetch;
+  private readonly timeoutMs: number;
+
+  constructor(private readonly opts: ChatwootClientOptions) {
+    this.base = `${opts.baseUrl.replace(/\/+$/, '')}/api/v1/accounts/${opts.accountId}`;
+    this.doFetch = opts.fetch ?? fetch;
+    this.timeoutMs = opts.timeoutMs ?? 20_000;
+  }
+
+  private async call<T>(path: string, init: RequestInit & { sending?: boolean } = {}): Promise<T> {
+    const { sending, ...rest } = init;
+    let res: Response;
+    try {
+      res = await this.doFetch(`${this.base}${path}`, {
+        ...rest,
+        headers: { api_access_token: this.opts.apiToken, ...(rest.headers ?? {}) },
+        signal: AbortSignal.timeout(this.timeoutMs),
+      });
+    } catch (err) {
+      // Hết giờ khi GỬI: Chatwoot có thể đã tạo tin → không tự thử lại (ambiguous).
+      const timedOut = (err as Error).name === 'TimeoutError';
+      throw new ChannelSendError(`Không gọi được Chatwoot: ${(err as Error).message}`, timedOut && sending ? 'ambiguous' : 'retryable');
+    }
+    const body = (await res.json().catch(() => ({}))) as T & { error?: string; message?: string };
+    if (!res.ok) {
+      throw new ChannelSendError(body.error ?? body.message ?? `Chatwoot trả mã ${res.status}`, classifyChatwootStatus(res.status), res.status);
+    }
+    return body;
+  }
+
+  /** Gửi tin văn bản (+ tệp). `opcKey` quay lại trong webhook content_attributes → chống vọng lại. */
+  async createOutgoingMessage(conversationId: string, input: { text?: string; files?: Array<{ name: string; blob: Blob }>; opcKey: string }): Promise<CreatedMessage> {
+    if (input.files?.length) {
+      const form = new FormData();
+      if (input.text) form.set('content', input.text);
+      form.set('message_type', 'outgoing');
+      form.set('private', 'false');
+      form.set('content_attributes', JSON.stringify({ opc_key: input.opcKey }));
+      for (const f of input.files) form.append('attachments[]', f.blob, f.name);
+      return this.call<CreatedMessage>(`/conversations/${conversationId}/messages`, { method: 'POST', body: form, sending: true });
+    }
+    return this.call<CreatedMessage>(`/conversations/${conversationId}/messages`, {
+      method: 'POST',
+      sending: true,
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ content: input.text ?? '', message_type: 'outgoing', private: false, content_attributes: { opc_key: input.opcKey } }),
+    });
+  }
+
+  /** Hội thoại sắp theo hoạt động gần nhất (job bù tin). */
+  async listConversations(page = 1): Promise<ChatwootConversationSummary[]> {
+    const body = await this.call<{ data?: { payload?: ChatwootConversationSummary[] } }>(`/conversations?status=all&sort_by=last_activity_at_desc&page=${page}`);
+    return body.data?.payload ?? [];
+  }
+
+  /** Tối đa 100 tin có id > afterId, tăng dần. */
+  async listMessagesAfter(conversationId: number | string, afterId: number): Promise<Array<Record<string, unknown>>> {
+    const body = await this.call<{ payload?: Array<Record<string, unknown>> }>(`/conversations/${conversationId}/messages?after=${afterId}`);
+    return body.payload ?? [];
+  }
+
+  async ping(): Promise<boolean> {
+    try {
+      const res = await this.doFetch(`${this.opts.baseUrl.replace(/\/+$/, '')}/api`, { signal: AbortSignal.timeout(5_000) });
+      return res.ok;
+    } catch {
+      return false;
+    }
+  }
+}

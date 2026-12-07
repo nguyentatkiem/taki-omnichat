@@ -68,6 +68,22 @@ export const normalizedMessageSchema = z.object({
 });
 export type NormalizedMessage = z.infer<typeof normalizedMessageSchema>;
 
+/**
+ * Tin từ kênh NGOÀI ZL CRM (Chatwoot…) gửi vào ZL CRM để lưu (route ingest, GĐ 2).
+ * Bên gửi chưa biết ChannelAccount/tổ chức phía CRM → dùng `externalAccountId` để CRM tự tra.
+ */
+export const ingestMessageSchema = normalizedMessageSchema
+  .omit({ id: true, crm: true, channelAccountId: true, orgId: true })
+  .extend({
+    /** Khoá tài khoản kênh phía nền tảng, vd `chatwoot:1:inbox:3` — khớp `ChannelAccount.externalAccountId`. */
+    externalAccountId: z.string().min(1),
+    /** Khoá gửi kèm tin RA (content_attributes.opc_key) — khớp tin ZL CRM đã tạo trước khi gửi. */
+    outboundKey: z.string().optional(),
+    /** Nền tảng/website đã xác thực danh tính khách (vd HMAC widget) → được tự gộp hồ sơ. */
+    senderVerified: z.boolean(),
+  });
+export type IngestMessage = z.infer<typeof ingestMessageSchema>;
+
 export const sendRequestSchema = z.object({
   channelAccountId: z.string().min(1),
   externalThreadId: z.string().min(1),
@@ -139,6 +155,8 @@ export const QUEUES = {
   inbound: 'channel-inbound',
   /** Tin khách gửi đến, chưa phải tin lịch sử — đầu vào của AI Agent Runtime (GĐ 3). */
   agentInbound: 'agent-inbound',
+  /** Sự kiện webhook Chatwoot đã kiểm chữ ký, chờ đưa vào ZL CRM (GĐ 2). */
+  chatwootEvents: 'chatwoot-events',
 } as const;
 
 /** ID job ổn định cho một tin → BullMQ bỏ qua khi phát trùng. */
