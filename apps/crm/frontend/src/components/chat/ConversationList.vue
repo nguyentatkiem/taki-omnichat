@@ -1,3 +1,4 @@
+<!-- Đã sửa bởi TAKI Academy — 07/12/2026 — GĐ2: huy hiệu kênh trên avatar + nhãn kênh (Chat web/Messenger/Instagram) cho hội thoại ngoài Zalo. -->
 <template>
   <div class="conv-list">
     <!-- ════════ Header: search + label chip + tabs ════════ -->
@@ -69,7 +70,7 @@
           :name="displayName(conv)"
           :size="41"
           :is-group="conv.threadType === 'group'"
-          :platform="conv.threadType === 'user' ? 'zalo' : null"
+          :platform="conv.threadType === 'user' ? channelOf(conv) : null"
           :gradient-seed="conv.id"
         />
 
@@ -127,6 +128,16 @@
               />
               <span v-else class="ci-nick-dot"></span>
               <span class="ci-nick-name">{{ convNickName(conv) }}</span>
+            </span>
+            <!-- GĐ2: hội thoại kênh ngoài Zalo — nhãn kênh + tên tài khoản kênh (vd "Messenger · Fanpage TAKI") -->
+            <span
+              v-else-if="channelMeta(channelOf(conv))"
+              class="ci-nick-chip ci-channel-chip"
+              :style="{ '--nick-color': channelMeta(channelOf(conv))!.color }"
+              :title="`Kênh: ${channelMeta(channelOf(conv))!.label}${conv.channelAccount?.displayName ? ' · ' + conv.channelAccount.displayName : ''}`"
+            >
+              <span class="ci-nick-dot" :style="{ background: channelMeta(channelOf(conv))!.background }"></span>
+              <span class="ci-nick-name">{{ channelMeta(channelOf(conv))!.label }}</span>
             </span>
 
             <span
@@ -236,6 +247,7 @@ import type { Conversation, AiSentiment } from '@/composables/use-chat';
 import { api } from '@/api/index';
 import AiSentimentBadge from '@/components/ai/ai-sentiment-badge.vue';
 import Avatar from '@/components/ui/Avatar.vue';
+import { channelMeta, channelOf } from '@/constants/channels';
 import NewMessageDialog from '@/components/chat/NewMessageDialog.vue';
 import ZaloBrandIcon from '@/components/icons/ZaloBrandIcon.vue';
 import { loadTagDefs, isZaloManaged, cleanTagName, tagColor } from '@/composables/use-crm-tag-defs';

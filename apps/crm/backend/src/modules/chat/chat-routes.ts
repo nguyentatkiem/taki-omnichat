@@ -1,4 +1,4 @@
-// Đã sửa bởi TAKI Academy — 07/12/2026 — GĐ2: hội thoại kênh ngoài Zalo (zaloAccountId rỗng) — bỏ qua phần riêng Zalo; gửi tin/ảnh kênh mới trả 422 tới khi xong bước gửi tin GĐ2.
+// Đã sửa bởi TAKI Academy — 07/12/2026 — GĐ2: danh sách hội thoại gồm kênh ngoài Zalo + lọc theo kênh (conversation-scope); hội thoại kênh ngoài Zalo (zaloAccountId rỗng) — bỏ qua phần riêng Zalo; gửi tin/ảnh kênh mới trả 422 tới khi xong bước gửi tin GĐ2.
 /**
  * chat-routes.ts — REST API for conversations and messages.
  * All routes require JWT auth and are scoped to the user's org.
@@ -7,6 +7,8 @@ import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { prisma } from '../../shared/database/prisma-client.js';
 import { authMiddleware } from '../auth/auth-middleware.js';
 import { requireZaloAccess } from '../zalo/zalo-access-middleware.js';
+import { channelFilter, memberScope, visibleConversations } from '../channels/conversation-scope.js';
+import { readableChannelAccountIds } from '../channels/channel-access.js';
 import { zaloPool } from '../zalo/zalo-pool.js';
 import { zaloRateLimiter } from '../zalo/zalo-rate-limiter.js';
 import { logger } from '../../shared/utils/logger.js';
@@ -80,9 +82,12 @@ export async function chatRoutes(app: FastifyInstance) {
   // NOTE: Must be registered BEFORE /api/v1/conversations/:id to avoid route conflict
   app.get('/api/v1/conversations/counts', async (request: FastifyRequest, reply: FastifyReply) => {
     const user = request.user!;
-    const { accountId = '', tab = '' } = request.query as QueryParams;
+    const { accountId = '', tab = '', channel = '' } = request.query as QueryParams;
 
-    const baseWhere: any = { orgId: user.orgId, zaloAccount: { archivedAt: null } };
+    // GĐ2: gồm cả hội thoại kênh ngoài Zalo (zaloAccountId rỗng) + lọc theo chip kênh.
+    const baseWhere: any = { orgId: user.orgId, AND: [visibleConversations()] };
+    const chFilter = channelFilter(channel);
+    if (chFilter) baseWhere.AND.push(chFilter);
     if (accountId) baseWhere.zaloAccountId = accountId;
     if (tab) baseWhere.tab = tab;
 
@@ -97,7 +102,7 @@ export async function chatRoutes(app: FastifyInstance) {
       if (accountId && accessibleIds.includes(accountId)) {
         baseWhere.zaloAccountId = accountId;
       } else {
-        baseWhere.zaloAccountId = { in: accessibleIds };
+        baseWhere.AND.push(memberScope(accessibleIds, await readableChannelAccountIds(user.id)));
       }
     }
 
@@ -145,9 +150,13 @@ export async function chatRoutes(app: FastifyInstance) {
       ready = '',               // 'true' → score >= 80
       zaloLabels = '',          // CSV: filter by Zalo Real labels
       engagementPattern = '',   // Phase 8 — CSV: hot,champion,stable,cooling,cold
+      channel = '',             // GĐ2: all | zalo | webchat | messenger | instagram …
     } = request.query as QueryParams;
 
-    const where: any = { orgId: user.orgId, zaloAccount: { archivedAt: null } };
+    // GĐ2: gồm cả hội thoại kênh ngoài Zalo (zaloAccountId rỗng) + lọc theo chip kênh.
+    const where: any = { orgId: user.orgId, AND: [visibleConversations()] };
+    const chFilter = channelFilter(channel);
+    if (chFilter) where.AND.push(chFilter);
     if (tab) where.tab = tab;
     if (threadType === 'user' || threadType === 'group') where.threadType = threadType;
 
@@ -334,7 +343,7 @@ export async function chatRoutes(app: FastifyInstance) {
         const allowed = accountIdList.filter(id => accessibleIds.includes(id));
         where.zaloAccountId = allowed.length === 1 ? allowed[0] : { in: allowed };
       } else {
-        where.zaloAccountId = { in: accessibleIds };
+        where.AND.push(memberScope(accessibleIds, await readableChannelAccountIds(user.id)));
       }
     }
 
@@ -374,6 +383,7 @@ export async function chatRoutes(app: FastifyInstance) {
             },
           },
           zaloAccount: { select: { id: true, displayName: true, avatarUrl: true, zaloUid: true, privacyMode: true, ownerUserId: true } },
+          channelAccount: { select: { id: true, type: true, displayName: true } }, // GĐ2
           pins: { select: { id: true } },
           messages: {
             take: 1,
@@ -538,6 +548,7 @@ export async function chatRoutes(app: FastifyInstance) {
       include: {
         contact: true,
         zaloAccount: { select: { id: true, displayName: true, avatarUrl: true, zaloUid: true, status: true } },
+        channelAccount: { select: { id: true, type: true, displayName: true } }, // GĐ2
         pins: { select: { id: true } },
       },
     });
@@ -765,6 +776,9 @@ export async function chatRoutes(app: FastifyInstance) {
           // Read receipts (Wave 1+2 2026-05-21) — FE render tick xám / tick xanh
           deliveredAt: true,
           seenAt: true,
+          // GĐ2: trạng thái gửi tin kênh ngoài Zalo (sending|sent|delivered|read|failed) — Zalo để trống
+          sendStatus: true,
+          sendError: true,
           quote: true,
           attachments: true,
           albumKey: true,

@@ -17,6 +17,7 @@ import { Prisma } from '@prisma/client';
 import { prisma } from '../../shared/database/prisma-client.js';
 import { normalizePhone } from '../../shared/utils/phone.js';
 import { logger } from '../../shared/utils/logger.js';
+import type { NormalizedAttachment } from './channel-contract.js';
 import { CHANNEL_LABEL, IngestError, STATUS_RANK, crmContent, crmContentType, fallbackName, sentVia, type IngestInput, type IngestResult, type StatusInput } from './ingest-validate.js';
 
 export * from './ingest-validate.js';
@@ -124,9 +125,58 @@ export async function suggestMerges(db: Db, orgId: string, contactId: string, s:
   return candidates.length;
 }
 
+
+// ── Ảnh / tệp: chép từ Chatwoot về kho lưu trữ của ZL CRM ───────────────────
+// Chatwoot trả link `http://localhost:3100/rails/active_storage/…` — chỉ mở được trên chính máy chủ.
+// Chép về kho S3/R2 (cùng chỗ ảnh Zalo) để màn chat mở được từ mọi máy. Lỗi → giữ link gốc, không chặn tin.
+
+const MAX_MEDIA_BYTES = 25 * 1024 * 1024;
+
+/** Chỉ chép link thuộc Chatwoot của mình (CHATWOOT_URL) — không tải link lạ (chống SSRF). */
+export function mirrorableUrl(url: string, allowedOrigins: string[]): boolean {
+  try {
+    const u = new URL(url);
+    return allowedOrigins.includes(u.origin);
+  } catch {
+    return false;
+  }
+}
+
+export function chatwootOrigins(): string[] {
+  const raw = process.env.CHATWOOT_URL || 'http://localhost:3100';
+  try {
+    const u = new URL(raw);
+    const port = u.port ? `:${u.port}` : '';
+    return [...new Set([u.origin, `${u.protocol}//localhost${port}`, `${u.protocol}//127.0.0.1${port}`])];
+  } catch {
+    return [];
+  }
+}
+
+export async function mirrorAttachment(att: NormalizedAttachment, origins = chatwootOrigins()): Promise<NormalizedAttachment> {
+  if (process.env.CHANNEL_MEDIA_MIRROR === 'off' || !mirrorableUrl(att.url, origins)) return att;
+  try {
+    const res = await fetch(att.url, { signal: AbortSignal.timeout(20_000), redirect: 'follow' });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const len = Number(res.headers.get('content-length') ?? 0);
+    if (len > MAX_MEDIA_BYTES) throw new Error('tệp quá lớn');
+    const buf = Buffer.from(await res.arrayBuffer());
+    if (buf.length > MAX_MEDIA_BYTES) throw new Error('tệp quá lớn');
+    const mime = att.mime || res.headers.get('content-type')?.split(';')[0] || 'application/octet-stream';
+    const { uploadBuffer } = await import('../../shared/storage/r2-client.js');
+    const up = await uploadBuffer(buf, mime, att.name);
+    return { ...att, url: up.url, mime, size: up.size };
+  } catch (err) {
+    logger.warn(`[channels.ingest] không chép được tệp đính kèm (giữ link gốc): ${(err as Error).message}`);
+    return att;
+  }
+}
+
 export interface IngestDeps {
   db?: Db;
   emit?: (orgId: string, event: string, payload: unknown) => void;
+  /** Chép tệp đính kèm về kho (mặc định mirrorAttachment). Test truyền hàm giả. */
+  mirror?: (att: NormalizedAttachment) => Promise<NormalizedAttachment>;
 }
 
 export async function ingestMessage(input: IngestInput, deps: IngestDeps = {}): Promise<IngestResult> {
@@ -188,6 +238,13 @@ export async function ingestMessage(input: IngestInput, deps: IngestDeps = {}): 
 
   // 3. Tin — khoá (conversationId, externalId) chống trùng khi Gateway gửi lại.
   const inbound = input.direction === 'inbound';
+  // Tin đã có (Gateway gửi lại) thì khỏi chép tệp lần nữa.
+  const exists = input.attachments.length
+    ? await db.message.findFirst({ where: { conversationId: conv.id, externalId: input.externalMessageId }, select: { id: true } })
+    : null;
+  if (exists) return { status: 'duplicate', messageId: exists.id, conversationId: conv.id, ...(conv.contactId ? { contactId: conv.contactId } : {}) };
+  const attachments = input.attachments.length ? await Promise.all(input.attachments.map((a) => (deps.mirror ?? mirrorAttachment)(a))) : [];
+  const stored = { ...input, attachments };
   let message;
   try {
     message = await db.message.create({
@@ -196,9 +253,9 @@ export async function ingestMessage(input: IngestInput, deps: IngestDeps = {}): 
         senderType: inbound ? 'contact' : 'self',
         senderUid: input.sender.externalId || null,
         senderName: input.sender.displayName ?? null,
-        content: crmContent(input),
+        content: crmContent(stored),
         contentType: crmContentType(input.contentType),
-        attachments: input.attachments as unknown as Prisma.InputJsonValue,
+        attachments: attachments as unknown as Prisma.InputJsonValue,
         sentAt,
         sentVia: sentVia(input.origin),
         externalId: input.externalMessageId,

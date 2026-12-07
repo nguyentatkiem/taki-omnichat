@@ -1,3 +1,4 @@
+<!-- Đã sửa bởi TAKI Academy — 07/12/2026 — GĐ2: thẻ gợi ý gộp khách (MergeSuggestionCard). -->
 <template>
   <aside class="info-panel">
     <!-- ════════ HEADER: Phase 8.C Score Banner (3 stat cards + avatar below) ════════ -->
@@ -170,6 +171,9 @@
           @click:close="saveError = false">
           Lưu thất bại, thử lại.
         </v-alert>
+
+        <!-- GĐ2: "Có thể là cùng người" — gợi ý gộp hồ sơ khách qua nhiều kênh -->
+        <MergeSuggestionCard :contact-id="props.contactId" />
 
         <!-- Tag CRM section moved to MessageThread chat input bar (Smax-style) -->
 
@@ -383,6 +387,7 @@ import { api } from '@/api';
 import CustomerTimelineSection from './CustomerTimelineSection.vue';
 import EngagementHeatmap from './EngagementHeatmap.vue';
 import ScoreBanner from './ScoreBanner.vue';
+import MergeSuggestionCard from './MergeSuggestionCard.vue';
 import ScoreInlinePanel from '@/components/scoring/ScoreInlinePanel.vue';
 import ScoreHistoryModal from '@/components/scoring/ScoreHistoryModal.vue';
 

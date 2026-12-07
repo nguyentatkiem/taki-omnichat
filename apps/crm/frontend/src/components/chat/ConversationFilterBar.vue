@@ -1,5 +1,22 @@
+<!-- Đã sửa bởi TAKI Academy — 07/12/2026 — GĐ2: hàng chip lọc kênh. -->
 <template>
   <div class="cfb">
+    <!-- ⓪ GĐ2 — chip lọc kênh, cuộn ngang, chấm màu nhận diện kênh -->
+    <div class="cfb-channels" role="tablist" aria-label="Lọc theo kênh">
+      <button
+        v-for="chip in CHANNEL_FILTER_CHIPS"
+        :key="chip.key"
+        class="ch-chip"
+        :class="{ active: (filters.state.channel || 'all') === chip.key }"
+        role="tab"
+        :aria-selected="(filters.state.channel || 'all') === chip.key"
+        @click="filters.setChannel(chip.key)"
+      >
+        <span v-if="chip.key !== 'all'" class="ch-dot" :style="{ background: CHANNELS[chip.key].background }"></span>
+        {{ chip.label }}
+      </button>
+    </div>
+
     <!-- ① Quick pills row — soft button, no icon, count fixed-slot tránh nhảy UI -->
     <div class="cfb-pills-wrap">
       <div class="cfb-pills">
@@ -71,6 +88,8 @@
 </template>
 
 <script setup lang="ts">
+import { CHANNELS, CHANNEL_FILTER_CHIPS } from '@/constants/channels';
+
 const props = defineProps<{
   filters: any;
   totalCount: number;
@@ -113,6 +132,35 @@ function toggleSort() {
 </script>
 
 <style scoped>
+/* GĐ2 — chip lọc kênh */
+.cfb-channels {
+  display: flex;
+  gap: 6px;
+  padding: 8px 12px 2px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.cfb-channels::-webkit-scrollbar { display: none; }
+.ch-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid #E6E8EC;
+  border-radius: 999px;
+  background: #FFFFFF;
+  color: #0F172A;
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background .12s, border-color .12s, color .12s;
+}
+.ch-chip:hover { background: #F7F8FA; }
+.ch-chip.active { background: #EEF2FF; border-color: #C7D2FE; color: #4F46E5; font-weight: 600; }
+.ch-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+
 .cfb {
   background: white;
   border-bottom: 1px solid #F3F4F6;

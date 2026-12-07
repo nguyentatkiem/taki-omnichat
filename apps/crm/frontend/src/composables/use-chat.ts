@@ -1,3 +1,4 @@
+// Đã sửa bởi TAKI Academy — 07/12/2026 — GĐ2: kiểu hội thoại/tin có kênh (channelType, channelAccount, sendStatus) + sự kiện chat:message-status.
 import { ref, computed } from 'vue';
 import { api } from '@/api/index';
 import { io, Socket } from 'socket.io-client';
@@ -109,6 +110,10 @@ export interface Conversation {
   isReplied: boolean;
   isPinned?: boolean;
   messages?: ConversationMessage[];
+  /** GĐ2 đa kênh — rỗng/zalo_personal = Zalo; webchat | messenger | instagram … = kênh ngoài Zalo (zaloAccount = null). */
+  channelType?: string | null;
+  channelAccountId?: string | null;
+  channelAccount?: { id: string; type: string; displayName: string | null } | null;
 }
 
 export interface MessageReactionView {
@@ -142,6 +147,9 @@ export interface Message {
   /** Read receipts (Wave 1+2) — chỉ có giá trị cho tin OUTGOING (senderType='self') */
   deliveredAt?: string | null;
   seenAt?: string | null;
+  /** GĐ2 — trạng thái gửi qua kênh ngoài Zalo: sending | sent | delivered | read | failed */
+  sendStatus?: string | null;
+  sendError?: string | null;
 }
 
 /** Sort comparator: primary by zaloMsgIdNum (Zalo Snowflake), fallback sentAt cho row chưa echo */
@@ -664,6 +672,15 @@ export function useChat() {
       // Debounce sync from server: chỉ fetch sau 3s im lặng → reconcile state
       // (tránh chạy mỗi tin → lag list khi nhận burst).
       scheduleConvSync();
+    });
+
+    // GĐ2 — trạng thái gửi tin kênh ngoài Zalo (Messenger báo lỗi quá 24h…)
+    socket.on('chat:message-status', (data: { messageId: string; sendStatus: string; sendError?: string | null }) => {
+      const msg = messages.value.find(m => m.id === data.messageId);
+      if (msg) {
+        msg.sendStatus = data.sendStatus;
+        if (data.sendError !== undefined) msg.sendError = data.sendError;
+      }
     });
 
     socket.on('chat:deleted', (data: { messageId?: string; zaloMsgId?: string }) => {

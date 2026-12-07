@@ -1,3 +1,4 @@
+<!-- Đã sửa bởi TAKI Academy — 07/12/2026 — GĐ2: trạng thái gửi của kênh ngoài Zalo lấy từ sendStatus (có "Gửi lỗi") -->
 <template>
   <div class="msg-row" :class="{ self: isSelf }">
     <!-- Avatar bên trái cho tin nhắn đến (cả group + 1-1) — click → mở Zalo user info -->
@@ -247,6 +248,11 @@
           <svg v-else-if="receiptState === 'delivered'" width="13" height="9" viewBox="0 0 18 12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
             <polyline points="2 6 7 11 16 1" />
           </svg>
+          <svg v-else-if="receiptState === 'failed'" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="9" />
+            <line x1="12" y1="7.5" x2="12" y2="13" />
+            <line x1="12" y1="16.5" x2="12" y2="16.5" />
+          </svg>
           <svg v-else width="16" height="9" viewBox="0 0 22 12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
             <polyline points="2 6 7 11 16 1" />
             <polyline points="8 6 13 11 21 2" />
@@ -449,8 +455,15 @@ const formattedText = computed(() => {
  *   sending   — chưa có deliveredAt VÀ tin > 3s tuổi (clock outline)
  *   sent      — < 3s (vừa gửi, chưa có confirm) — hiện không icon (giảm noise)
  */
-const receiptState = computed<'sending' | 'delivered' | 'seen' | 'sent'>(() => {
+const receiptState = computed<'sending' | 'delivered' | 'seen' | 'sent' | 'failed'>(() => {
   const m = props.message;
+  // GĐ2: tin kênh ngoài Zalo có trạng thái gửi thật từ Gateway/Chatwoot → dùng luôn, không đoán theo tuổi tin.
+  if (m.sendStatus) {
+    if (m.sendStatus === 'failed') return 'failed';
+    if (m.sendStatus === 'read' || m.seenAt) return 'seen';
+    if (m.sendStatus === 'delivered' || m.deliveredAt) return 'delivered';
+    return m.sendStatus === 'sending' ? 'sending' : 'sent';
+  }
   if (m.seenAt) return 'seen';
   if (m.deliveredAt) return 'delivered';
   const ageMs = Date.now() - new Date(m.sentAt).getTime();
@@ -463,6 +476,7 @@ const receiptTooltip = computed<string>(() => {
     case 'seen':      return `KH đã xem${m.seenAt ? ' lúc ' + formatTime(m.seenAt) : ''}`;
     case 'delivered': return `Đã gửi tới KH${m.deliveredAt ? ' lúc ' + formatTime(m.deliveredAt) : ''}`;
     case 'sending':   return 'Đang gửi...';
+    case 'failed':    return m.sendError ? `Gửi lỗi: ${m.sendError}` : 'Gửi lỗi';
     default:          return '';
   }
 });
@@ -473,6 +487,7 @@ const receiptLabel = computed<string>(() => {
     case 'seen':      return m.seenAt ? `Đã xem ${formatTime(m.seenAt)}` : 'Đã xem';
     case 'delivered': return 'Đã nhận';
     case 'sending':   return 'Đang gửi';
+    case 'failed':    return 'Gửi lỗi';
     default:          return '';
   }
 });
@@ -811,6 +826,10 @@ function openFile(href: string) {
   background: rgba(120, 130, 145, 0.10);
   color: rgba(75, 85, 105, 0.85);
   transition: background 0.18s ease, color 0.18s ease;
+}
+.receipt-chip.failed {
+  color: #DC2626;
+  background: #FEF2F2;
 }
 .receipt-chip.sending {
   background: rgba(120, 130, 145, 0.08);

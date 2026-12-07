@@ -1,3 +1,4 @@
+<!-- Đã sửa bởi TAKI Academy — 07/12/2026 — GĐ2: đầu khung chat ghi kênh, ẩn tính năng riêng Zalo với kênh khác, cảnh báo cửa sổ 24h, thông báo chưa gửi được kênh mới. -->
 <!-- Đã sửa bởi TAKI Academy (09/2026): thêm tính năng AI trả lời tự động. Xem NGUON-GOC.md. -->
 <template>
   <div
@@ -107,6 +108,16 @@
 
           <!-- Row 2: nick avatar + nick name | in/out | last online -->
           <div class="ch-row-2">
+            <!-- GĐ2: hội thoại kênh ngoài Zalo — tên kênh + tài khoản kênh thay cho nick Zalo -->
+            <template v-if="!isZaloConv && channelInfo">
+              <span class="ch-channel-pill" :style="{ '--ch-color': channelInfo.color }">
+                <span class="ch-channel-dot" :style="{ background: channelInfo.background }">{{ channelInfo.glyph }}</span>
+                {{ channelInfo.label }}
+              </span>
+              <span v-if="conversation.channelAccount?.displayName" class="nick-name" :title="conversation.channelAccount.displayName">
+                {{ conversation.channelAccount.displayName }}
+              </span>
+            </template>
             <NickAvatarLock
               v-if="conversation.zaloAccount"
               :privacy-mode="conversation.zaloAccount.privacyMode"
@@ -119,11 +130,12 @@
                 platform="zalo"
               />
             </NickAvatarLock>
-            <span class="nick-name" :title="conversation.zaloAccount?.displayName || ''">
+            <span v-if="isZaloConv" class="nick-name" :title="conversation.zaloAccount?.displayName || ''">
               {{ conversation.zaloAccount?.displayName || '—' }}
             </span>
-            <span class="ch-sep">|</span>
+            <span v-if="isZaloConv" class="ch-sep">|</span>
             <span
+              v-if="isZaloConv"
               class="msg-counts"
               :title="`Tin nhắn 1-1 RIÊNG cặp nick × KH này: ${msgInCount} đến / ${msgOutCount} gửi. (Tổng toàn KH ${contactTotalIn}/${contactTotalOut} qua mọi nick chăm)`"
             >
@@ -144,7 +156,7 @@
         <div class="ch-actions">
           <!-- Smart friendship button: state-aware -->
           <!-- Đã kết bạn: hover hiện thêm nút Huỷ kết bạn (destructive secondary) -->
-          <div v-if="friendshipState === 'friend'" class="friend-hover-group">
+          <div v-if="isZaloConv && friendshipState === 'friend'" class="friend-hover-group">
             <button class="btn-action btn-friend-already" :title="friendshipTitle" disabled>
               <span class="ic">✓</span> Đã KB
               <span v-if="friendDaysLabel" class="sub-meta">{{ friendDaysLabel }}</span>
@@ -206,7 +218,7 @@
             <span class="ic">↻</span> Mời lại
           </button>
           <button
-            v-else-if="conversation.threadType === 'user'"
+            v-else-if="isZaloConv && conversation.threadType === 'user'"
             class="btn-action btn-add-friend"
             title="Gửi lời mời kết bạn"
             :disabled="actionLoading"
@@ -361,8 +373,33 @@
         @refresh="$emit('ask-ai')"
       />
 
+      <!-- GĐ2: cửa sổ 24h của Messenger / Instagram — tính từ tin khách gửi gần nhất -->
+      <div
+        v-if="messageWindow"
+        class="channel-window-banner"
+        :class="{ closed: messageWindow.closed }"
+        role="status"
+      >
+        <span class="cwb-icon" aria-hidden="true">◷</span>
+        <template v-if="messageWindow.closed">
+          Đã quá {{ messageWindow.windowHours }} giờ kể từ tin cuối của khách — {{ channelInfo?.label }} không cho gửi tin thường. Chờ khách nhắn lại.
+        </template>
+        <template v-else>
+          Còn {{ messageWindow.hoursLeft < 1 ? 'dưới 1' : messageWindow.hoursLeft }} giờ trong cửa sổ nhắn tin {{ messageWindow.windowHours }}h của {{ channelInfo?.label }}
+        </template>
+      </div>
+
+      <!-- GĐ2: chưa gửi được từ OmniChat cho kênh ngoài Zalo (bật ở bước gửi tin qua Gateway) -->
+      <div v-if="!isZaloConv" class="channel-send-pending" role="note">
+        <span class="csp-dot" :style="{ background: channelInfo?.background }"></span>
+        <div>
+          <div class="csp-title">Tin {{ channelInfo?.label || 'kênh này' }} đã về đây — trả lời từ OmniChat sẽ bật ở bước tiếp theo</div>
+          <div class="csp-sub">Trong lúc chờ, nhân viên trả lời khách trong trang quản trị Chatwoot; tin trả lời vẫn hiện lại ở đây.</div>
+        </div>
+      </div>
+
       <!-- ════════ Input area: toolbar trên textarea (Smax-style) ════════ -->
-      <div class="input-area">
+      <div v-else class="input-area">
         <!-- CRM tag pills (Smax-style) — chỉ KH chat 1-1, ẩn ở group -->
         <TagCrmBar
           v-if="conversation.contact && conversation.threadType === 'user'"
@@ -384,7 +421,7 @@
         <!-- Compact toolbar — Lucide icons (anh chốt 2026-05-22 — bộ icon đồng bộ line 1.5px) -->
         <div class="input-toolbar-top">
           <!-- Group 1: Media -->
-          <StickerPicker @select="onSendSticker" />
+          <StickerPicker v-if="isZaloConv" @select="onSendSticker" />
           <button class="icon-tool" title="Gửi ảnh" @click="onPickImage">
             <ImageIcon :size="18" :stroke-width="1.5" />
           </button>
@@ -394,7 +431,7 @@
           <span class="toolbar-divider"></span>
 
           <!-- Group 2: Contact / format -->
-          <button class="icon-tool" title="Gửi danh thiếp" @click="todoToast('Danh thiếp')">
+          <button v-if="isZaloConv" class="icon-tool" title="Gửi danh thiếp" @click="todoToast('Danh thiếp')">
             <ContactIcon :size="18" :stroke-width="1.5" />
           </button>
           <button
@@ -639,6 +676,7 @@ import AutoReplyDraftBar from '@/components/chat/AutoReplyDraftBar.vue';
 import GroupAutoReplyToggle from '@/components/chat/GroupAutoReplyToggle.vue';
 import CareStatusBadge from '@/components/ui/CareStatusBadge.vue';
 import Avatar from '@/components/ui/Avatar.vue';
+import { channelMeta, channelOf, isZaloConversation, messagingWindow } from '@/constants/channels';
 import EmojiPicker from '@/components/chat/EmojiPicker.vue';
 import QuickTemplatePopup from '@/components/chat/quick-template-popup.vue';
 import MessageBubble from '@/components/chat/message-bubble.vue';
@@ -850,6 +888,24 @@ const lastSelfMessageId = computed<string | null>(() => {
 function _isUsableName(s: string | null | undefined): s is string {
   return !!s && s.trim().length > 0 && s.trim().toLowerCase() !== 'unknown';
 }
+// ── GĐ2 đa kênh ─────────────────────────────────────────────────────────────
+const convChannel = computed(() => channelOf(props.conversation));
+const isZaloConv = computed(() => isZaloConversation(props.conversation));
+const channelInfo = computed(() => channelMeta(convChannel.value));
+/** Tin khách gửi gần nhất trong luồng đang mở → cửa sổ 24h (Messenger/Instagram). */
+const lastInboundAt = computed(() => {
+  let last: string | null = null;
+  for (const m of props.messages) {
+    if (m.senderType === 'contact' && (!last || m.sentAt > last)) last = m.sentAt;
+  }
+  return last;
+});
+const windowNow = ref(Date.now());
+let windowTimer: ReturnType<typeof setInterval> | null = null;
+onMounted(() => { windowTimer = setInterval(() => { windowNow.value = Date.now(); }, 60_000); });
+onBeforeUnmount(() => { if (windowTimer) clearInterval(windowTimer); });
+const messageWindow = computed(() => messagingWindow(convChannel.value, lastInboundAt.value, new Date(windowNow.value)));
+
 const headerName = computed(() => {
   if (props.conversation?.threadType === 'group') {
     const groupName = (props.conversation as { groupName?: string }).groupName;
@@ -2070,6 +2126,33 @@ watch(() => props.editingMessage?.id, async (id) => {
 </script>
 
 <style scoped>
+/* ── GĐ2 đa kênh ─────────────────────────────────────────────── */
+.ch-channel-pill {
+  display: inline-flex; align-items: center; gap: 5px;
+  font-size: 12px; font-weight: 600; color: var(--ch-color, #4F46E5);
+}
+.ch-channel-dot {
+  width: 16px; height: 16px; border-radius: 50%;
+  display: inline-flex; align-items: center; justify-content: center;
+  color: #fff; font-size: 8px; font-weight: 700; letter-spacing: -0.2px;
+}
+.channel-window-banner {
+  display: flex; align-items: center; gap: 8px;
+  margin: 0 12px 6px; padding: 7px 12px;
+  background: #FFFBEB; border: 1px solid #FDE68A; border-radius: 8px;
+  color: #92400E; font-size: 12.5px; font-weight: 500;
+}
+.channel-window-banner.closed { background: #FEF2F2; border-color: #FECACA; color: #B91C1C; }
+.cwb-icon { font-size: 14px; }
+.channel-send-pending {
+  display: flex; align-items: flex-start; gap: 10px;
+  margin: 6px 12px 12px; padding: 12px 14px;
+  background: #F7F8FA; border: 1px dashed #CBD5E1; border-radius: 10px;
+}
+.csp-dot { width: 10px; height: 10px; border-radius: 50%; margin-top: 4px; flex-shrink: 0; }
+.csp-title { font-size: 13px; font-weight: 600; color: #0F172A; }
+.csp-sub { font-size: 12px; color: #64748B; margin-top: 2px; }
+
 .message-thread {
   display: flex; flex-direction: column;
   height: 100%;

@@ -1,3 +1,4 @@
+<!-- Đã sửa bởi TAKI Academy — 07/12/2026 — GĐ2: đổi chip kênh thì tải lại danh sách ngay. -->
 <template>
   <MobileChatView v-if="isMobile" />
   <div v-else class="smax-chat-grid">
@@ -199,7 +200,8 @@ let filterApplyTimer: ReturnType<typeof setTimeout> | null = null;
 // cảm giác lag 280-420ms thay vì <100ms. Filter khác (tags/pills) vẫn debounce
 // để tránh refetch khi user gõ nhiều ký tự.
 watch(
-  () => inboxFilters.state.activeTab,
+  // GĐ2: chip kênh cũng cần phản hồi ngay như tab.
+  () => [inboxFilters.state.activeTab, inboxFilters.state.channel],
   () => {
     if (filterApplyTimer) clearTimeout(filterApplyTimer);
     const params = inboxFilters.buildQueryParams();
