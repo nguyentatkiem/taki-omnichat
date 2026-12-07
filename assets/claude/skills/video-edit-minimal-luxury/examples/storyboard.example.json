@@ -1,0 +1,472 @@
+{
+ "_ghi_chu": "Ví dụ hoàn chỉnh 35 giây đúng cấu trúc video mẫu. Đọc kèm references/module-library.md. source = clip đã qua prep.py; person.png từ cutout.py person; broll.mp4 từ cutout.py outline. Mọi mốc đã kiểm tra bằng check_layout.py, dùng làm khuôn để chỉnh theo lời thoại thật.",
+ "source": "clean.mp4",
+ "output": "final.mp4",
+ "fps": 30,
+ "duration": 35,
+ "auto_sfx": true,
+ "theme": {
+  "vignette": true,
+  "grain": true,
+  "grain_opacity": 0.1
+ },
+ "framing": [
+  {
+   "t": 0.0,
+   "zoom": 1.0,
+   "pan_y": 0.4,
+   "drift": 0.04
+  },
+  {
+   "t": 4.6,
+   "zoom": 1.08,
+   "pan_y": 0.4,
+   "drift": 0.03
+  },
+  {
+   "t": 11.0,
+   "zoom": 1.0,
+   "pan_y": 0.4
+  },
+  {
+   "t": 16.5,
+   "zoom": 1.05,
+   "pan_y": 0.42,
+   "drift": 0.04
+  },
+  {
+   "t": 24.0,
+   "zoom": 1.1,
+   "pan_y": 0.4
+  },
+  {
+   "t": 27.0,
+   "src": "broll.mp4",
+   "src_t": 0,
+   "zoom": 1.0,
+   "pan_y": 0.4,
+   "drift": 0.05
+  },
+  {
+   "t": 31.0,
+   "zoom": 1.0,
+   "pan_y": 0.4,
+   "drift": 0.04
+  }
+ ],
+ "transitions": [
+  {
+   "t": 23.9,
+   "type": "zoomblur",
+   "dur": 0.35
+  },
+  {
+   "t": 27.0,
+   "type": "dip",
+   "dur": 0.4
+  },
+  {
+   "t": 31.0,
+   "type": "zoomblur",
+   "dur": 0.3
+  }
+ ],
+ "graphics": [
+  {
+   "module": "cutout",
+   "t": 11.0,
+   "out": 16.5,
+   "img": "person.png",
+   "pos": {
+    "x": 150,
+    "y": 250,
+    "w": 420
+   },
+   "circle": {
+    "x": 360,
+    "y": 410,
+    "r": 170
+   },
+   "circle_at": 0.6,
+   "bullets": [
+    "tối giản",
+    "sang trọng"
+   ],
+   "bullets_pos": {
+    "x": 470,
+    "y": 380
+   },
+   "bullets_at": 1.1,
+   "shrink_at": 2.4,
+   "shrink_to": 0.68,
+   "title": "Iman Gadzhi",
+   "title_y": 880,
+   "title_at": 2.6,
+   "subtitle": "phong cách edit video dài",
+   "subtitle_at": 3.3
+  },
+  {
+   "module": "callout",
+   "t": 17.2,
+   "out": 21.6,
+   "x": 110,
+   "y": 600,
+   "icon": "chest",
+   "l1": "bí mật",
+   "l2": "đằng sau phong cách",
+   "l1_at": 0.4,
+   "l2_at": 1.0
+  },
+  {
+   "module": "pillars",
+   "t": 21.6,
+   "out": 24.1
+  },
+  {
+   "module": "diamonds",
+   "t": 24.1,
+   "out": 25.6,
+   "items": [
+    "sang trọng",
+    "tối giản"
+   ],
+   "stagger": 0.7
+  },
+  {
+   "module": "blackout",
+   "t": 25.6,
+   "out": 27.0
+  },
+  {
+   "module": "labels",
+   "t": 27.3,
+   "out": 31.0,
+   "items": [
+    {
+     "x": 70,
+     "y": 700,
+     "l1": "ý tưởng",
+     "l2": "sáng tạo",
+     "at": 0.5
+    },
+    {
+     "x": 650,
+     "y": 700,
+     "l1": "hình ảnh",
+     "l2": "cao cấp",
+     "at": 1.6,
+     "align": "r"
+    }
+   ]
+  },
+  {
+   "module": "outro",
+   "t": 33.2,
+   "out": 35.0,
+   "logo": "TAKI",
+   "handle": "@nguyentatkiem",
+   "cta": "Theo dõi để xem phần tiếp"
+  }
+ ],
+ "captions": [
+  {
+   "t": 0.2,
+   "d": 1.0,
+   "layout": "row",
+   "words": [
+    {
+     "w": "Hơn",
+     "at": 0
+    },
+    {
+     "w": "90%",
+     "at": 0.35,
+     "cls": "big"
+    }
+   ]
+  },
+  {
+   "t": 1.2,
+   "d": 1.2,
+   "layout": "stack",
+   "words": [
+    {
+     "w": "90%",
+     "at": 0,
+     "cls": "big"
+    },
+    {
+     "w": "học viên của tôi",
+     "at": 0.4,
+     "cls": "sm"
+    }
+   ]
+  },
+  {
+   "t": 2.4,
+   "d": 1.0,
+   "words": [
+    {
+     "w": "đều",
+     "at": 0
+    },
+    {
+     "w": "ngưỡng mộ",
+     "at": 0.3
+    }
+   ]
+  },
+  {
+   "t": 3.4,
+   "d": 1.2,
+   "layout": "stack",
+   "words": [
+    {
+     "w": "một",
+     "at": 0,
+     "cls": "sm"
+    },
+    {
+     "w": "phong cách",
+     "at": 0.25,
+     "cls": "hero"
+    },
+    {
+     "w": "edit",
+     "at": 0.7,
+     "cls": "sm"
+    }
+   ]
+  },
+  {
+   "t": 4.6,
+   "d": 0.9,
+   "words": [
+    {
+     "w": "Vậy",
+     "at": 0
+    }
+   ]
+  },
+  {
+   "t": 5.5,
+   "d": 1.4,
+   "words": [
+    {
+     "w": "đó là",
+     "at": 0
+    },
+    {
+     "w": "phong cách",
+     "at": 0.3
+    },
+    {
+     "w": "nào?",
+     "at": 0.7
+    }
+   ]
+  },
+  {
+   "t": 7.0,
+   "d": 1.3,
+   "words": [
+    {
+     "w": "Nếu bạn",
+     "at": 0
+    },
+    {
+     "w": "đã xem",
+     "at": 0.4
+    }
+   ]
+  },
+  {
+   "t": 8.3,
+   "d": 1.3,
+   "words": [
+    {
+     "w": "video",
+     "at": 0
+    },
+    {
+     "w": "của",
+     "at": 0.3,
+     "cls": "sm"
+    },
+    {
+     "w": "anh ấy",
+     "at": 0.5
+    }
+   ]
+  },
+  {
+   "t": 9.6,
+   "d": 1.4,
+   "words": [
+    {
+     "w": "bạn sẽ",
+     "at": 0
+    },
+    {
+     "w": "nhận ra",
+     "at": 0.4
+    },
+    {
+     "w": "ngay",
+     "at": 0.8
+    }
+   ]
+  },
+  {
+   "t": 16.6,
+   "d": 1.3,
+   "words": [
+    {
+     "w": "Và đây",
+     "at": 0
+    },
+    {
+     "w": "là",
+     "at": 0.4
+    }
+   ]
+  },
+  {
+   "t": 21.7,
+   "d": 1.2,
+   "y": 640,
+   "words": [
+    {
+     "w": "bạn thấy đấy",
+     "at": 0
+    }
+   ]
+  },
+  {
+   "t": 22.9,
+   "d": 1.2,
+   "y": 640,
+   "words": [
+    {
+     "w": "hai",
+     "at": 0
+    },
+    {
+     "w": "trụ cột",
+     "at": 0.35
+    }
+   ]
+  },
+  {
+   "t": 24.3,
+   "d": 1.3,
+   "y": 640,
+   "words": [
+    {
+     "w": "sang trọng",
+     "at": 0
+    },
+    {
+     "w": "hay",
+     "at": 0.5,
+     "cls": "sm"
+    },
+    {
+     "w": "tối giản",
+     "at": 0.7
+    }
+   ]
+  },
+  {
+   "t": 25.7,
+   "d": 1.3,
+   "y": 640,
+   "layout": "wide",
+   "words": [
+    {
+     "w": "bằng",
+     "at": 0
+    },
+    {
+     "w": "các",
+     "at": 0.25
+    },
+    {
+     "w": "phần mềm",
+     "at": 0.5
+    },
+    {
+     "w": "dựng",
+     "at": 0.8
+    }
+   ]
+  },
+  {
+   "t": 27.6,
+   "d": 1.4,
+   "y": 560,
+   "words": [
+    {
+     "w": "ý tưởng",
+     "at": 0
+    },
+    {
+     "w": "và",
+     "at": 0.4,
+     "cls": "sm"
+    },
+    {
+     "w": "hình ảnh",
+     "at": 0.6
+    }
+   ]
+  },
+  {
+   "t": 29.0,
+   "d": 1.5,
+   "y": 560,
+   "words": [
+    {
+     "w": "phải",
+     "at": 0
+    },
+    {
+     "w": "đi cùng nhau",
+     "at": 0.4
+    }
+   ]
+  },
+  {
+   "t": 31.2,
+   "d": 1.3,
+   "words": [
+    {
+     "w": "Và",
+     "at": 0,
+     "cls": "sm"
+    },
+    {
+     "w": "phần hay",
+     "at": 0.25
+    },
+    {
+     "w": "nhất",
+     "at": 0.6
+    }
+   ]
+  },
+  {
+   "t": 32.5,
+   "d": 0.7,
+   "words": [
+    {
+     "w": "chính là",
+     "at": 0
+    }
+   ]
+  }
+ ],
+ "audio": {
+  "sfx_gain": 1.0
+ }
+}

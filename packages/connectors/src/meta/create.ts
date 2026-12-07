@@ -1,0 +1,326 @@
+import { ConnectorError } from "../errors.ts";
+import { deprecatedInterests, graphDelete, graphErrorOf, graphGet, graphPost, type InterestSwap } from "./graph.ts";
+import { OBJECTIVE, missingRequirement, promotedObject, websiteCallToAction, type AdObjective } from "./objectives.ts";
+import { buildTargeting, swapInterests, type Interest, type TargetingSpec } from "./targeting.ts";
+
+/**
+ * Boost an existing Page post — ported from TakiAcademy-AI/ads-os (lib/ads/facebook-create.ts), the chain that was
+ * run end-to-end on real accounts. campaign → adset → creative → ad, ALL created PAUSED; a failing step returns
+ * what was created so the caller can clean up (cleanupPartial). Activation, when the user asked to start
+ * immediately, is a separate explicit step after the whole chain exists (activateBoost).
+ */
+export interface BoostSpec {
+  adAccountId: string;
+  pageId: string;
+  /** '<page_id>_<post_id>' exactly as Graph returns it. */
+  postId: string;
+  campaignName: string;
+  /** Major units of the account currency (VND = đồng). */
+  dailyBudget: number;
+  /** Multiplier to the minor unit Facebook expects (1 for VND, 100 for USD). */
+  minorFactor: number;
+  targeting: TargetingSpec;
+  objective: AdObjective;
+  pixelId?: string | null;
+  conversionEvent?: string | null;
+  /** Chuyển đổi tùy chỉnh của tài khoản (ưu tiên hơn conversionEvent) — vd. "vào trang cảm ơn" = đăng ký thật. */
+  customConversionId?: string | null;
+  /** Trang đích của bài (lấy từ content): gắn vào nút kêu gọi của creative cho mục tiêu Chuyển đổi / Truy cập. */
+  landingUrl?: string | null;
+  /** Nội dung của bài (chữ, hình, mã video) để dựng creative có nút + link khi mục tiêu đi website. */
+  media?: PostMedia | null;
+}
+export interface CreatedAd {
+  campaignId: string; adsetId: string; creativeId: string; adId: string;
+  /** Sở thích Meta đã gộp mà hệ thống tự thay khi tạo nhóm (chỉ có khi xảy ra). */
+  interestSwaps?: InterestSwap[];
+}
+
+export class AdCreateError extends ConnectorError {
+  constructor(base: ConnectorError, readonly step: "campaign" | "adset" | "creative" | "ad", readonly created: Partial<CreatedAd>) {
+    super(base.kind, `${base.message} (bước ${STEP_VI[step]})`);
+  }
+}
+const STEP_VI = { campaign: "tạo chiến dịch", adset: "tạo nhóm quảng cáo", creative: "tạo nội dung", ad: "tạo quảng cáo" } as const;
+
+/**
+ * Creative dựng từ nội dung bài (object_story_spec) khiến ỨNG DỤNG Meta tạo 1 bài quảng cáo; ứng dụng đang ở chế độ Phát triển thì Facebook chặn
+ * (100/1885183 "Post must be public"). Thông báo gốc của Facebook không nói cách xử lý → thay bằng hướng dẫn đúng việc cần làm.
+ */
+const DEV_MODE_RE = /1885183|development mode|chế độ phát triển/i;
+export const DEV_MODE_HINT = "Ứng dụng Meta của kết nối đang ở CHẾ ĐỘ PHÁT TRIỂN nên Facebook không cho dùng bài quảng cáo mới (có nút + link trang đích). "
+  + "Cách xử lý: vào developers.facebook.com → My Apps → ứng dụng đã tạo token kết nối (vd. TAKI ALL PAGE) → bật công tắc Chế độ ứng dụng sang Trực tiếp (Live) "
+  + "(nếu chưa được: điền Chính sách quyền riêng tư và Danh mục ở Cài đặt → Cơ bản), rồi bấm Tạo lại. Chưa bật được thì chọn bài có link đính kèm hoặc đổi mẫu sang Tin nhắn. [mã 100/1885183]";
+export const explainCreateError = (e: ConnectorError, stepName: string): ConnectorError => (stepName === "creative" && DEV_MODE_RE.test(e.message) ? new ConnectorError(e.kind, DEV_MODE_HINT) : e);
+
+const act = (s: BoostSpec) => (s.adAccountId.startsWith("act_") ? s.adAccountId : `act_${s.adAccountId}`);
+export const storyIdOf = (pageId: string, postId: string) => (postId.includes("_") ? postId : `${pageId}_${postId}`);
+
+/** Nội dung của bài (đọc bằng token Trang) để dựng creative có nút + link: chữ bài, ảnh / hình đại diện video, mã video. */
+export interface PostMedia { message?: string | null; image?: string | null; videoId?: string | null; /** Bài đã có link ra ngoài Facebook đính kèm (bài link / có nút) — dùng lại bài, không dựng bài mới. */ ownLink?: string | null }
+const hostOf = (u: string) => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return ""; } };
+
+/**
+ * Creative của 1 bài.
+ *  - Mục tiêu đi WEBSITE (Chuyển đổi / Truy cập) + có trang đích từ content: dựng creative mới từ nội dung bài (object_story_spec) với NÚT kêu gọi và LINK hiển thị.
+ *    Dùng object_story_id + call_to_action không được: Facebook giữ loại nút nhưng bỏ link nên quảng cáo hiện ra không có nút, không có URL.
+ *    Video: video_data (cần video_id + hình đại diện); còn lại / không có hình: link_data.
+ *  - Còn lại (Tin nhắn / Tương tác / chưa có trang đích): dùng lại đúng bài (object_story_id), Tin nhắn thêm nút MESSAGE_PAGE.
+ */
+export function creativeBody(o: { name: string; pageId: string; postId: string; objective: AdObjective; conversionEvent?: string | null; landingUrl?: string | null; media?: PostMedia | null }): Record<string, string> {
+  // Bài đã mang sẵn link + nút: dùng lại đúng bài (object_story_id). Không tạo bài mới nên không cần ứng dụng Meta ở chế độ Trực tiếp.
+  const web = o.media?.ownLink ? null : websiteCallToAction(o.objective, o.conversionEvent, o.landingUrl);
+  if (web && o.landingUrl) {
+    const link = o.landingUrl, caption = hostOf(link), message = o.media?.message ?? "";
+    const spec = o.media?.videoId && o.media.image
+      ? { page_id: o.pageId, video_data: { video_id: o.media.videoId, image_url: o.media.image, message, call_to_action: { type: web.type, value: { link, ...(caption ? { link_caption: caption } : {}) } } } }
+      : { page_id: o.pageId, link_data: { link, message, ...(caption ? { caption } : {}), ...(o.media?.image ? { picture: o.media.image } : {}), call_to_action: { type: web.type, value: { link } } } };
+    return { name: o.name, object_story_spec: JSON.stringify(spec) };
+  }
+  const cta = OBJECTIVE[o.objective].callToAction;
+  // Tin nhắn needs the message button, otherwise the AD step fails with 100/1487891.
+  return { name: o.name, object_story_id: storyIdOf(o.pageId, o.postId), ...(cta ? { call_to_action: JSON.stringify(cta) } : {}) };
+}
+
+function campaignBody(s: BoostSpec): Record<string, unknown> {
+  return {
+    name: s.campaignName,
+    objective: OBJECTIVE[s.objective].fbObjective,
+    status: "PAUSED",
+    special_ad_categories: "[]",
+    // Budget lives on the adset (ABO); false = Facebook may not drift from the amount the user set.
+    is_adset_budget_sharing_enabled: "false",
+  };
+}
+
+/**
+ * Tạo nhóm quảng cáo. Meta gộp/ngừng sở thích (100/1870247) → thay bằng sở thích Meta gợi ý (không có gợi ý thì bỏ) rồi gửi
+ * lại. Gửi lại an toàn: Meta đã TỪ CHỐI hẳn (lỗi có mã, nhóm chưa được tạo) — khác lỗi mạng không rõ kết quả, vẫn không gửi lại.
+ * `swaps` nhận những gì đã thay, để bên gọi báo cho Sếp và sửa mẫu / tệp DNA.
+ */
+async function postAdset(token: string, path: string, body: Record<string, unknown>, t: TargetingSpec, swaps: InterestSwap[]): Promise<any> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await graphPost(token, path, { ...body, targeting: JSON.stringify(buildTargeting(t)) });
+    } catch (e) {
+      const fix = attempt < 2 ? deprecatedInterests(graphErrorOf(e)).filter((x) => t.interests.some((i) => i.id === x.from.id)) : [];
+      if (!fix.length) throw e;
+      t = { ...t, interests: swapInterests(t.interests, fix) as Interest[] };
+      swaps.push(...fix);
+    }
+  }
+}
+
+async function step<T>(created: Partial<CreatedAd>, name: AdCreateError["step"], fn: () => Promise<T>): Promise<T> {
+  try {
+    const r: any = await fn();
+    if (!r?.id) throw new ConnectorError("InvalidRequest", "Meta: phản hồi không có id");
+    return r;
+  } catch (e) {
+    throw new AdCreateError(explainCreateError(e instanceof ConnectorError ? e : new ConnectorError("InvalidRequest", String(e)), name), name, created);
+  }
+}
+
+/**
+ * Checks the campaign payload WITHOUT creating anything (execution_options=validate_only). Catches what usually
+ * breaks at the account level (blocked ad creation, broken token, 31/3858385) — not a guarantee for the whole
+ * chain, since the adset/ad checks need real parent ids.
+ */
+export async function validateBoost(token: string, s: BoostSpec): Promise<void> {
+  const missing = missingRequirement(s.objective, s);
+  if (missing) throw new ConnectorError("InvalidRequest", missing);
+  await graphPost(token, `${act(s)}/campaigns`, { ...campaignBody(s), execution_options: '["validate_only"]' });
+}
+
+export async function createBoost(token: string, s: BoostSpec): Promise<CreatedAd> {
+  const created: Partial<CreatedAd> = {};
+  const obj = OBJECTIVE[s.objective];
+  // Block BEFORE any call: a Chuyển đổi template without pixel would fail at the adset step, after the campaign exists.
+  const missing = missingRequirement(s.objective, s);
+  if (missing) throw new AdCreateError(new ConnectorError("InvalidRequest", missing), "campaign", created);
+  const budget = Math.round(s.dailyBudget * s.minorFactor);
+  if (!(budget > 0)) throw new AdCreateError(new ConnectorError("InvalidRequest", "Ngân sách ngày phải lớn hơn 0"), "campaign", created);
+
+  const campaign = await step(created, "campaign", () => graphPost(token, `${act(s)}/campaigns`, campaignBody(s)));
+  created.campaignId = String(campaign.id);
+
+  const promoted = promotedObject(s.objective, s);
+  const swaps: InterestSwap[] = [];
+  const adset = await step(created, "adset", () => postAdset(token, `${act(s)}/adsets`, {
+    name: `${s.campaignName} — nhóm 1`,
+    campaign_id: created.campaignId,
+    daily_budget: String(budget),
+    billing_event: "IMPRESSIONS",
+    optimization_goal: obj.optimizationGoal,
+    bid_strategy: "LOWEST_COST_WITHOUT_CAP",
+    // REQUIRED and the hardest to find: without it OUTCOME_ENGAGEMENT is read as website conversions and the AD
+    // step fails asking for a pixel.
+    destination_type: obj.destinationType,
+    // Left out entirely when the objective must not carry it (POST_ENGAGEMENT + promoted_object is rejected).
+    ...(promoted ? { promoted_object: JSON.stringify(promoted) } : {}),
+    status: "PAUSED",
+  }, s.targeting, swaps));
+  created.adsetId = String(adset.id);
+
+  const creative = await step(created, "creative", () => graphPost(token, `${act(s)}/adcreatives`, creativeBody({
+    name: `${s.campaignName} — creative`, pageId: s.pageId, postId: s.postId, objective: s.objective, conversionEvent: s.conversionEvent, landingUrl: s.landingUrl, media: s.media,
+  })));
+  created.creativeId = String(creative.id);
+
+  const ad = await step(created, "ad", () => graphPost(token, `${act(s)}/ads`, {
+    name: `${s.campaignName} — ad`,
+    adset_id: created.adsetId,
+    creative: JSON.stringify({ creative_id: created.creativeId }),
+    status: "PAUSED",
+  }));
+  return { campaignId: created.campaignId, adsetId: created.adsetId, creativeId: created.creativeId, adId: String(ad.id), ...(swaps.length ? { interestSwaps: swaps } : {}) };
+}
+
+// ---------------- Test structure: 1 campaign → N adsets → M ads (one per post) ----------------
+/**
+ * One campaign holding several adsets, each running the same set of posts as separate ads — the "1:3:3" test
+ * layout (1 campaign, 3 audiences, 3 creatives). Same rules as createBoost: everything PAUSED, ABO (budget on each
+ * adset), one creative per post reused by every adset, and a failure reports what exists so it can be removed.
+ */
+export interface StructureSpec {
+  adAccountId: string;
+  pageId: string;
+  campaignName: string;
+  minorFactor: number;
+  objective: AdObjective;
+  pixelId?: string | null;
+  conversionEvent?: string | null;
+  /** Chuyển đổi tùy chỉnh của tài khoản (ưu tiên hơn conversionEvent) — vd. "vào trang cảm ơn" = đăng ký thật. */
+  customConversionId?: string | null;
+  /** '<page_id>_<post_id>' per post, in the order the ads are named. */
+  postIds: string[];
+  /** Trang đích (từ content) của từng bài, cùng thứ tự postIds; null = bài chưa có trang đích. */
+  landingUrls?: (string | null)[];
+  /** Nội dung từng bài (cùng thứ tự postIds), để dựng creative có nút + link. */
+  media?: (PostMedia | null)[];
+  /**
+   * Chạy lại creative ĐÃ CÓ (mã creative của quảng cáo đã chạy), cùng thứ tự postIds. Không tạo creative / bài mới: nút + link trang đích đi theo
+   * creative cũ, và ứng dụng Meta không phải đăng bài (không vướng lỗi chế độ Phát triển). Creative dùng lại KHÔNG bị xoá khi dọn lỗi.
+   */
+  reuseCreativeIds?: string[];
+  adsets: { name?: string; dailyBudget: number; targeting: TargetingSpec }[];
+}
+export interface CreatedStructure {
+  campaignId: string;
+  creativeIds: string[];
+  adsets: { adsetId: string; dailyBudget: number; ads: { adId: string; postId: string; creativeId: string }[] }[];
+  /** Sở thích Meta đã gộp mà hệ thống tự thay (chỉ có khi xảy ra). */
+  interestSwaps?: InterestSwap[];
+}
+export type PartialStructure = { campaignId?: string; creativeIds: string[] };
+
+export class StructureCreateError extends ConnectorError {
+  constructor(base: ConnectorError, readonly step: AdCreateError["step"], readonly created: PartialStructure) {
+    super(base.kind, `${base.message} (bước ${STEP_VI[step]})`);
+  }
+}
+
+async function structureStep<T>(created: PartialStructure, name: AdCreateError["step"], fn: () => Promise<T>): Promise<T> {
+  try {
+    const r: any = await fn();
+    if (!r?.id) throw new ConnectorError("InvalidRequest", "Meta: phản hồi không có id");
+    return r;
+  } catch (e) {
+    throw new StructureCreateError(explainCreateError(e instanceof ConnectorError ? e : new ConnectorError("InvalidRequest", String(e)), name), name, created);
+  }
+}
+
+export async function createCampaignStructure(token: string, s: StructureSpec): Promise<CreatedStructure> {
+  const created: PartialStructure = { creativeIds: [] };
+  const obj = OBJECTIVE[s.objective];
+  const fail = (msg: string) => new StructureCreateError(new ConnectorError("InvalidRequest", msg), "campaign", created);
+  const missing = missingRequirement(s.objective, s);
+  if (missing) throw fail(missing);
+  if (!s.postIds.length) throw fail("Chưa chọn bài viết nào");
+  if (s.reuseCreativeIds && s.reuseCreativeIds.length !== s.postIds.length) throw fail("Số creative dùng lại không khớp số bài đã chọn");
+  if (!s.adsets.length) throw fail("Cần ít nhất 1 nhóm quảng cáo");
+  const budgets = s.adsets.map((a) => Math.round(a.dailyBudget * s.minorFactor));
+  if (budgets.some((b) => !(b > 0))) throw fail("Ngân sách ngày của mỗi nhóm phải lớn hơn 0");
+
+  const shape: BoostSpec = { adAccountId: s.adAccountId, pageId: s.pageId, postId: s.postIds[0], campaignName: s.campaignName, dailyBudget: 0, minorFactor: s.minorFactor, targeting: s.adsets[0].targeting, objective: s.objective, pixelId: s.pixelId, conversionEvent: s.conversionEvent, customConversionId: s.customConversionId };
+  const campaign = await structureStep(created, "campaign", () => graphPost(token, `${act(shape)}/campaigns`, campaignBody(shape)));
+  created.campaignId = String(campaign.id);
+
+  // One creative per post, shared by every adset (a creative can back many ads). Dùng lại: creative có sẵn, không tạo (và không dọn) gì thêm.
+  if (!s.reuseCreativeIds) for (const [j, postId] of s.postIds.entries()) {
+    const creative = await structureStep(created, "creative", () => graphPost(token, `${act(shape)}/adcreatives`, creativeBody({
+      name: `${s.campaignName} — bài ${j + 1}`, pageId: s.pageId, postId, objective: s.objective, conversionEvent: s.conversionEvent, landingUrl: s.landingUrls?.[j], media: s.media?.[j],
+    })));
+    created.creativeIds.push(String(creative.id));
+  }
+  const adCreativeIds = s.reuseCreativeIds ?? created.creativeIds;
+
+  const promoted = promotedObject(s.objective, shape);
+  const adsets: CreatedStructure["adsets"] = [];
+  const swaps: InterestSwap[] = [];
+  for (const [i, a] of s.adsets.entries()) {
+    const adsetName = a.name?.trim() || `${s.campaignName} — nhóm ${i + 1}`;
+    // Sở thích đã biết là bị gộp (từ nhóm trước) được thay luôn, khỏi bị Meta từ chối thêm lần nữa.
+    const targeting = swaps.length ? { ...a.targeting, interests: swapInterests(a.targeting.interests, swaps) as Interest[] } : a.targeting;
+    const adset = await structureStep(created, "adset", () => postAdset(token, `${act(shape)}/adsets`, {
+      name: adsetName,
+      campaign_id: created.campaignId,
+      daily_budget: String(budgets[i]),
+      billing_event: "IMPRESSIONS",
+      optimization_goal: obj.optimizationGoal,
+      bid_strategy: "LOWEST_COST_WITHOUT_CAP",
+      destination_type: obj.destinationType,
+      ...(promoted ? { promoted_object: JSON.stringify(promoted) } : {}),
+      status: "PAUSED",
+    }, targeting, swaps));
+    const ads: CreatedStructure["adsets"][number]["ads"] = [];
+    for (const [j, postId] of s.postIds.entries()) {
+      const ad = await structureStep(created, "ad", () => graphPost(token, `${act(shape)}/ads`, {
+        name: `${adsetName} — bài ${j + 1}`,
+        adset_id: String(adset.id),
+        creative: JSON.stringify({ creative_id: adCreativeIds[j] }),
+        status: "PAUSED",
+      }));
+      ads.push({ adId: String(ad.id), postId, creativeId: adCreativeIds[j] });
+    }
+    adsets.push({ adsetId: String(adset.id), dailyBudget: a.dailyBudget, ads });
+  }
+  return { campaignId: created.campaignId, creativeIds: adCreativeIds, adsets, ...(swaps.length ? { interestSwaps: swaps } : {}) };
+}
+
+/** Remove a partly created structure: the campaign (takes adsets + ads) and every creative (account-level). */
+export async function cleanupStructure(token: string, created: PartialStructure): Promise<void> {
+  if (created.campaignId) await graphDelete(token, created.campaignId);
+  for (const id of created.creativeIds) await graphDelete(token, id);
+}
+
+/** Switch a paused structure on: ads → adsets → campaign; returns the campaign status read back. */
+export async function activateStructure(token: string, c: CreatedStructure): Promise<string | null> {
+  for (const a of c.adsets) for (const ad of a.ads) await graphPost(token, ad.adId, { status: "ACTIVE" });
+  for (const a of c.adsets) await graphPost(token, a.adsetId, { status: "ACTIVE" });
+  await graphPost(token, c.campaignId, { status: "ACTIVE" });
+  return readStatus(token, c.campaignId);
+}
+
+/**
+ * Remove what a failed chain created. Deleting the campaign takes the adset/ad with it but NOT the creative
+ * (account-level object), so that one is deleted separately — otherwise every failure leaves an orphan.
+ */
+export async function cleanupPartial(token: string, created: Partial<CreatedAd>): Promise<void> {
+  if (created.campaignId) await graphDelete(token, created.campaignId);
+  if (created.creativeId) await graphDelete(token, created.creativeId);
+}
+
+/** Switch a freshly created (paused) chain on: ad → adset → campaign, then read the ad back. */
+export async function activateBoost(token: string, c: CreatedAd): Promise<string | null> {
+  for (const id of [c.adId, c.adsetId, c.campaignId]) await graphPost(token, id, { status: "ACTIVE" });
+  return readStatus(token, c.adId);
+}
+
+/** Read back after a write — trust the data, not the write response. */
+export async function readStatus(token: string, id: string): Promise<string | null> {
+  try { return ((await graphGet(token, id, { fields: "status" })).status as string) ?? null; } catch { return null; }
+}
+export async function readDailyBudget(token: string, id: string): Promise<number | null> {
+  try { const r = await graphGet(token, id, { fields: "daily_budget" }); return r.daily_budget != null ? Number(r.daily_budget) : null; } catch { return null; }
+}
