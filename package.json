@@ -1,0 +1,19 @@
+{
+  "name": "opc",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@12.8.1",
+  "engines": { "node": ">=24" },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run",
+    "verify": "pnpm run typecheck && pnpm test",
+    "dev:gateway": "pnpm --filter @opc/gateway dev"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "tsx": "^4.23.15",
+    "typescript": "~5.9.0",
+    "vitest": "^5.0.2"
+  }
+}

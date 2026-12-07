@@ -1,0 +1,9 @@
+# Workspace của phần MỚI trong opc. apps/agent có workspace riêng, apps/crm dùng npm — không nằm ở đây.
+packages:
+  - "packages/*"
+  - "packages/adapters/*"
+  - "apps/gateway"
+onlyBuiltDependencies:
+  - esbuild
+allowBuilds:
+  esbuild: true

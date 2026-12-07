@@ -23,3 +23,6 @@ data/
 
 # Máy
 .DS_Store
+
+# Chỉ mục GitNexus (tạo lại bằng npx gitnexus analyze)
+.gitnexus/
