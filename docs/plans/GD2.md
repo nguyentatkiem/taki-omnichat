@@ -1,4 +1,4 @@
-# Giai đoạn 2 — Chatwoot ẩn, chat web, Messenger + Instagram, gộp danh tính, lọc kênh (kế hoạch chờ duyệt)
+# Giai đoạn 2 — Chatwoot ẩn, chat web, Messenger + Instagram, gộp danh tính, lọc kênh (kế hoạch — ĐÃ DUYỆT 07/12/2026, cả 5 quyết định mục 7 theo khuyến nghị)
 
 Ngày lập: 07/12/2026 · Theo: `prompts/01-…` mục 5.2, 6.3, 6.4, 8, 9 · Hướng: **A** (nâng cấp dần ZL CRM, xem ADR 0001)
 
