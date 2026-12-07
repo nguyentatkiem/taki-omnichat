@@ -258,6 +258,8 @@ Gộp AI của ZL CRM (`modules/ai/auto-reply/*`) vào lớp này: ZL CRM giữ 
 
 Sửa `ChatView.vue` và `components/chat/*`, **không** dựng app frontend mới.
 
+**Mẫu nhìn:** 12 ảnh ở `docs/design/ui/` (B1–B9, mục lục trong `docs/design/ui/README.md`). Dựng giống ảnh về bố cục, màu và khoảng cách. Hành vi thì theo đặc tả dưới đây.
+
 - **Thanh điều hướng trên**: Chat (mặc định) · Khách hàng · Tự động · Báo cáo · Cài đặt AI.
 - **Cột trái — Hội thoại** (`ConversationList`, `ConversationFilterBar`):
   - Bộ lọc kênh dạng chip có icon + màu thương hiệu từng kênh; lọc theo tài khoản kênh, nhân viên, tag, chưa đọc, chưa trả lời.
