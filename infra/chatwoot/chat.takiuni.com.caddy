@@ -1,0 +1,96 @@
+# chat.takiuni.com — Chatwoot ẩn mở ra internet CHỈ cho khách (TAKI OmniChat GĐ2 bước 11).
+# Bản gốc lưu ở repo; bản chạy thật dán vào ~/.config/opc-auth/Caddyfile (Caddy :8099, LaunchAgent com.takiuni.opc.auth).
+# Đường đi: Cloudflare tunnel "opc" (~/.cloudflared/opc.yml) → Caddy 127.0.0.1:8099 → Chatwoot 127.0.0.1:3100.
+#
+# Danh sách mở / chặn: docs/adr/0003-chatwoot-contract.md mục 6 (đã đối chiếu config/routes.rb của v4.20.3).
+# KHÔNG basic-auth (khách và Meta phải vào được) → mọi đường dẫn không liệt kê đều 404:
+#   /app, /auth, /api/v1/accounts, /api/v1/profile, /platform, /super_admin, /monitoring/sidekiq, /hc,
+#   /public/api (kênh API), /rails/active_storage/direct_uploads (tạo tệp không cần đăng nhập)…
+# Quản trị Chatwoot chỉ qua http://localhost:3100 trên máy chủ.
+#
+# Webhook Chatwoot → Gateway đi vòng qua địa chỉ công khai này (/opc-hooks/chatwoot) thay vì bật
+# SAFE_FETCH_ALLOW_PRIVATE_NETWORK=true: cờ đó là toàn cục, bật lên thì khách lạ trên web chat có thể khiến
+# Chatwoot gọi vào dịch vụ nội bộ của máy (vd qua avatar_url). Gateway kiểm chữ ký HMAC + mốc giờ nên mở được.
+#
+# Kiểm sau mỗi lần đổi: infra/chatwoot/check-public.sh
+
+(chatwoot_upstream) {
+	reverse_proxy 127.0.0.1:3100 {
+		header_up X-Forwarded-Proto https
+	}
+}
+
+http://chat.takiuni.com:8099 {
+	bind 127.0.0.1
+
+	# Tệp khách gửi trong widget (Chatwoot giới hạn 40 MB)
+	request_body {
+		max_size 41MB
+	}
+
+	# Không để trình duyệt / Google lưu hay đánh chỉ mục trang lỗi
+	header -Server
+	header X-Robots-Tag "noindex, nofollow"
+
+	# ── Webhook Chatwoot → Gateway (có chữ ký) ──
+	@opc_hook {
+		method POST
+		path /opc-hooks/chatwoot
+	}
+	handle @opc_hook {
+		rewrite * /hooks/chatwoot
+		reverse_proxy 127.0.0.1:3210
+	}
+
+	# ── Widget chat web ──
+	@static {
+		method GET HEAD
+		path /packs/* /vite/* /assets/* /audio/* /brand-assets/* /favicon* /robots.txt
+	}
+	@widget_page {
+		method GET HEAD
+		path /widget
+	}
+	@widget_api path /api/v1/widget/*
+	@cable path /cable
+	@storage_read {
+		method GET HEAD
+		path /rails/active_storage/blobs/* /rails/active_storage/representations/* /rails/active_storage/disk/*
+	}
+	# Tải tệp lên kho cục bộ sau khi /api/v1/widget/direct_uploads cấp khoá có chữ ký
+	@storage_put {
+		method PUT
+		path /rails/active_storage/disk/*
+	}
+
+	# ── Meta: webhook Messenger (/bot), webhook + OAuth Instagram ──
+	@meta path /bot /bot/* /webhooks/instagram /instagram/callback
+
+	handle @static {
+		import chatwoot_upstream
+	}
+	handle @widget_page {
+		import chatwoot_upstream
+	}
+	handle @widget_api {
+		import chatwoot_upstream
+	}
+	handle @cable {
+		import chatwoot_upstream
+	}
+	handle @storage_read {
+		import chatwoot_upstream
+	}
+	handle @storage_put {
+		import chatwoot_upstream
+	}
+	handle @meta {
+		import chatwoot_upstream
+	}
+
+	# Mọi thứ khác: chặn. X-OPC-Blocked để check-public.sh phân biệt với 404 của Chatwoot.
+	handle {
+		header X-OPC-Blocked 1
+		respond "Not found" 404
+	}
+}

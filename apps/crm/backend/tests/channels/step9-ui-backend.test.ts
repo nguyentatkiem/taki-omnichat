@@ -19,7 +19,7 @@ vi.mock('../../src/modules/auth/auth-middleware.js', () => ({ authMiddleware: as
 
 const { visibleConversations, channelFilter, memberScope } = await import('../../src/modules/channels/conversation-scope.js');
 const { canSeeConversationContent, redactConversationRow, redactMessage } = await import('../../src/modules/privacy/redact.js');
-const { mirrorableUrl } = await import('../../src/modules/channels/channel-ingest.js');
+const { mirrorableUrl, chatwootOrigins, internalFetchUrl } = await import('../../src/modules/channels/channel-ingest.js');
 const { mergeSuggestionRoutes, maskPhone } = await import('../../src/modules/channels/merge-suggestion-routes.js');
 
 describe('conversation-scope', () => {
@@ -65,6 +65,19 @@ describe('mirrorableUrl', () => {
     expect(mirrorableUrl('http://localhost:3100.evil.com/x', origins)).toBe(false);
     expect(mirrorableUrl('http://localhost:5432/x', origins)).toBe(false);
     expect(mirrorableUrl('không phải link', origins)).toBe(false);
+  });
+  it('bước 11: nhận link địa chỉ công khai (https) nhưng tải qua địa chỉ nội bộ', () => {
+    vi.stubEnv('CHATWOOT_URL', 'http://127.0.0.1:3100');
+    vi.stubEnv('CHATWOOT_PUBLIC_URL', 'https://chat.takiuni.com');
+    expect(chatwootOrigins()).toEqual(['http://127.0.0.1:3100', 'http://localhost:3100', 'https://chat.takiuni.com']);
+    vi.stubEnv('CHATWOOT_PUBLIC_URL', 'http://chat.takiuni.com');
+    expect(chatwootOrigins()).not.toContain('http://chat.takiuni.com');
+    vi.unstubAllEnvs();
+    const pub = 'https://chat.takiuni.com';
+    expect(internalFetchUrl(`${pub}/rails/active_storage/blobs/redirect/a/x.jpg?v=1`, pub, 'http://127.0.0.1:3100'))
+      .toBe('http://127.0.0.1:3100/rails/active_storage/blobs/redirect/a/x.jpg?v=1');
+    expect(internalFetchUrl('http://localhost:3100/x.jpg', pub, 'http://127.0.0.1:3100')).toBe('http://localhost:3100/x.jpg');
+    expect(internalFetchUrl(`${pub}/x.jpg`, null, 'http://127.0.0.1:3100')).toBe(`${pub}/x.jpg`);
   });
 });
 

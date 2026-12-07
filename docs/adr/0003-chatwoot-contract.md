@@ -9,8 +9,8 @@
 Nguồn: `app/listeners/webhook_listener.rb`, `lib/webhooks/trigger.rb`, `app/models/webhook.rb`.
 
 - Tạo trong Chatwoot: Settings → Integrations → Webhooks (hoặc API), loại `account_type`, đăng ký `message_created`, `message_updated`, `conversation_created`, `conversation_status_changed`, `contact_updated`.
-- URL: `http://host.docker.internal:3210/hooks/chatwoot` (Gateway trên máy chủ; container phân giải `host.docker.internal` → 192.168.65.254).
-- **Chatwoot chặn gửi vào mạng nội bộ** (`SafeFetch`, SSRF filter) → phải đặt `SAFE_FETCH_ALLOW_PRIVATE_NETWORK=true` trong `infra/chatwoot/.env`.
+- URL: **`https://chat.takiuni.com/opc-hooks/chatwoot`** (bước 11) → Caddy đổi thành `/hooks/chatwoot` của Gateway 127.0.0.1:3210. Chỉ nhận POST; Gateway kiểm chữ ký + mốc giờ.
+- **Chatwoot chặn gửi vào mạng nội bộ** (`SafeFetch`, SSRF filter) nên `http://host.docker.internal:3210/...` bị từ chối. **KHÔNG bật** `SAFE_FETCH_ALLOW_PRIVATE_NETWORK=true`: cờ này toàn cục (`lib/safe_fetch.rb`), mở cả chỗ Chatwoot tải ảnh đại diện theo `avatar_url` khách tự khai trên widget → khách lạ khiến Chatwoot gọi vào dịch vụ nội bộ của máy. Vì vậy webhook đi vòng qua địa chỉ công khai (dòng trên).
 - Tiêu đề kèm mỗi lần gửi (khi webhook có `secret`):
   - `X-Chatwoot-Timestamp: <unix giây>`
   - `X-Chatwoot-Signature: sha256=<hex HMAC-SHA256(secret, "<timestamp>.<raw body>")>`
@@ -106,16 +106,17 @@ Mỗi 10 phút: hội thoại có `last_activity_at` trong 30 phút gần nhất
 
 | Đường dẫn | Vì sao |
 |---|---|
-| `/packs/*`, `/vite/*`, `/assets/*`, `/js/*`, ảnh/icon tĩnh | Tệp JS/CSS của widget |
+| `/packs/*`, `/vite/*`, `/assets/*`, `/audio/*`, `/brand-assets/*`, `/favicon*` (GET) | Tệp JS/CSS/âm báo của widget |
 | `/widget` (GET) | Khung widget |
 | `/api/v1/widget/*` | API widget (tin, hội thoại, liên hệ, tải tệp) |
-| `/cable` | WebSocket realtime của widget ⚠️ xác nhận đường mount |
-| `/rails/active_storage/*` | Ảnh/tệp trong widget (URL có chữ ký) |
+| `/cable` | WebSocket realtime của widget (đã xác nhận: mount mặc định, không kiểm Origin — `disable_request_forgery_protection`) |
+| `/rails/active_storage/{blobs,representations,disk}/*` (GET) + `/rails/active_storage/disk/*` (PUT) | Ảnh/tệp trong widget (URL có chữ ký). **Chặn** `POST /rails/active_storage/direct_uploads` (tạo tệp không cần đăng nhập) — widget dùng `/api/v1/widget/direct_uploads` |
 | `/bot` (GET/POST) | Webhook Facebook Messenger (`Integrations::Facebook::WebhookServer`) |
 | `/webhooks/instagram` (GET/POST), `/instagram/callback` | Webhook + OAuth Instagram |
-| `/survey/*` | (tuỳ) khảo sát CSAT |
+| `/opc-hooks/chatwoot` (POST) | Webhook Chatwoot → Gateway (xem mục 1) |
+| ~~`/survey/*`~~ | Khảo sát CSAT — chưa mở (chưa dùng) |
 
-**Chặn**: `/app*`, `/auth*`, `/api/v1/accounts*`, `/api/v1/profile*`, `/platform*`, `/super_admin*`, `/hc*`, mọi thứ khác. Quản trị Chatwoot chỉ qua `http://localhost:3100` trên máy.
+**Chặn** (Caddy trả 404 + `X-OPC-Blocked: 1`): `/`, `/app*`, `/auth*`, `/installation/onboarding` (**ai vào trước thành admin**), `/api`, `/api/v1/accounts*`, `/api/v1/profile*`, `/platform*`, `/super_admin*`, `/monitoring/sidekiq`, `/hc*`, `/public/api*`, `/health`, mọi thứ khác. Luật: `infra/chatwoot/chat.takiuni.com.caddy`; kiểm: `infra/chatwoot/check-public.sh`. Quản trị Chatwoot chỉ qua `http://localhost:3100` trên máy.
 Cấu hình Chatwoot: `FRONTEND_URL=https://chat.takiuni.com` (widget + OAuth dùng địa chỉ này), `ENABLE_ACCOUNT_SIGNUP=false` (đã có).
 
 ## 7. Kênh trong v4.20.3 (`app/models/channel/`)

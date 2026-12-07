@@ -144,19 +144,47 @@ export function mirrorableUrl(url: string, allowedOrigins: string[]): boolean {
 
 export function chatwootOrigins(): string[] {
   const raw = process.env.CHATWOOT_URL || 'http://localhost:3100';
+  const out: string[] = [];
   try {
     const u = new URL(raw);
     const port = u.port ? `:${u.port}` : '';
-    return [...new Set([u.origin, `${u.protocol}//localhost${port}`, `${u.protocol}//127.0.0.1${port}`])];
+    out.push(u.origin, `${u.protocol}//localhost${port}`, `${u.protocol}//127.0.0.1${port}`);
+  } catch { /* CHATWOOT_URL sai → chỉ còn địa chỉ công khai (nếu có) */ }
+  // Bước 11: Chatwoot dựng link tệp theo FRONTEND_URL = địa chỉ công khai (https://chat.takiuni.com).
+  const pub = publicChatwootOrigin();
+  if (pub) out.push(pub);
+  return [...new Set(out)];
+}
+
+function publicChatwootOrigin(): string | null {
+  const raw = process.env.CHATWOOT_PUBLIC_URL;
+  if (!raw) return null;
+  try {
+    const u = new URL(raw);
+    return u.protocol === 'https:' ? u.origin : null;
   } catch {
-    return [];
+    return null;
+  }
+}
+
+/** Link có địa chỉ công khai → tải qua địa chỉ nội bộ (CHATWOOT_URL), không vòng ra Cloudflare. Thuần. */
+export function internalFetchUrl(url: string, publicOrigin: string | null, internalBase: string | undefined): string {
+  if (!publicOrigin || !internalBase) return url;
+  try {
+    const u = new URL(url);
+    if (u.origin !== publicOrigin) return url;
+    const inner = new URL(internalBase);
+    return `${inner.origin}${u.pathname}${u.search}`;
+  } catch {
+    return url;
   }
 }
 
 export async function mirrorAttachment(att: NormalizedAttachment, origins = chatwootOrigins()): Promise<NormalizedAttachment> {
   if (process.env.CHANNEL_MEDIA_MIRROR === 'off' || !mirrorableUrl(att.url, origins)) return att;
   try {
-    const res = await fetch(att.url, { signal: AbortSignal.timeout(20_000), redirect: 'follow' });
+    const src = internalFetchUrl(att.url, publicChatwootOrigin(), process.env.CHATWOOT_URL || 'http://localhost:3100');
+    const res = await fetch(src, { signal: AbortSignal.timeout(20_000), redirect: 'follow' });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const len = Number(res.headers.get('content-length') ?? 0);
     if (len > MAX_MEDIA_BYTES) throw new Error('tệp quá lớn');
