@@ -1,4 +1,4 @@
-# CI cho monorepo opc — GĐ 0, thêm job workspace ở GĐ 1. Đã chạy tương đương trên máy ngày 07/12/2026 (xem docs/plans/GD0-BAO-CAO.md).
+# CI cho monorepo opc — GĐ 0, thêm job workspace ở GĐ 1, kiểm luật Caddy chat.takiuni.com ở GĐ 2. Đã chạy tương đương trên máy ngày 07/12/2026 (xem docs/plans/GD0-BAO-CAO.md).
 name: ci
 
 on:
@@ -75,3 +75,10 @@ jobs:
           sed -i 's/^POSTGRES_PASSWORD=.*/POSTGRES_PASSWORD=ci/' infra/chatwoot/.env
           docker compose -f infra/chatwoot/docker-compose.yml config -q
           docker compose -f infra/gateway/docker-compose.yml config -q
+      # GĐ 2: luật Caddy công khai chat.takiuni.com phải hợp lệ; script kiểm phải đúng cú pháp
+      - name: Caddy chat.takiuni.com + check-public.sh
+        run: |
+          docker run --rm -v "$PWD/infra/chatwoot:/c:ro" caddy:2 caddy validate --adapter caddyfile --config /c/chat.takiuni.com.caddy
+          bash -n infra/chatwoot/check-public.sh
+          # Không được có dòng mở /app, /auth, /installation, /super_admin trong luật
+          ! grep -nE '^\s*path .*(/app|/auth|/installation|/super_admin|/monitoring|/platform)' infra/chatwoot/chat.takiuni.com.caddy

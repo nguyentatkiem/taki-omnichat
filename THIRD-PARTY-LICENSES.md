@@ -1,6 +1,6 @@
 # Giấy phép bên thứ ba — TAKI OmniChat (monorepo `opc`)
 
-Cập nhật: 07/12/2026 (GĐ 1). Quy tắc: **không dùng mã AGPL**, **không dùng thư mục `enterprise/` của Chatwoot**.
+Cập nhật: 07/12/2026 (GĐ 2). Quy tắc: **không dùng mã AGPL**, **không dùng thư mục `enterprise/` của Chatwoot**.
 Mỗi thư viện mới đưa vào phải thêm dòng ở đây trong cùng commit.
 
 ## Mã nguồn đưa vào repo
@@ -29,6 +29,19 @@ Mỗi thư viện mới đưa vào phải thêm dòng ở đây trong cùng comm
 | tsx | 4.23 | MIT | chạy TypeScript (dev) |
 | typescript | 5.9 | Apache-2.0 | dev |
 | vitest | 5.1 | MIT | test (dev) |
+
+## GĐ 2 — không thêm thư viện bên thứ ba
+
+- Gói mới duy nhất: `@opc/adapter-chatwoot` (nội bộ, `packages/adapters/chatwoot`) — chỉ phụ thuộc `@opc/channel-sdk`. Gọi API Chatwoot bằng `fetch` có sẵn của Node.
+- Chatwoot chỉ dùng phần lõi MIT: kênh `web_widget`, `facebook_page`, `instagram`, API inbox / hội thoại / tin, webhook. **Không** dùng gì trong `enterprise/` (Captain AI, SLA, phân quyền tuỳ biến…). Ảnh Docker chính thức, không sửa mã.
+- Mã nhúng chat web (`/packs/js/sdk.js`) là tệp của chính Chatwoot (MIT), tải từ Chatwoot của mình qua `chat.takiuni.com`.
+
+## Công cụ chạy trên máy (không phân phối kèm repo)
+
+| Công cụ | Giấy phép | Dùng cho |
+|---|---|---|
+| Caddy 2 | Apache-2.0 | Proxy :8099 trước các trang *.takiuni.com; luật công khai `infra/chatwoot/chat.takiuni.com.caddy` |
+| cloudflared | Apache-2.0 | Tunnel `opc` ra internet |
 
 ## Thư viện chính ZL CRM liên quan GĐ 1 (đã có sẵn trong `apps/crm/backend`)
 

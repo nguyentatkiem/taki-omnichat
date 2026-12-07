@@ -7,13 +7,14 @@
 // start:
 //   1. Chatwoot ẩn (127.0.0.1:3100)             — infra/chatwoot (cần infra/chatwoot/.env)
 //   2. Redis cho Gateway (127.0.0.1:6380)        — infra/gateway
-//   3. Channel Gateway (127.0.0.1:3210, GĐ 1)    — apps/gateway (cần apps/gateway/.env + `pnpm install` ở gốc)
+//   3. Channel Gateway (127.0.0.1:3210)          — apps/gateway (cần apps/gateway/.env + `pnpm install` ở gốc)
+//      GĐ 2: đặt đủ CHATWOOT_* trong apps/gateway/.env → nhận webhook Chatwoot + gửi tin chat web/Messenger/Instagram
 //   4. Agentic AI + ZL CRM (`pnpm dev` trong apps/agent: 8787/5173 + 3000/5174, Postgres 5434)
 //      Bỏ qua bước 4 nếu cổng đang có hệ thống khác chạy (vd bản thật ở ~/TAKI-Agentic-AI)
 //      hoặc thiếu apps/agent/.env, apps/crm/backend/.env, node_modules.
 // Ctrl+C dừng bước 3–4; Chatwoot/Redis vẫn chạy nền tới khi gọi `stop`.
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import net from 'node:net';
 import { resolve } from 'node:path';
 
@@ -26,7 +27,7 @@ const STACKS = [
   { name: 'Redis Gateway', file: p('infra/gateway/docker-compose.yml') },
 ];
 const PORTS = [
-  [3100, 'Chatwoot'], [6380, 'Redis Gateway'], [3210, 'Channel Gateway (GĐ 1)'],
+  [3100, 'Chatwoot'], [6380, 'Redis Gateway'], [3210, 'Channel Gateway'],
   [8787, 'Agentic AI API'], [5173, 'Agentic AI web'], [3000, 'ZL CRM backend'], [5174, 'ZL CRM web'], [5434, 'Postgres ZL CRM'],
 ];
 
@@ -38,8 +39,20 @@ const portOpen = (port) => new Promise((ok) => {
 const compose = (file, ...args) => spawnSync('docker', ['compose', '-f', file, ...args], { stdio: 'inherit' }).status === 0;
 const dockerUp = () => spawnSync('docker', ['info'], { stdio: 'ignore' }).status === 0;
 
+/** Tên biến có giá trị trong một tệp .env (KHÔNG đọc ra giá trị). */
+function envKeys(file) {
+  if (!existsSync(file)) return null;
+  return new Set(readFileSync(file, 'utf8').split('\n').map((l) => /^([A-Z0-9_]+)=(.+)$/.exec(l.trim())).filter(Boolean).map((m) => m[1]));
+}
+
 async function status() {
   for (const [port, name] of PORTS) console.log(`${(await portOpen(port)) ? '🟢' : '⚪️'} ${String(port).padEnd(5)} ${name}`);
+  // GĐ 2: Gateway đã nối Chatwoot chưa (chỉ xem tên biến, không in giá trị)
+  const gw = envKeys(p('apps/gateway/.env'));
+  const need = ['CHATWOOT_URL', 'CHATWOOT_ACCOUNT_ID', 'CHATWOOT_API_TOKEN', 'CHATWOOT_WEBHOOK_SECRET'];
+  const miss = gw ? need.filter((k) => !gw.has(k)) : need;
+  console.log(miss.length ? `⚪️ Chatwoot ↔ Gateway: chưa nối (thiếu ${miss.join(', ')} trong apps/gateway/.env)` : '🟢 Chatwoot ↔ Gateway: đã cấu hình');
+  console.log('   Kiểm chat.takiuni.com chỉ mở đường cho khách: infra/chatwoot/check-public.sh');
 }
 
 async function start() {

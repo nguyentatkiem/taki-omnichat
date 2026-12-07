@@ -1,8 +1,11 @@
 #!/usr/bin/env node
-// Kiểm tra máy có đủ điều kiện chạy TAKI OmniChat (GĐ 0). Chỉ đọc, không sửa gì.
+// Kiểm tra máy có đủ điều kiện chạy TAKI OmniChat (GĐ 0; GĐ 2 thêm mục 5 — cấu hình kênh). Chỉ đọc, không sửa gì.
+// Không bao giờ in giá trị trong .env — chỉ xem biến có hay không.
 // Chạy: node scripts/doctor.mjs
 import { execSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
+import { dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import net from 'node:net';
@@ -54,6 +57,39 @@ for (const [port, name, kind] of ports) {
   // Cổng mới đang mở thường là chính opc đã bật (dev-all.mjs) — kiểm tra bằng `node scripts/dev-all.mjs status`
   if (kind === 'moi') add(open ? 'thong-tin' : 'ok', `Cổng ${port} cho ${name}`, open ? 'đang có dịch vụ chạy (nếu không phải opc → đổi cổng)' : 'trống');
   else add(open ? 'ok' : 'thong-tin', `Cổng ${port} — ${name}`, open ? 'đang chạy' : 'đang tắt');
+}
+
+// 5. GĐ 2 — cấu hình kênh (chỉ tên biến, không đọc giá trị ra màn hình)
+const ROOT = process.env.OPC_ROOT || join(dirname(fileURLToPath(import.meta.url)), '..'); // OPC_ROOT: kiểm bản khác (vd bản đang chạy thật)
+const envOf = (rel) => {
+  const f = join(ROOT, rel);
+  if (!existsSync(f)) return null;
+  const out = new Map();
+  for (const l of readFileSync(f, 'utf8').split('\n')) {
+    const m = /^([A-Z0-9_]+)=(.*)$/.exec(l.trim());
+    if (m) out.set(m[1], m[2].replace(/^["']|["']$/g, ''));
+  }
+  return out;
+};
+const cw = envOf('infra/chatwoot/.env');
+if (!cw) add('thong-tin', 'infra/chatwoot/.env', 'chưa có (chép .env.example)');
+else {
+  const fe = cw.get('FRONTEND_URL') ?? '';
+  add(fe.startsWith('https://') ? 'ok' : 'canh-bao', 'Chatwoot FRONTEND_URL là địa chỉ https công khai (widget, Meta)', fe.startsWith('https://') ? 'đã đặt' : 'chưa — widget/Meta không chạy được từ ngoài');
+  const sf = (cw.get('SAFE_FETCH_ALLOW_PRIVATE_NETWORK') ?? '').toLowerCase();
+  add(sf === 'true' || sf === '1' ? 'loi' : 'ok', 'Chatwoot KHÔNG bật SAFE_FETCH_ALLOW_PRIVATE_NETWORK (chống SSRF từ widget)', sf ? `đang đặt ${sf}` : 'không đặt');
+  add(cw.get('ENABLE_ACCOUNT_SIGNUP') === 'false' ? 'ok' : 'loi', 'Chatwoot tắt đăng ký tài khoản', cw.get('ENABLE_ACCOUNT_SIGNUP') ?? 'không đặt');
+}
+const gw = envOf('apps/gateway/.env');
+const cwKeys = ['CHATWOOT_URL', 'CHATWOOT_ACCOUNT_ID', 'CHATWOOT_API_TOKEN', 'CHATWOOT_WEBHOOK_SECRET'];
+const gwMiss = gw ? cwKeys.filter((k) => !gw.get(k)) : cwKeys;
+add(gwMiss.length ? 'thong-tin' : 'ok', 'Gateway nối Chatwoot (CHATWOOT_*)', gwMiss.length ? `chưa đặt ${gwMiss.join(', ')}` : 'đủ');
+const crm = envOf('apps/crm/backend/.env');
+if (crm) {
+  const tokCrm = crm.get('OPC_INTERNAL_TOKEN');
+  const tokGw = gw?.get('OPC_INTERNAL_TOKEN');
+  add(tokCrm && tokCrm === tokGw ? 'ok' : 'canh-bao', 'OPC_INTERNAL_TOKEN trùng nhau ở ZL CRM và Gateway', !tokCrm ? 'ZL CRM chưa đặt' : !tokGw ? 'Gateway chưa đặt' : tokCrm === tokGw ? 'trùng' : 'KHÁC NHAU — gửi/nhận tin kênh sẽ lỗi 401');
+  add(crm.get('CHATWOOT_PUBLIC_URL')?.startsWith('https://') ? 'ok' : 'thong-tin', 'ZL CRM CHATWOOT_PUBLIC_URL (mã nhúng chat web)', crm.get('CHATWOOT_PUBLIC_URL') ? 'đã đặt' : 'chưa đặt — trang Kênh báo "chưa mở ra internet"');
 }
 
 // In kết quả
