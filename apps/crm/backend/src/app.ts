@@ -1,4 +1,5 @@
 // Đã sửa bởi TAKI Academy (09/2026): thêm tính năng AI trả lời tự động. Xem NGUON-GOC.md.
+// Đã sửa bởi TAKI Academy — 07/12/2026 — đăng ký module đa kênh GĐ1 (modules/channels; tắt khi không đặt CHANNEL_BUS_REDIS_URL).
 /**
  * Main application entry point.
  * Bootstraps Fastify server with all plugins, Socket.IO, and route handlers.
@@ -80,6 +81,7 @@ import { groupModerationRoutes } from './modules/zalo/group-moderation-routes.js
 import { friendRoutes } from './modules/zalo/friend-routes.js';
 import { profileRoutes } from './modules/zalo/profile-routes.js';
 import { credentialRoutes } from './modules/zalo/credential-routes.js';
+import { channelInternalRoutes } from './modules/channels/internal-send-routes.js';
 import { eventBuffer } from './shared/event-buffer.js';
 // Plugin architecture — xem core/plugin-host.ts
 import { buildContext } from './core/build-context.js';
@@ -243,6 +245,8 @@ async function bootstrap() {
   await app.register(friendRoutes);
   await app.register(profileRoutes);
   await app.register(credentialRoutes);
+  // Đa kênh GĐ1 — route gửi nội bộ cho Channel Gateway (503 khi module chưa bật)
+  await app.register(channelInternalRoutes);
 
   // Liveness/readiness probe — also checks DB connectivity
   app.get('/health', async () => {
@@ -326,6 +330,7 @@ async function bootstrap() {
       const force = setTimeout(() => { logger.warn('[shutdown] timeout — force exit'); process.exit(0); }, 8000);
       force.unref();
       try { zaloPool.shutdownAll(); } catch (err) { logger.error('[shutdown] pool error:', err); }
+      try { const { stopChannelsModule } = await import('./modules/channels/index.js'); await stopChannelsModule(); } catch (err) { logger.error('[shutdown] channels error:', err); }
       try { await app.close(); } catch (err) { logger.error('[shutdown] server close error:', err); }
       clearTimeout(force);
       process.exit(0);
@@ -355,6 +360,10 @@ async function bootstrap() {
     backfillStatusLog().catch((err) => logger.error('[status-log-backfill] failed:', err));
     const { startStatusLogCheckpointCron } = await import('./modules/zalo/status-log-checkpoint-cron.js');
     startStatusLogCheckpointCron();
+    // Đa kênh GĐ1 — đồng bộ ChannelAccount + phát tin Zalo lên bus. Tự tắt nếu chưa đặt
+    // CHANNEL_BUS_REDIS_URL; lỗi ở đây không được ảnh hưởng Zalo nên không await.
+    const { startChannelsModule } = await import('./modules/channels/index.js');
+    startChannelsModule().catch((err) => logger.error('[channels] khởi động lỗi (Zalo vẫn chạy bình thường):', err));
     // Phase 6 — Lead Scoring background jobs (decay hourly + stuck detection 6am daily)
     const { startScoringScheduler } = await import('./modules/scoring/scoring-scheduler.js');
     startScoringScheduler({ enabled: config.nodeEnv !== 'test' });
