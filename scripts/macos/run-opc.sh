@@ -8,7 +8,8 @@ cd "$ROOT" || exit 1
 for b in /opt/homebrew/bin/brew /usr/local/bin/brew; do [ -x "$b" ] && eval "$("$b" shellenv)" && break; done
 PG_BIN="$(brew --prefix postgresql@17)/bin"
 export NPM_CONFIG_PREFIX="$HOME/.npm-global"
-export PATH="$(brew --prefix node@24)/bin:$HOME/.npm-global/bin:$HOME/.local/bin:$PG_BIN:$PATH"
+# /usr/local/bin + Docker.app: lệnh docker (launchd không có sẵn trong PATH)
+export PATH="$(brew --prefix node@24)/bin:$HOME/.npm-global/bin:$HOME/.local/bin:$PG_BIN:/usr/local/bin:/Applications/Docker.app/Contents/Resources/bin:$PATH"
 export PG_CTL="$PG_BIN/pg_ctl"
 export LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8
 export NODE_OPTIONS="--max-old-space-size=8192"

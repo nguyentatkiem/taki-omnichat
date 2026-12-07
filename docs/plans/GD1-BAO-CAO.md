@@ -99,11 +99,13 @@ Tin sửa/thu hồi lên bus (GĐ 2); `Handoff`, `handledBy`, kho tri thức pgv
 | Migration GĐ1 | Áp 3 file SQL, schema khớp hoàn toàn |
 | `.env` | `apps/crm/backend/.env` = `.env` cũ của TAKI + các khoá gắn với dữ liệu thật lấy từ bản Docker (`ENCRYPTION_KEY`, admin khởi tạo, MinIO, giới hạn gửi Zalo) + biến bus. `apps/gateway/.env` dùng chung token nội bộ mới. `apps/agent/.env` chép từ TAKI. Cả ba quyền 600, không commit |
 | Dữ liệu chạy Agentic AI (11 GB) | **Không chép, không di chuyển**: `apps/agent/data/*`, `services/video-ai`, `tools/video/.venv` là symlink trỏ về `~/TAKI-Agentic-AI`; `DB_PATH` trỏ thẳng file DB cũ. → **Không xoá thư mục `~/TAKI-Agentic-AI`** |
-| Chạy | `bash scripts/macos/run-opc.sh` (tab Terminal): Chatwoot 3100, Redis 6380, Gateway 3210, Agentic AI 8787/5173, ZL CRM 3000/5174. Admin cũ được nhận ra, không tạo tài khoản mới. Đồng bộ kênh: 2 ChannelAccount, 483 hội thoại, 4.019 định danh. Relay bật, con trỏ từ 2026-12-07 05:33:50 UTC. Gateway `/health`: bus ready |
+| Chạy | `scripts/macos/run-opc.sh` (nay do dịch vụ nền chạy): Chatwoot 3100, Redis 6380, Gateway 3210, Agentic AI 8787/5173, ZL CRM 3000/5174. Admin cũ được nhận ra, không tạo tài khoản mới. Đồng bộ kênh: 2 ChannelAccount, 483 hội thoại, 4.019 định danh. Relay bật, con trỏ từ 2026-12-07 05:33:50 UTC. Gateway `/health`: bus ready |
 
-**Chưa tự chạy lại khi khởi động máy:** hai dịch vụ nền cũ `vn.taki.agentic` / `vn.taki.watchdog` đang **tắt** (trỏ về `~/TAKI-Agentic-AI`). Khởi động lại máy thì chạy lại `run-opc.sh` bằng tay.
+**Tự chạy khi khởi động máy (anh duyệt 07/12/2026):** hai dịch vụ nền `vn.taki.agentic` (chạy `scripts/macos/run-opc.sh`, tự bật lại khi chết) và `vn.taki.watchdog` (2 phút/lần, API 8787 không phản hồi thì khởi động lại) đã trỏ sang `opc` và **bật**. Log: `opc/data/logs/opc-server.log`, `watchdog.log`. Plist cũ sao lưu ở `~/Backups/taki-omnichat/launchagents-20261207/`.
+- Docker (Chatwoot + Redis bus) bật **song song**, không chặn ZL CRM/Agentic AI: máy vừa khởi động mà Docker Desktop chưa lên thì Zalo vẫn chạy, relay tự chờ Redis rồi phát bù (con trỏ không tiến khi Redis chưa có).
+- Dừng hẳn: `launchctl disable gui/$(id -u)/vn.taki.agentic && launchctl bootout gui/$(id -u)/vn.taki.agentic` (watchdog thấy dịch vụ bị tắt thì không can thiệp). Khởi động lại: `launchctl kickstart -k gui/$(id -u)/vn.taki.agentic`.
 
-**Lùi về bản cũ:** Ctrl+C ở tab chạy `run-opc.sh` → chạy `~/TAKI-Agentic-AI/scripts/macos/run-taki.sh` (cần sửa `DATABASE_URL`/`ENCRYPTION_KEY` của bản cũ nếu muốn dùng dữ liệu thật; hoặc đổi tên DB về như trước).
+**Lùi về bản cũ:** chép lại 2 plist từ bản sao lưu, `launchctl kickstart -k`… hoặc dừng dịch vụ rồi chạy `~/TAKI-Agentic-AI/scripts/macos/run-taki.sh` (cần sửa `DATABASE_URL`/`ENCRYPTION_KEY` của bản cũ nếu muốn dùng dữ liệu thật; hoặc đổi tên DB về như trước).
 
 **Việc anh làm để bắt đầu đếm 7 ngày:**
 1. **Quét QR nick Zalo** trong ZL CRM (http://localhost:5174 hoặc zalo.takiuni.com): phiên cũ đã hết hạn (`Đăng nhập thất bại`), nick "Nguyễn Tất Kiểm" đang chờ QR, nick "Lê Đinh Nhất Phương" đã ngắt.

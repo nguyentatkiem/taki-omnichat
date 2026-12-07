@@ -43,12 +43,20 @@ async function status() {
 }
 
 async function start() {
-  if (!dockerUp()) { console.error('❌ Docker đang tắt — mở Docker Desktop rồi chạy lại.'); process.exit(1); }
-  for (const s of STACKS) {
-    if (s.needs && !existsSync(s.needs)) { console.log(`⚠️  Bỏ qua ${s.name}: thiếu ${s.needs} (xem .env.example)`); continue; }
-    console.log(`▶︎ ${s.name}`);
-    if (!compose(s.file, 'up', '-d')) console.log(`⚠️  ${s.name} không bật được — xem: docker compose -f ${s.file} logs`);
-  }
+  // Docker (Chatwoot + Redis bus) bật song song, KHÔNG chặn phần Node: vừa khởi động máy thì Docker Desktop
+  // thường chưa lên, mà watchdog sẽ khởi động lại nếu API 8787 chưa chạy sau ~45 giây.
+  // Zalo không phụ thuộc Docker; relay/Gateway tự chờ Redis rồi chạy tiếp.
+  void (async () => {
+    let docker = dockerUp();
+    if (!docker) console.log('⏳ Docker chưa chạy — vẫn bật Gateway / Agentic AI / ZL CRM, chờ Docker tối đa 10 phút để bật Chatwoot + Redis bus...');
+    for (let i = 0; i < 120 && !docker; i++) { await new Promise((r) => setTimeout(r, 5_000)); docker = dockerUp(); }
+    if (!docker) { console.log('⚠️  Docker vẫn tắt — Chatwoot/Redis bus chưa bật. Mở Docker Desktop rồi chạy: node scripts/dev-all.mjs start'); return; }
+    for (const s of STACKS) {
+      if (s.needs && !existsSync(s.needs)) { console.log(`⚠️  Bỏ qua ${s.name}: thiếu ${s.needs} (xem .env.example)`); continue; }
+      console.log(`▶︎ ${s.name}`);
+      if (!compose(s.file, 'up', '-d')) console.log(`⚠️  ${s.name} không bật được — xem: docker compose -f ${s.file} logs`);
+    }
+  })();
 
   const children = [];
   const run = (name, args, cwd) => {
