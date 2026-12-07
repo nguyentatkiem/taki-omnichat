@@ -1,4 +1,4 @@
-# Giai đoạn 3 — AI trả lời khách trên mọi kênh, chuyển người, 3 tab (kế hoạch — CHỜ DUYỆT)
+# Giai đoạn 3 — AI trả lời khách trên mọi kênh, chuyển người, 3 tab (kế hoạch — ĐÃ DUYỆT 07/12/2026, cả 6 quyết định mục 7 theo khuyến nghị)
 
 Ngày lập: 07/12/2026 · Theo: `prompts/01-…` mục 1.5, 1.6, 5.2, 7, 8, 9 · Hướng: **A** (nâng cấp dần ZL CRM, ADR 0001) · Nối tiếp: `GD2.md`, `GD2-BAO-CAO.md`
 
@@ -105,7 +105,7 @@ ZL CRM (lưu tin) → relay → bus ─┬─ channel-inbound (sổ đối soát
 - [ ] Zalo chạy như cũ; đối soát không mất tin vẫn thiếu 0.
 - [ ] Chi phí thật nằm trong trần anh duyệt.
 
-## 7. Quyết định cần anh chốt
+## 7. Quyết định (anh đã chốt 07/12/2026: "Duyệt cả 6" — theo khuyến nghị từng câu)
 
 1. **Bộ AI chạy riêng một process, trong Agentic AI, đọc bus; dữ liệu chat chỉ lưu ở ZL CRM** (mục 2). Dùng lại skill, DNA và lớp kiểm tra của Agentic AI; bỏ phần SQLite và polling cho chat. *Khuyến nghị: đồng ý. AI có sự cố cũng không kéo Zalo đổ theo.*
 
