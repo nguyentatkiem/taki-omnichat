@@ -1,3 +1,4 @@
+// Đã sửa bởi TAKI Academy — 07/12/2026 — GĐ2: hội thoại kênh ngoài Zalo (zaloAccountId rỗng) — bỏ qua phần riêng Zalo; gửi tin/ảnh kênh mới trả 422 tới khi xong bước gửi tin GĐ2.
 /**
  * chat-routes.ts — REST API for conversations and messages.
  * All routes require JWT auth and are scoped to the user's org.
@@ -398,8 +399,8 @@ export async function chatRoutes(app: FastifyInstance) {
     // (account, uid) khi seed legacy. OR-clause với pair trùng → planner duplicate
     // index scan (M-tier optimization 2026-05-21).
     const userPairsRaw = conversations
-      .filter(c => c.threadType === 'user' && c.contactId && c.externalThreadId)
-      .map(c => ({ zaloAccountId: c.zaloAccountId, zaloUidInNick: c.externalThreadId! }));
+      .filter(c => c.threadType === 'user' && c.contactId && c.externalThreadId && c.zaloAccountId) // GĐ2: Friend chỉ có ở Zalo
+      .map(c => ({ zaloAccountId: c.zaloAccountId!, zaloUidInNick: c.externalThreadId! }));
     const pairKeys = new Set<string>();
     const userPairs: typeof userPairsRaw = [];
     for (const p of userPairsRaw) {
@@ -561,7 +562,7 @@ export async function chatRoutes(app: FastifyInstance) {
       crmTagsPerNick: unknown;
       aliasInNick: string | null;
     } | null = null;
-    if (conversation.threadType === 'user' && conversation.contactId && conversation.externalThreadId) {
+    if (conversation.threadType === 'user' && conversation.contactId && conversation.externalThreadId && conversation.zaloAccountId) {
       const f = await prisma.friend.findUnique({
         where: { zaloAccountId_zaloUidInNick: { zaloAccountId: conversation.zaloAccountId, zaloUidInNick: conversation.externalThreadId } },
         select: {
@@ -604,6 +605,7 @@ export async function chatRoutes(app: FastifyInstance) {
     if (conv.threadType !== 'user' || !conv.contactId || !conv.externalThreadId) {
       return { ok: true, skipped: true, reason: 'group_or_no_contact' };
     }
+    if (!conv.zaloAccountId) return { ok: true, skipped: true, reason: 'not_zalo' }; // GĐ2
 
     // Cooldown
     const last = profileTouchCooldown.get(conv.id) || 0;
@@ -803,6 +805,10 @@ export async function chatRoutes(app: FastifyInstance) {
       include: { zaloAccount: true },
     });
     if (!conversation) return reply.status(404).send({ error: 'Conversation not found' });
+    if (!conversation.zaloAccountId || !conversation.zaloAccount) {
+      // GĐ2: nhánh gửi qua Gateway cho kênh mới làm ở bước 7 — tới lúc đó báo rõ, không gửi.
+      return reply.status(422).send({ error: 'Chưa hỗ trợ gửi tin cho kênh này', code: 'NOT_ZALO' });
+    }
 
     const instance = zaloPool.getInstance(conversation.zaloAccountId);
     if (!instance?.api) return reply.status(400).send({ error: 'Zalo account not connected' });
@@ -941,6 +947,9 @@ export async function chatRoutes(app: FastifyInstance) {
       include: { zaloAccount: true },
     });
     if (!conversation) return reply.status(404).send({ error: 'Conversation not found' });
+    if (!conversation.zaloAccountId || !conversation.zaloAccount) {
+      return reply.status(422).send({ error: 'Chưa hỗ trợ gửi ảnh cho kênh này', code: 'NOT_ZALO' }); // GĐ2
+    }
     if (!conversation.externalThreadId) return reply.status(400).send({ error: 'No external thread ID' });
 
     const instance = zaloPool.getInstance(conversation.zaloAccountId);

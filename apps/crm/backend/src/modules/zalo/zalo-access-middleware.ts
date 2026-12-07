@@ -1,3 +1,4 @@
+// Đã sửa bởi TAKI Academy — 07/12/2026 — GĐ2: hội thoại kênh ngoài Zalo (zaloAccountId rỗng) kiểm quyền theo ChannelAccountAccess.
 /**
  * Zalo access middleware — checks if user has sufficient permission on a Zalo account.
  * Permission hierarchy: admin > chat > read.
@@ -5,6 +6,7 @@
  */
 import type { FastifyRequest, FastifyReply } from 'fastify';
 import { prisma } from '../../shared/database/prisma-client.js';
+import { hasChannelAccess } from '../channels/channel-access.js';
 
 type Permission = 'read' | 'chat' | 'admin';
 
@@ -26,9 +28,17 @@ export function requireZaloAccess(minPermission: Permission) {
       try {
         const conv = await prisma.conversation.findFirst({
           where: { id: params.id, orgId: user.orgId },
-          select: { zaloAccountId: true },
+          select: { zaloAccountId: true, channelAccountId: true },
         });
-        if (conv) zaloAccountId = conv.zaloAccountId;
+        if (conv && !conv.zaloAccountId) {
+          // GĐ2: hội thoại kênh ngoài Zalo → quyền theo tài khoản kênh.
+          if (!conv.channelAccountId) return reply.status(404).send({ error: 'Not found' });
+          if (!(await hasChannelAccess(user, conv.channelAccountId, minPermission))) {
+            return reply.status(403).send({ error: 'Không có quyền truy cập kênh này' });
+          }
+          return;
+        }
+        if (conv?.zaloAccountId) zaloAccountId = conv.zaloAccountId;
       } catch {
         return reply.status(500).send({ error: 'Internal error checking access' });
       }

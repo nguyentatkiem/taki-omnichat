@@ -1,3 +1,4 @@
+// Đã sửa bởi TAKI Academy — 07/12/2026 — GĐ2: bỏ qua hội thoại kênh ngoài Zalo (zaloAccountId rỗng).
 /**
  * contact-aggregate.ts — keep Contact's last-message + counter fields fresh.
  *
@@ -230,6 +231,9 @@ export async function applyFriendAggregate(args: AggregateMessageInput): Promise
     if (!conv?.contactId) return;
     if (conv.threadType === 'group') return;
     if (!conv.externalThreadId) return;
+    // GĐ2: Friend (cặp nick–khách) chỉ có ở hội thoại Zalo; hội thoại kênh khác không có nick.
+    const zaloAccountId = conv.zaloAccountId;
+    if (!zaloAccountId) return;
 
     const { message } = args;
     const sentAt = message.sentAt;
@@ -251,7 +255,7 @@ export async function applyFriendAggregate(args: AggregateMessageInput): Promise
       const existing = await tx.friend.findUnique({
         where: {
           zaloAccountId_zaloUidInNick: {
-            zaloAccountId: conv.zaloAccountId,
+            zaloAccountId,
             zaloUidInNick: conv.externalThreadId!,
           },
         },
@@ -288,7 +292,7 @@ export async function applyFriendAggregate(args: AggregateMessageInput): Promise
             id: newFriendId,
             orgId: conv.orgId,
             contactId: conv.contactId!,
-            zaloAccountId: conv.zaloAccountId,
+            zaloAccountId,
             zaloUidInNick: conv.externalThreadId!,
             // Snapshot per-identity tên + avatar Zalo của KH (chỉ set khi inbound,
             // vì self message senderName là của chính sale chứ không phải KH).
@@ -312,7 +316,7 @@ export async function applyFriendAggregate(args: AggregateMessageInput): Promise
         emitQueue.push({
           friendId: newFriendId,
           contactId: conv.contactId!,
-          zaloAccountId: conv.zaloAccountId,
+          zaloAccountId,
           orgId: conv.orgId,
           patch: {
             relationshipKind: 'chatting_stranger',
@@ -385,7 +389,7 @@ export async function applyFriendAggregate(args: AggregateMessageInput): Promise
         emitQueue.push({
           friendId: existing.id,
           contactId: conv.contactId!,
-          zaloAccountId: conv.zaloAccountId,
+          zaloAccountId,
           orgId: conv.orgId,
           patch: patchForEmit,
         });

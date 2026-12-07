@@ -1,4 +1,5 @@
 // Đã sửa bởi TAKI Academy (09/2026): thêm tính năng AI trả lời tự động. Xem NGUON-GOC.md.
+// Đã sửa bởi TAKI Academy — 07/12/2026 — GĐ2: đăng ký route nhận tin kênh ngoài Zalo (internal-ingest-routes).
 // Đã sửa bởi TAKI Academy — 07/12/2026 — đăng ký module đa kênh GĐ1 (modules/channels; tắt khi không đặt CHANNEL_BUS_REDIS_URL).
 /**
  * Main application entry point.
@@ -82,6 +83,7 @@ import { friendRoutes } from './modules/zalo/friend-routes.js';
 import { profileRoutes } from './modules/zalo/profile-routes.js';
 import { credentialRoutes } from './modules/zalo/credential-routes.js';
 import { channelInternalRoutes } from './modules/channels/internal-send-routes.js';
+import { channelIngestRoutes } from './modules/channels/internal-ingest-routes.js';
 import { eventBuffer } from './shared/event-buffer.js';
 // Plugin architecture — xem core/plugin-host.ts
 import { buildContext } from './core/build-context.js';
@@ -247,6 +249,8 @@ async function bootstrap() {
   await app.register(credentialRoutes);
   // Đa kênh GĐ1 — route gửi nội bộ cho Channel Gateway (503 khi module chưa bật)
   await app.register(channelInternalRoutes);
+  // Đa kênh GĐ2 — nhận tin chat web / Messenger / Instagram từ Gateway (503 khi chưa đặt OPC_INTERNAL_TOKEN)
+  await app.register(channelIngestRoutes);
 
   // Liveness/readiness probe — also checks DB connectivity
   app.get('/health', async () => {

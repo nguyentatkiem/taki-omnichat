@@ -1,3 +1,4 @@
+// Đã sửa bởi TAKI Academy — 07/12/2026 — GĐ2: route gửi tệp chỉ cho hội thoại Zalo; kênh khác trả 422 (gửi tệp kênh mới làm ở bước gửi tin GĐ2).
 /**
  * chat-attachment-routes.ts — Upload chat attachments (image/video) and send via Zalo.
  * Accepts multipart form with 1+ files + optional caption.
@@ -72,6 +73,9 @@ export async function chatAttachmentRoutes(app: FastifyInstance) {
         include: { zaloAccount: true },
       });
       if (!conversation) return reply.status(404).send({ error: 'Conversation not found' });
+      if (!conversation.zaloAccountId || !conversation.zaloAccount) {
+        return reply.status(422).send({ error: 'Chưa hỗ trợ gửi tệp cho kênh này', code: 'NOT_ZALO' });
+      }
 
       const instance = zaloPool.getInstance(conversation.zaloAccountId);
       if (!instance?.api) return reply.status(400).send({ error: 'Zalo account not connected' });

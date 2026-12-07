@@ -1,3 +1,4 @@
+// Đã sửa bởi TAKI Academy — 07/12/2026 — GĐ2: hội thoại kênh ngoài Zalo (zaloAccountId rỗng) kiểm quyền theo ChannelAccountAccess.
 // Đã sửa bởi TAKI Academy (09/2026): thêm tính năng AI trả lời tự động. Xem NGUON-GOC.md.
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { authMiddleware } from '../auth/auth-middleware.js';
@@ -8,18 +9,25 @@ import { buildDailyBriefSnapshot, askDailyBrief } from './daily-brief-service.js
 import { getAvailableProviders } from './provider-registry.js';
 import { logger } from '../../shared/utils/logger.js';
 import { prisma } from '../../shared/database/prisma-client.js';
+import { hasChannelAccess } from '../channels/channel-access.js';
 
 async function assertConversationReadAccess(request: FastifyRequest, reply: FastifyReply, conversationId: string) {
   const user = request.user!;
   const conversation = await prisma.conversation.findFirst({
     where: { id: conversationId, orgId: user.orgId },
-    select: { id: true, zaloAccountId: true },
+    select: { id: true, zaloAccountId: true, channelAccountId: true },
   });
   if (!conversation) {
     reply.status(404).send({ error: 'Conversation not found' });
     return null;
   }
   if (['owner', 'admin'].includes(user.role)) return conversation;
+  if (!conversation.zaloAccountId) {
+    // GĐ2: hội thoại kênh ngoài Zalo → quyền theo tài khoản kênh.
+    if (conversation.channelAccountId && (await hasChannelAccess(user, conversation.channelAccountId, 'read'))) return conversation;
+    reply.status(403).send({ error: 'Không có quyền truy cập kênh này' });
+    return null;
+  }
 
   const access = await prisma.zaloAccountAccess.findFirst({
     where: { zaloAccountId: conversation.zaloAccountId, userId: user.id },

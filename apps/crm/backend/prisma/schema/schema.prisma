@@ -1,4 +1,5 @@
 // Đã sửa bởi TAKI Academy (09/2026): thêm tính năng AI trả lời tự động. Xem NGUON-GOC.md.
+// Đã sửa bởi TAKI Academy — 07/12/2026 — đa kênh GĐ2: zaloAccountId của Conversation cho phép rỗng (hội thoại kênh ngoài Zalo), ChannelAccountAccess, ContactMergeSuggestion, Message.sendStatus/sendError. Xem opc/docs/plans/GD2.md.
 // Đã sửa bởi TAKI Academy — 07/12/2026 — đa kênh GĐ1 (ChannelAccount, ContactIdentity, AgentRun, cột kênh). Chỉ cộng thêm. Xem opc/docs/plans/GD1.md.
 generator client {
   provider = "prisma-client-js"
@@ -89,6 +90,7 @@ model Organization {
   // Đa kênh — TAKI OmniChat GĐ1 (12/2026)
   channelAccounts      ChannelAccount[]
   contactIdentities    ContactIdentity[]
+  contactMergeSuggestions ContactMergeSuggestion[]
   agentRuns            AgentRun[]
 
   @@map("organizations")
@@ -144,6 +146,7 @@ model User {
   team                      Team?                        @relation(fields: [teamId], references: [id])
   zaloAccounts              ZaloAccount[]
   zaloAccess                ZaloAccountAccess[]
+  channelAccess             ChannelAccountAccess[]
   assignedContacts          Contact[]                    @relation("AssignedContacts")
   contactAccess             ContactAccess[]
   appointments              Appointment[]
@@ -389,6 +392,8 @@ model Contact {
   conversations     Conversation[]
   // Đa kênh GĐ1 — danh tính của khách trên từng kênh
   identities        ContactIdentity[]
+  mergeSuggestions  ContactMergeSuggestion[] @relation("MergeSuggestionContact")
+  mergeCandidates   ContactMergeSuggestion[] @relation("MergeSuggestionCandidate")
   appointments      Appointment[]
   attempts          FriendshipAttempt[]
   friends           Friend[]
@@ -521,7 +526,7 @@ model Status {
 model Conversation {
   id                String    @id @default(uuid())
   orgId             String    @map("org_id")
-  zaloAccountId     String    @map("zalo_account_id")
+  zaloAccountId     String?   @map("zalo_account_id")
   contactId         String?   @map("contact_id")
   threadType        String    @default("user") // user, group
   externalThreadId  String?   @map("external_thread_id")
@@ -535,12 +540,13 @@ model Conversation {
   tab               String    @default("main") @map("tab") // main, other
   createdAt         DateTime  @default(now()) @map("created_at")
   // Đa kênh GĐ1 — rỗng với dữ liệu cũ, điền dần bởi modules/channels/channel-sync.ts.
-  // zaloAccountId VẪN bắt buộc cho tới khi qua cổng GĐ1.
+  // GĐ2: zaloAccountId RỖNG = hội thoại kênh ngoài Zalo (chat web, Messenger, Instagram…) — khi đó
+  // channelAccountId + channelType bắt buộc có. Migration 20261207100000_gd2_channels: chỉ áp sau cổng GĐ1.
   channelAccountId  String?   @map("channel_account_id")
   channelType       String?   @map("channel_type")
 
   org           Organization         @relation(fields: [orgId], references: [id], onDelete: Cascade)
-  zaloAccount   ZaloAccount          @relation(fields: [zaloAccountId], references: [id], onDelete: Cascade)
+  zaloAccount   ZaloAccount?         @relation(fields: [zaloAccountId], references: [id], onDelete: Cascade)
   channelAccount ChannelAccount?     @relation(fields: [channelAccountId], references: [id], onDelete: SetNull)
   agentRuns     AgentRun[]
   contact       Contact?             @relation(fields: [contactId], references: [id])
@@ -614,6 +620,9 @@ model Message {
   origin          String? // contact | human | ai | automation
   agentRunId      String?   @map("agent_run_id")
   raw             Json?
+  // GĐ2 — trạng thái gửi qua kênh ngoài Zalo: sending | sent | delivered | read | failed. Zalo vẫn dùng deliveredAt/seenAt.
+  sendStatus      String?   @map("send_status")
+  sendError       String?   @map("send_error")
 
   conversation Conversation      @relation(fields: [conversationId], references: [id], onDelete: Cascade)
   repliedBy    User?             @relation("RepliedMessages", fields: [repliedByUserId], references: [id])
@@ -2587,6 +2596,7 @@ model ChannelAccount {
   org           Organization   @relation(fields: [orgId], references: [id], onDelete: Cascade)
   zaloAccount   ZaloAccount?   @relation(fields: [zaloAccountId], references: [id], onDelete: Cascade)
   conversations Conversation[]
+  access        ChannelAccountAccess[]
 
   @@unique([orgId, type, externalAccountId])
   @@index([orgId, type])
@@ -2610,6 +2620,44 @@ model ContactIdentity {
   @@unique([orgId, channelType, externalId])
   @@index([contactId])
   @@map("contact_identities")
+}
+
+// GĐ2 — quyền của nhân viên trên một tài khoản kênh ngoài Zalo (như ZaloAccountAccess). Owner/admin không cần dòng này.
+model ChannelAccountAccess {
+  id               String   @id @default(uuid())
+  channelAccountId String   @map("channel_account_id")
+  userId           String   @map("user_id")
+  permission       String   @default("read") // read, chat, admin
+  createdAt        DateTime @default(now()) @map("created_at")
+
+  channelAccount ChannelAccount @relation(fields: [channelAccountId], references: [id], onDelete: Cascade)
+  user           User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([channelAccountId, userId])
+  @@index([userId])
+  @@map("channel_account_access")
+}
+
+// GĐ2 — gợi ý gộp hồ sơ: khách mới từ kênh khác trùng SĐT/email CHƯA xác thực với hồ sơ có sẵn.
+// Không tự gộp (ai cũng gõ được SĐT người khác) — nhân viên bấm Gộp / Không phải.
+model ContactMergeSuggestion {
+  id          String    @id @default(uuid())
+  orgId       String    @map("org_id")
+  contactId   String    @map("contact_id") // hồ sơ mới sinh từ kênh mới
+  candidateId String    @map("candidate_id") // hồ sơ có sẵn nghi là cùng người
+  reason      String // phone | email
+  status      String    @default("pending") // pending | merged | rejected
+  decidedBy   String?   @map("decided_by")
+  decidedAt   DateTime? @map("decided_at")
+  createdAt   DateTime  @default(now()) @map("created_at")
+
+  org       Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  contact   Contact      @relation("MergeSuggestionContact", fields: [contactId], references: [id], onDelete: Cascade)
+  candidate Contact      @relation("MergeSuggestionCandidate", fields: [candidateId], references: [id], onDelete: Cascade)
+
+  @@unique([contactId, candidateId])
+  @@index([orgId, status])
+  @@map("contact_merge_suggestions")
 }
 
 // Mỗi lượt AI xử lý một tin — để giải thích "vì sao AI trả lời vậy" và đo chất lượng.

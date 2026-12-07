@@ -1,5 +1,6 @@
 /**
  * modules/channels — TAKI OmniChat GĐ1 (12/2026): Zalo lên hàng đợi đa kênh.
+ * GĐ2: thêm omni-relay (kênh ngoài Zalo đã lưu qua route ingest) — con trỏ riêng, không đụng relay Zalo.
  *
  * TẮT HOÀN TOÀN khi không đặt CHANNEL_BUS_REDIS_URL → ZL CRM chạy y như trước GĐ1.
  * Biến môi trường:
@@ -11,6 +12,7 @@ import cron from 'node-cron';
 import { logger } from '../../shared/utils/logger.js';
 import { runChannelSync } from './channel-sync.js';
 import { startZaloRelay, stopZaloRelay } from './zalo-relay.js';
+import { startOmniRelay, stopOmniRelay } from './omni-relay.js';
 
 let syncTask: ReturnType<typeof cron.schedule> | null = null;
 let syncRunning = false;
@@ -42,10 +44,12 @@ export async function startChannelsModule(): Promise<void> {
   syncTask = cron.schedule('*/5 * * * *', () => void syncOnce());
   const startFrom = process.env.CHANNEL_RELAY_START === 'all' ? 'all' : 'now';
   await startZaloRelay(url, { startFrom });
+  await startOmniRelay(url);
 }
 
 export async function stopChannelsModule(): Promise<void> {
   syncTask?.stop();
   syncTask = null;
   await stopZaloRelay();
+  await stopOmniRelay();
 }

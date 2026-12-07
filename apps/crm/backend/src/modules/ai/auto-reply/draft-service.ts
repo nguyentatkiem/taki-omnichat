@@ -1,3 +1,4 @@
+// Đã sửa bởi TAKI Academy — 07/12/2026 — GĐ2: hội thoại kênh ngoài Zalo (zaloAccountId rỗng).
 /**
  * draft-service.ts — sinh nháp trả lời cho một tin nhắn đến.
  *
@@ -103,6 +104,8 @@ export async function generateDraftForMessage(input: {
 
   /* Chỉ chat 1-1. Nhóm thì bỏ qua — đã chốt như vậy. */
   if (conversation.threadType !== 'user') return { created: false, reason: 'not_direct_chat' };
+  /* GĐ2: nháp tự động của ZL CRM chỉ cho Zalo; kênh khác do AI GĐ3 lo. */
+  if (!conversation.zaloAccountId) return { created: false, reason: 'not_direct_chat', detail: 'hội thoại không thuộc Zalo' };
 
   /* Nick riêng tư: nội dung bị che với người khác, không sinh nháp để khỏi rò. */
   if (conversation.zaloAccount?.privacyMode === 'main') {

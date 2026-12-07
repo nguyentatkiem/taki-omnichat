@@ -1,3 +1,4 @@
+// Đã sửa bởi TAKI Academy — 07/12/2026 — GĐ2: hội thoại kênh ngoài Zalo (zaloAccountId rỗng).
 /**
  * backfill-missing-friends.ts — Tạo Friend row thiếu cho mọi Conversation.
  *
@@ -19,7 +20,8 @@ export interface MissingFriendBackfillResult {
 export async function backfillMissingFriends(): Promise<MissingFriendBackfillResult> {
   // Chỉ xét user thread (group conversations không có per-pair Friend semantic).
   const conversations = await prisma.conversation.findMany({
-    where: { threadType: 'user', contactId: { not: null }, externalThreadId: { not: null } },
+    // GĐ2: chỉ hội thoại Zalo (Friend = cặp nick–khách).
+    where: { threadType: 'user', contactId: { not: null }, externalThreadId: { not: null }, zaloAccountId: { not: null } },
     select: {
       id: true, orgId: true, zaloAccountId: true, contactId: true, externalThreadId: true,
       lastMessageAt: true,
@@ -29,6 +31,7 @@ export async function backfillMissingFriends(): Promise<MissingFriendBackfillRes
   const result: MissingFriendBackfillResult = { conversationsScanned: conversations.length, friendsCreated: 0 };
 
   for (const conv of conversations) {
+    if (!conv.zaloAccountId) continue;
     const exists = await prisma.friend.findFirst({
       where: { zaloAccountId: conv.zaloAccountId, zaloUidInNick: conv.externalThreadId! },
       select: { id: true },

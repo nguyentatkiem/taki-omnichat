@@ -1,3 +1,4 @@
+// Đã sửa bởi TAKI Academy — 07/12/2026 — GĐ2: hội thoại kênh ngoài Zalo (zaloAccountId rỗng).
 /**
  * message-handler.ts — persists incoming Zalo messages to the database.
  * Called from zalo-pool's startListener on every 'message' / 'undo' event.
@@ -515,7 +516,7 @@ export async function handleIncomingMessage(
         orgId: account.orgId,
         org,
         contact,
-        conversation: conversationDetails
+        conversation: conversationDetails?.zaloAccountId // GĐ2: luôn có với tin Zalo; kiểm để thu hẹp kiểu
           ? {
               id: conversationDetails.id,
               unreadCount: conversationDetails.unreadCount,
