@@ -124,7 +124,7 @@ export async function runChannelSync(): Promise<ChannelSyncResult> {
   const identitiesCreated = await backfillZaloIdentities();
   const result = { channelAccountsCreated, conversationsLinked, identitiesCreated, durationMs: Date.now() - started };
   if (channelAccountsCreated || conversationsLinked || identitiesCreated) {
-    logger.info('[channels.sync] %o', result);
+    logger.info(`[channels.sync] ${JSON.stringify(result)}`);
   }
   return result;
 }

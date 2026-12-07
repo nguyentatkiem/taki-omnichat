@@ -77,9 +77,8 @@ Lỗi chỉ lộ trên dữ liệu thật và đã sửa: cột `conversations."
 - [x] Zalo chạy như cũ: không sửa đường nhận tin; module tắt được bằng 1 biến.
 - [x] Test hồi quy xanh (458 + 30).
 - [x] Không mất tin trên bản sao dữ liệu thật (gồm tình huống Redis sập).
-- [ ] **7 ngày chạy song song trên hệ thống thật, đối soát thiếu 0** — chờ anh quyết 2 việc:
-  1. Khôi phục dữ liệu thật vào DB đang dùng (anh đã hẹn để sau).
-  2. Chuyển bản thật từ `~/TAKI-Agentic-AI` sang chạy từ `opc` (mục 4).
+- [x] Khôi phục dữ liệu thật vào DB đang dùng + chuyển hệ thống thật sang `opc` — 07/12/2026, xem mục 8.
+- [ ] **7 ngày chạy song song trên hệ thống thật, đối soát thiếu 0** — bắt đầu đếm từ lúc nick Zalo quét QR kết nối lại (mục 8).
 
 ## 6. Việc còn tồn từ GĐ 0 (anh làm)
 
@@ -90,3 +89,28 @@ Lỗi chỉ lộ trên dữ liệu thật và đã sửa: cột `conversations."
 ## 7. Để sang GĐ sau
 
 Tin sửa/thu hồi lên bus (GĐ 2); `Handoff`, `handledBy`, kho tri thức pgvector, gộp `AutoReplyDraft` vào `AgentRun`, bật `agent-inbound` (GĐ 3); nâng `zca-js` (khi có nick phụ để thử).
+
+## 8. Chuyển hệ thống thật sang `opc` — 07/12/2026 (anh duyệt: "Bắt đầu luôn")
+
+| Bước | Kết quả |
+|---|---|
+| Sao lưu trước khi đụng | `~/Backups/taki-omnichat/zlcrm-docker-20261207-1231.dump` (dữ liệu thật), `zlcrm-live-20261207-1231.dump` (DB đang dùng: chỉ 1 admin + 1 tổ chức, 0 tin) |
+| Khôi phục | DB cũ **đổi tên** thành `zalocrm_truoc_khoiphuc_20261207` (giữ lại để lùi), tạo `zalocrm` mới từ bản Docker: 2 nick, 4.357 liên hệ, 483 hội thoại, 15.154 tin. Không lệch schema |
+| Migration GĐ1 | Áp 3 file SQL, schema khớp hoàn toàn |
+| `.env` | `apps/crm/backend/.env` = `.env` cũ của TAKI + các khoá gắn với dữ liệu thật lấy từ bản Docker (`ENCRYPTION_KEY`, admin khởi tạo, MinIO, giới hạn gửi Zalo) + biến bus. `apps/gateway/.env` dùng chung token nội bộ mới. `apps/agent/.env` chép từ TAKI. Cả ba quyền 600, không commit |
+| Dữ liệu chạy Agentic AI (11 GB) | **Không chép, không di chuyển**: `apps/agent/data/*`, `services/video-ai`, `tools/video/.venv` là symlink trỏ về `~/TAKI-Agentic-AI`; `DB_PATH` trỏ thẳng file DB cũ. → **Không xoá thư mục `~/TAKI-Agentic-AI`** |
+| Chạy | `bash scripts/macos/run-opc.sh` (tab Terminal): Chatwoot 3100, Redis 6380, Gateway 3210, Agentic AI 8787/5173, ZL CRM 3000/5174. Admin cũ được nhận ra, không tạo tài khoản mới. Đồng bộ kênh: 2 ChannelAccount, 483 hội thoại, 4.019 định danh. Relay bật, con trỏ từ 2026-12-07 05:33:50 UTC. Gateway `/health`: bus ready |
+
+**Chưa tự chạy lại khi khởi động máy:** hai dịch vụ nền cũ `vn.taki.agentic` / `vn.taki.watchdog` đang **tắt** (trỏ về `~/TAKI-Agentic-AI`). Khởi động lại máy thì chạy lại `run-opc.sh` bằng tay.
+
+**Lùi về bản cũ:** Ctrl+C ở tab chạy `run-opc.sh` → chạy `~/TAKI-Agentic-AI/scripts/macos/run-taki.sh` (cần sửa `DATABASE_URL`/`ENCRYPTION_KEY` của bản cũ nếu muốn dùng dữ liệu thật; hoặc đổi tên DB về như trước).
+
+**Việc anh làm để bắt đầu đếm 7 ngày:**
+1. **Quét QR nick Zalo** trong ZL CRM (http://localhost:5174 hoặc zalo.takiuni.com): phiên cũ đã hết hạn (`Đăng nhập thất bại`), nick "Nguyễn Tất Kiểm" đang chờ QR, nick "Lê Đinh Nhất Phương" đã ngắt.
+2. **Nối lại Agentic AI ↔ ZL CRM**: kết nối cũ báo `Invalid API key` (đã hỏng từ trước). Tạo API key mới trong ZL CRM (Cài đặt → API key; việc này cũng thay luôn key cũ từng bị lộ) rồi cập nhật kết nối "ZL-CRM local (TAKI)" trong Agentic AI.
+3. Claude CLI báo hết hạn đăng nhập (`claude` → `/login`); Chrome Facebook #1, #2 chưa đăng nhập. Có sẵn từ trước, không do việc chuyển.
+
+**Ngày thứ 7** (sau khi Zalo kết nối):
+```bash
+cd ~/Projects/opc/apps/crm/backend && npx tsx --env-file=.env src/modules/channels/reconcile-cli.ts --days 7
+```

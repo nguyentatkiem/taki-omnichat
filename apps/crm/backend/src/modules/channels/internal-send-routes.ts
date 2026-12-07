@@ -83,7 +83,7 @@ let redis: Redis | null = null;
 function busRedis(url: string): Redis {
   if (!redis) {
     redis = new Redis(url, { maxRetriesPerRequest: 2, lazyConnect: false });
-    redis.on('error', (err) => logger.warn('[channels.send] Redis: %s', err.message));
+    redis.on('error', (err) => logger.warn(`[channels.send] Redis: ${err.message}`));
   }
   return redis;
 }

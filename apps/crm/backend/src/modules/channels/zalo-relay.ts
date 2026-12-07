@@ -81,7 +81,7 @@ export async function normalizeRows(rows: Row[], deps: RelayDeps): Promise<{ mes
       accountId = accountCache.get(r.zaloAccountId) ?? null;
     }
     if (!accountId) {
-      logger.warn('[channels.relay] bỏ qua tin %s: không xác định được ChannelAccount cho nick %s', r.id, r.zaloAccountId);
+      logger.warn(`[channels.relay] bỏ qua tin ${r.id}: không xác định được ChannelAccount cho nick ${r.zaloAccountId}`);
       continue;
     }
     const knownOrigin = r.zaloMsgId ? origins.get(r.zaloMsgId) : undefined;
@@ -104,7 +104,7 @@ export async function relayTick(deps: RelayDeps, now = new Date(), startFrom: 'n
       cursor = await tx.channelRelayCursor.create({
         data: { id: RELAY_ID, lastCreatedAt: startFrom === 'all' ? new Date(0) : now, lastId: '' },
       });
-      logger.info('[channels.relay] tạo con trỏ mới, bắt đầu từ %s', iso(cursor.lastCreatedAt));
+      logger.info(`[channels.relay] tạo con trỏ mới, bắt đầu từ ${iso(cursor.lastCreatedAt)}`);
     }
 
     const rows = await selectRows(tx, { createdAt: cursor.lastCreatedAt, id: cursor.lastId }, new Date(now.getTime() - SETTLE_MS), BATCH);
@@ -173,7 +173,7 @@ export async function startZaloRelay(redisUrl: string, opts: { startFrom?: 'now'
   if (running) return;
   running = true;
   redis = new Redis(redisUrl, { maxRetriesPerRequest: null, lazyConnect: false });
-  redis.on('error', (err) => logger.warn('[channels.relay] Redis: %s', err.message));
+  redis.on('error', (err) => logger.warn(`[channels.relay] Redis: ${err.message}`));
   queue = new Queue(CHANNEL_INBOUND_QUEUE, {
     connection: redis,
     defaultJobOptions: {
@@ -209,7 +209,7 @@ export async function startZaloRelay(redisUrl: string, opts: { startFrom?: 'now'
     relaySweep(deps).catch((err) => logger.error('[channels.relay] lỗi quét lại:', err));
   }, SWEEP_EVERY_MS);
 
-  logger.info('[channels.relay] đã bật — phát tin Zalo lên hàng đợi %s', CHANNEL_INBOUND_QUEUE);
+  logger.info(`[channels.relay] đã bật — phát tin Zalo lên hàng đợi ${CHANNEL_INBOUND_QUEUE}`);
 }
 
 export async function stopZaloRelay(): Promise<void> {
