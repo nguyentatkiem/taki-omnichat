@@ -1,0 +1,401 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8">
+<style>
+@font-face{font-family:BVP;src:url('FONT_MEDIUM') format('truetype');font-weight:500}
+@font-face{font-family:BVP;src:url('FONT_SEMIBOLD') format('truetype');font-weight:600}
+@font-face{font-family:BVP;src:url('FONT_BOLD') format('truetype');font-weight:700}
+@font-face{font-family:BVP;src:url('FONT_EXTRABOLD') format('truetype');font-weight:800}
+
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:720px;height:1280px;background:transparent;overflow:hidden}
+body{font-family:BVP,sans-serif;-webkit-font-smoothing:antialiased}
+#stage{position:absolute;inset:0}
+.el{position:absolute;opacity:0;will-change:transform,opacity}
+
+/* ---------- PHỤ ĐỀ RẢI CHỮ ---------- */
+#caps{position:absolute;inset:0;pointer-events:none}
+.grp{position:absolute;left:0;top:0;width:720px;height:1280px}
+.word{position:absolute;white-space:nowrap;opacity:0;transform-origin:50% 50%;
+  will-change:transform,opacity}
+.word.sm{font-weight:700;color:#FFFFFF;
+  text-shadow:0 2px 14px rgba(0,0,0,.62), 0 0 3px rgba(0,0,0,.5)}
+.word.key{font-weight:800;letter-spacing:-.01em}
+
+/* ---------- EMOJI ---------- */
+.emo{position:absolute;line-height:1;
+  font-family:"Noto Color Emoji","Apple Color Emoji","Segoe UI Emoji",sans-serif;
+  filter:drop-shadow(0 10px 26px rgba(0,0,0,.45))}
+
+/* ---------- FLASH ---------- */
+.flash{position:absolute;inset:0;background:#FFFFFF}
+
+/* ---------- COUNTER ---------- */
+.counter{display:flex;flex-direction:column;align-items:center;gap:2px}
+.counter svg{width:104px;height:104px;stroke:#FFFFFF;fill:none;stroke-width:7;
+  --pupil:#FF2B6D;
+  stroke-linecap:round;stroke-linejoin:round;
+  filter:drop-shadow(0 0 18px rgba(255,255,255,.55))}
+.counter .num{color:#FFFFFF;font-weight:800;font-size:86px;line-height:1;letter-spacing:-.02em;
+  text-shadow:0 0 30px rgba(255,255,255,.45), 0 3px 16px rgba(0,0,0,.4)}
+
+/* ---------- LOGO CHIP ---------- */
+.logochip{display:flex;align-items:center;justify-content:center;
+  border-radius:26px;background:#0E0A18;position:relative}
+.logochip span{color:#FFFFFF;font-weight:800;letter-spacing:.02em}
+
+/* ---------- BIG TYPE ---------- */
+.bigtype{width:100%;text-align:center;font-weight:800;line-height:1.02;
+  letter-spacing:-.02em;color:#FFFFFF}
+
+/* ---------- CARD FRAME ---------- */
+.cardframe{position:absolute;pointer-events:none}
+
+/* ---------- DOODLE ---------- */
+.doodle svg{display:block;overflow:visible}
+.doodle path{fill:none;stroke-width:5;stroke-linecap:round;stroke-linejoin:round;
+  filter:drop-shadow(0 0 8px rgba(255,255,255,.5))}
+</style></head>
+<body>
+<div id="stage"></div>
+<div id="caps"></div>
+<script>
+const S = window.STORY;
+const stage = document.getElementById('stage');
+const capsRoot = document.getElementById('caps');
+const W = 720, H = 1280;
+
+const esc = s => String(s).replace(/[&<>]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+const clamp = (v,a,b) => v<a?a:v>b?b:v;
+const easeOut = x => 1 - Math.pow(1-x, 3);
+const back = x => { const c=1.70158+1; return 1 + c*Math.pow(x-1,3) + 1.70158*Math.pow(x-1,2); };
+
+/* Nhiễu tất định: cùng seed luôn ra cùng bố cục, render lại không nhảy chữ */
+function rnd(seed){ let x = Math.sin(seed*127.1 + 311.7) * 43758.5453; return x - Math.floor(x); }
+
+const SECT = (S.sections && S.sections.length) ? S.sections : [{t:0, hl:'#EFFF5A'}];
+function hlAt(t){
+  let c = SECT[0];
+  for (const s of SECT) if (t >= s.t) c = s;
+  return c.hl || '#EFFF5A';
+}
+
+/* ============================================================ PHỤ ĐỀ */
+/* Một nhóm phụ đề = một câu ngắn. Từ khoá bọc trong |…| thành dòng lớn có màu
+   nhấn, phần còn lại thành dòng nhỏ màu trắng. Các dòng xếp chồng lệch nhau
+   theo trục ngang — đây là đặc trưng nhận diện của phong cách này. */
+function parseRows(text){
+  const rows = [];
+  const parts = String(text).split('|');
+  parts.forEach((seg, i) => {
+    seg = seg.trim();
+    if (!seg) return;
+    if (i % 2 === 1) { rows.push({key:true, text:seg}); return; }
+    const w = seg.split(/\s+/);
+    for (let j = 0; j < w.length; j += 2) rows.push({key:false, text:w.slice(j, j+2).join(' ')});
+  });
+  return rows;
+}
+
+const CFG = S.caption_style || {};
+const SZ_KEY = CFG.key_size || 92;
+const SZ_SM  = CFG.small_size || 48;
+const BAND_Y = CFG.band_y || 780;      // tâm khối phụ đề (61% chiều cao)
+const JITTER = CFG.jitter === undefined ? 150 : CFG.jitter;
+const TYPE_ON  = CFG.type_on === undefined ? true : !!CFG.type_on;
+const TYPE_DUR = CFG.type_dur || 0.18;   // từ khoá gõ xong trong 0,18 giây
+
+const groups = (S.captions || []).map((c, gi) => {
+  const rows = parseRows(c.text);
+  const g = document.createElement('div');
+  g.className = 'grp';
+  const hl = c.hl || hlAt(c.t);
+  const seed = (c.seed === undefined ? gi + 1 : c.seed) * 7.13;
+
+  const nodes = rows.map((r, ri) => {
+    const d = document.createElement('div');
+    d.className = 'word ' + (r.key ? 'key' : 'sm');
+    d.textContent = r.text;
+    d.dataset.full = r.text;
+    d.style.fontSize = (r.key ? SZ_KEY : SZ_SM) + 'px';
+    if (r.key) {
+      d.style.color = hl;
+      d.style.textShadow = `0 0 14px ${hl}, 0 0 34px ${hl}cc, 0 0 72px ${hl}66, 0 3px 14px rgba(0,0,0,.55)`;
+    }
+    g.appendChild(d);
+    return d;
+  });
+
+  // nét vẽ tay bám thẳng vào từ khoá, khỏi phải canh toạ độ bằng tay
+  let doo = null, dooRow = rows.findIndex(r => r.key);
+  if (c.doodle && dooRow >= 0){
+    doo = document.createElement('div');
+    doo.className = 'doodle';
+    doo.style.position = 'absolute';
+    doo.style.opacity = 0;
+    g.appendChild(doo);
+  }
+
+  capsRoot.appendChild(g);
+  const d = c.d || 1.8;
+  // mỗi dòng hiện lần lượt, dòng cuối phải kịp hiện trước khi nhóm tắt
+  const step = rows.length > 1 ? Math.min(0.42, (d * 0.62) / (rows.length - 1)) : 0;
+  return {t:c.t, e:c.t + d, node:g, rows:nodes, meta:rows, step, seed, laid:false,
+          doo, dooRow, dooKind:c.doodle, hl, bandY:c.y || CFG.band_y || BAND_Y};
+});
+
+/* Nhóm sau luôn thay chỗ nhóm trước: hai nhóm đè lên nhau là lỗi thấy ngay */
+for (let i = 0; i < groups.length - 1; i++)
+  groups[i].e = Math.min(groups[i].e, groups[i+1].t - 0.02);
+
+/* Đo chiều rộng thật rồi xếp chỗ — chạy sau khi font đã nạp xong */
+const SAFE = 34;                       // lề an toàn hai bên
+function layout(g){
+  // dòng nào dài quá khung thì tự hạ cỡ chữ, không bao giờ để tràn mép
+  g.rows.forEach((n, i) => {
+    const max = W - SAFE * 2;
+    if (n.offsetWidth > max){
+      const base = g.meta[i].key ? SZ_KEY : SZ_SM;
+      n.style.fontSize = Math.floor(base * max / n.offsetWidth) + 'px';
+    }
+  });
+
+  const hs = g.rows.map(n => n.offsetHeight);
+  const LEAD = CFG.lead === undefined ? -8 : CFG.lead;
+  const total = hs.reduce((a,b) => a+b, 0) + (g.rows.length - 1) * LEAD;
+  let y = (g.bandY || BAND_Y) - total / 2;
+  g.rows.forEach((n, i) => {
+    const w = n.offsetWidth;
+    const dir = (i % 2 === 0) ? 1 : -1;
+    const amp = g.meta[i].key ? JITTER * 0.42 : JITTER;
+    let x = (W - w) / 2 + dir * (0.35 + rnd(g.seed + i)) * amp;
+    n.style.left = Math.round(clamp(x, SAFE, Math.max(SAFE, W - w - SAFE))) + 'px';
+    n.style.top = Math.round(y) + 'px';
+    y += hs[i] + LEAD;
+  });
+
+  if (g.doo){
+    const n = g.rows[g.dooRow];
+    const padX = Math.round(n.offsetWidth * 0.07) + 20;
+    const padY = -Math.round(n.offsetHeight * 0.13);
+    const bw = n.offsetWidth + padX * 2, bh = n.offsetHeight + padY * 2;
+    g.doo.style.left = (parseInt(n.style.left) - padX) + 'px';
+    g.doo.style.top = (parseInt(n.style.top) - padY) + 'px';
+    g.doo.innerHTML = `<svg width="${bw}" height="${bh}" viewBox="0 0 ${bw} ${bh}" style="overflow:visible">
+      <path d="${doodlePath(g.dooKind === true ? 'ellipse' : g.dooKind, bw, bh)}"
+            stroke="#FFFFFF"/></svg>`;
+  }
+  g.laid = true;
+}
+
+function animCaps(t){
+  for (const g of groups){
+    if (t < g.t - 0.001 || t > g.e + 0.16){ g.node.style.opacity = 0; continue; }
+    if (!g.laid) layout(g);
+    g.node.style.opacity = 1;
+    const fade = t > g.e ? 1 - clamp((t - g.e) / 0.16, 0, 1) : 1;
+    g.rows.forEach((n, i) => {
+      const ti = g.t + i * g.step;
+      const k = clamp((t - ti) / 0.11, 0, 1);
+      const key = g.meta[i].key;
+      const sc = key ? 0.72 + 0.28 * back(k) : 0.90 + 0.10 * easeOut(k);
+      n.style.opacity = (k * fade).toFixed(3);
+      n.style.transformOrigin = key && TYPE_ON ? '0% 50%' : '50% 50%';
+      n.style.transform = `scale(${sc.toFixed(3)})`;
+      if (key && TYPE_ON){
+        const full = n.dataset.full || '';
+        const kt = clamp((t - ti) / TYPE_DUR, 0, 1);
+        const cut = Math.max(1, Math.ceil(full.length * kt));
+        const want = kt >= 1 ? full : full.slice(0, cut);
+        if (n.textContent !== want) n.textContent = want;
+      }
+    });
+    if (g.doo){
+      const st = g.t + g.dooRow * g.step + 0.14;
+      const p = g.doo.querySelector('path');
+      if (p){
+        const L = p.getTotalLength();
+        const k = easeOut(clamp((t - st) / 0.34, 0, 1));
+        p.style.strokeDasharray = L;
+        p.style.strokeDashoffset = L * (1 - k);
+        g.doo.style.opacity = (clamp(k * 4, 0, 1) * fade).toFixed(3);
+      }
+    }
+  }
+}
+
+/* ============================================================ ĐỒ HOẠ */
+const ICONS = {
+  eye:  '<svg viewBox="0 0 100 100"><path d="M6 50 C24 24 76 24 94 50 C76 76 24 76 6 50Z" fill="#FFFFFF"/><circle cx="50" cy="50" r="15" fill="none" stroke="var(--pupil,#FF2B6D)" stroke-width="9"/></svg>',
+  play: '<svg viewBox="0 0 100 100"><path d="M30 20 L80 50 L30 80 Z"/></svg>',
+  heart:'<svg viewBox="0 0 100 100"><path d="M50 84 C18 62 8 44 18 30 C28 16 44 20 50 34 C56 20 72 16 82 30 C92 44 82 62 50 84Z"/></svg>',
+  up:   '<svg viewBox="0 0 100 100"><path d="M14 74 L38 46 L58 62 L88 24"/><path d="M66 24 L88 24 L88 46"/></svg>'
+};
+
+/* Nét vẽ tay: cố ý lệch một chút để không ra hình vẽ máy */
+function doodlePath(kind, w, h){
+  if (kind === 'strike' || kind === 'underline'){
+    const y = kind === 'strike' ? h/2 : h - 6;
+    return `M4 ${y+5} C ${w*0.28} ${y-7}, ${w*0.62} ${y+8}, ${w-4} ${y-4}`;
+  }
+  const cx = w/2, cy = h/2, rx = w/2 - 4, ry = h/2 - 4;
+  // hai vòng: vòng một khép lại, vòng hai vọt lên cắt chéo qua đỉnh rồi buông
+  return `M ${cx-rx*0.92} ${cy+ry*0.30}
+          C ${cx-rx*1.06} ${cy-ry*0.72}, ${cx-rx*0.10} ${cy-ry*1.06}, ${cx+rx*0.72} ${cy-ry*0.82}
+          C ${cx+rx*1.12} ${cy-ry*0.64}, ${cx+rx*1.10} ${cy+ry*0.72}, ${cx+rx*0.30} ${cy+ry*0.92}
+          C ${cx-rx*0.62} ${cy+ry*1.12}, ${cx-rx*1.12} ${cy+ry*0.34}, ${cx-rx*0.80} ${cy-ry*0.46}
+          C ${cx-rx*0.54} ${cy-ry*1.02}, ${cx+rx*0.52} ${cy-ry*1.14}, ${cx+rx*1.04} ${cy-ry*0.34}`;
+}
+
+const BURST = [[622,308,152,12],[74,668,150,-9],[578,900,178,7]];
+
+function build(e, i){
+  const d = document.createElement('div');
+  d.className = 'el';
+  const hl = e.color || hlAt(e.t);
+  d._hl = hl;
+
+  switch (e.module){
+    case 'flash':
+      d.style.inset = '0'; d.innerHTML = '<div class="flash"></div>';
+      break;
+
+    case 'emoji': {
+      d.style.inset = '0';
+      const list = e.burst || [{char:e.char || '🤯', x:e.x, y:e.y, size:e.size, rot:e.rot}];
+      d.innerHTML = list.map((it, j) => {
+        const o = (typeof it === 'string') ? {char:it} : it;
+        const p = BURST[j % BURST.length];
+        const x = o.x === undefined ? p[0] : o.x;
+        const y = o.y === undefined ? p[1] : o.y;
+        const s = o.size === undefined ? p[2] : o.size;
+        const r = o.rot === undefined ? p[3] : o.rot;
+        return `<span class="emo pop" data-rot="${r}" style="left:${x}px;top:${y}px;
+                 font-size:${s}px;margin-left:${-s/2}px;margin-top:${-s/2}px">${o.char || '🤯'}</span>`;
+      }).join('');
+      break;
+    }
+
+    case 'counter':
+      d.style.left = (e.x === undefined ? 400 : e.x) + 'px';
+      d.style.top  = (e.y === undefined ? 360 : e.y) + 'px';
+      d.style.width = 'auto';
+      d.innerHTML = `<div class="counter" style="color:#fff">${ICONS[e.icon || 'eye']}
+        <div class="num">0</div></div>`;
+      break;
+
+    case 'logochip': {
+      const s = e.size || 104;
+      d.style.left = (e.x === undefined ? (W - s)/2 : e.x) + 'px';
+      d.style.top  = (e.y === undefined ? 880 : e.y) + 'px';
+      d.innerHTML = `<div class="logochip" style="width:${s}px;height:${s}px;
+        border:1.5px solid ${hl}80; box-shadow:0 0 34px ${hl}59, 0 14px 40px rgba(0,0,0,.5)">
+        <span style="font-size:${Math.round(s*0.26)}px">${esc(e.text || 'LOGO')}</span></div>`;
+      break;
+    }
+
+    case 'bigtype':
+      d.style.left = '0'; d.style.width = W + 'px';
+      d.style.top = (e.y === undefined ? 420 : e.y) + 'px';
+      d.innerHTML = `<div class="bigtype" style="font-size:${e.size || 92}px;color:${hl};
+        text-shadow:0 0 40px ${hl}80, 0 4px 20px rgba(0,0,0,.45);
+        padding:0 46px">${esc(e.text || '')}</div>`;
+      break;
+
+    case 'cardframe':
+      d.style.left = e.x + 'px'; d.style.top = e.y + 'px';
+      d.style.width = e.w + 'px'; d.style.height = e.h + 'px';
+      d.style.borderRadius = (e.r || 18) + 'px';
+      d.style.border = `2px solid ${hl}d9`;
+      d.style.boxShadow = `0 0 42px ${hl}80, 0 0 110px ${hl}40, inset 0 0 26px ${hl}26`;
+      break;
+
+    case 'doodle': {
+      const w = e.w || 420, h = e.h || 100;
+      d.style.left = (e.x === undefined ? (W-w)/2 : e.x) + 'px';
+      d.style.top  = (e.y === undefined ? 660 : e.y) + 'px';
+      d.innerHTML = `<div class="doodle"><svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">
+        <path d="${doodlePath(e.kind || 'ellipse', w, h)}" stroke="${e.stroke || '#FFFFFF'}"/></svg></div>`;
+      break;
+    }
+
+    default:
+      d.innerHTML = `<div class="bigtype" style="font-size:44px">${esc(e.text || '')}</div>`;
+  }
+
+  d._e = e;
+  stage.appendChild(d);
+  return d;
+}
+
+const els = (S.els || []).map(build);
+
+function anim(node, t){
+  const e = node._e;
+  const tin = e.t, tout = (e.out === undefined ? 1e9 : e.out);
+
+  /* Flash có đường cong riêng: bùng rất nhanh rồi tắt dần */
+  if (e.module === 'flash'){
+    const dur = e.dur || 0.16, up = dur * 0.22;
+    if (t < tin || t > tin + dur){ node.style.opacity = 0; return; }
+    const k = (t - tin) < up ? (t - tin)/up : 1 - easeOut(((t - tin) - up)/(dur - up));
+    node.style.opacity = (clamp(k, 0, 1) * (e.peak === undefined ? 0.94 : e.peak)).toFixed(3);
+    return;
+  }
+
+  const IN = e.dur_in === undefined ? 0.22 : e.dur_in, OUT = 0.20;
+  if (t < tin - 0.001 || t > tout + OUT){ node.style.opacity = 0; return; }
+  let a = 1;
+  if (t < tin + IN) a = easeOut(clamp((t - tin)/IN, 0, 1));
+  else if (t > tout) a = 1 - clamp((t - tout)/OUT, 0, 1);
+  node.style.opacity = a.toFixed(3);
+
+  if (e.module === 'emoji'){
+    node.querySelectorAll('.pop').forEach((s, j) => {
+      const st = tin + j * (e.stagger === undefined ? 0.07 : e.stagger);
+      const k = clamp((t - st)/0.26, 0, 1);
+      const sc = 0.3 + 0.7 * back(k);
+      const fl = Math.sin((t - tin) * 2.1 + j) * 5;      // trôi nhẹ cho đỡ chết cứng
+      const rot = Number(s.dataset.rot || 0);
+      s.style.opacity = clamp(k * 3, 0, 1).toFixed(3);
+      s.style.transform = `translateY(${fl.toFixed(2)}px) rotate(${rot}deg) scale(${sc.toFixed(3)})`;
+    });
+  }
+
+  if (e.module === 'counter'){
+    const k = easeOut(clamp((t - tin - 0.1)/(e.dur_roll || 1.0), 0, 1));
+    const v = (e.from === undefined ? 0 : e.from) + ((e.to === undefined ? 1 : e.to) - (e.from === undefined ? 0 : e.from)) * k;
+    const dec = e.decimals === undefined ? 1 : e.decimals;
+    node.querySelector('.num').textContent = v.toFixed(dec) + (e.unit ? ' ' + e.unit : '');
+  }
+
+  if (e.module === 'logochip' || e.module === 'bigtype'){
+    const k = back(clamp((t - tin)/IN, 0, 1));
+    node.style.transform = `scale(${(0.78 + 0.22 * k).toFixed(3)})`;
+    node.style.transformOrigin = '50% 50%';
+  }
+
+  if (e.module === 'cardframe'){
+    const k = easeOut(clamp((t - tin)/0.24, 0, 1));
+    node.style.transform = `scale(${(1.04 - 0.04 * k).toFixed(3)})`;
+  }
+
+  if (e.module === 'doodle'){
+    const p = node.querySelector('path'), L = p.getTotalLength();
+    const k = easeOut(clamp((t - tin)/(e.draw || 0.38), 0, 1));
+    p.style.strokeDasharray = L;
+    p.style.strokeDashoffset = L * (1 - k);
+  }
+}
+
+window.setT = function(t){
+  for (const n of els) anim(n, t);
+  animCaps(t);
+};
+
+/* Chờ font nạp xong rồi mới đo chữ, nếu không bố cục sẽ lệch */
+(document.fonts ? document.fonts.ready : Promise.resolve()).then(() => {
+  groups.forEach(g => { g.node.style.opacity = 1; layout(g); g.node.style.opacity = 0; });
+  window.setT(0);
+  document.body.dataset.ready = "1";
+});
+</script></body></html>

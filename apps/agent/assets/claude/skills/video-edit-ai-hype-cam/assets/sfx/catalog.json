@@ -1,0 +1,2086 @@
+[
+ {
+  "name": "whoosh",
+  "cat": "transition",
+  "dur": 0.55,
+  "tags": [
+   "whoosh",
+   "vút",
+   "chuyển cảnh",
+   "chữ bay vào"
+  ],
+  "use": "chữ hero/mega vào, đổi cảnh, card trượt"
+ },
+ {
+  "name": "whoosh_2",
+  "cat": "transition",
+  "dur": 0.35,
+  "tags": [
+   "whoosh",
+   "vút",
+   "chuyển cảnh",
+   "chữ bay vào"
+  ],
+  "use": "chữ hero/mega vào, đổi cảnh, card trượt"
+ },
+ {
+  "name": "whoosh_3",
+  "cat": "transition",
+  "dur": 0.8,
+  "tags": [
+   "whoosh",
+   "vút",
+   "chuyển cảnh",
+   "chữ bay vào"
+  ],
+  "use": "chữ hero/mega vào, đổi cảnh, card trượt"
+ },
+ {
+  "name": "whoosh_4",
+  "cat": "transition",
+  "dur": 0.45,
+  "tags": [
+   "whoosh",
+   "vút",
+   "chuyển cảnh",
+   "chữ bay vào"
+  ],
+  "use": "chữ hero/mega vào, đổi cảnh, card trượt"
+ },
+ {
+  "name": "whoosh_5",
+  "cat": "transition",
+  "dur": 1.1,
+  "tags": [
+   "whoosh",
+   "vút",
+   "chuyển cảnh",
+   "chữ bay vào"
+  ],
+  "use": "chữ hero/mega vào, đổi cảnh, card trượt"
+ },
+ {
+  "name": "whoosh_6",
+  "cat": "transition",
+  "dur": 0.6,
+  "tags": [
+   "whoosh",
+   "vút",
+   "chuyển cảnh",
+   "chữ bay vào"
+  ],
+  "use": "chữ hero/mega vào, đổi cảnh, card trượt"
+ },
+ {
+  "name": "whoosh_7",
+  "cat": "transition",
+  "dur": 0.25,
+  "tags": [
+   "whoosh",
+   "vút",
+   "chuyển cảnh",
+   "chữ bay vào"
+  ],
+  "use": "chữ hero/mega vào, đổi cảnh, card trượt"
+ },
+ {
+  "name": "whoosh_8",
+  "cat": "transition",
+  "dur": 0.7,
+  "tags": [
+   "whoosh",
+   "vút",
+   "chuyển cảnh",
+   "chữ bay vào"
+  ],
+  "use": "chữ hero/mega vào, đổi cảnh, card trượt"
+ },
+ {
+  "name": "whoosh_fast",
+  "cat": "transition",
+  "dur": 0.18,
+  "tags": [
+   "whoosh",
+   "nhanh",
+   "cut"
+  ],
+  "use": "jump cut nhanh, pill bật"
+ },
+ {
+  "name": "whoosh_slow",
+  "cat": "transition",
+  "dur": 1.6,
+  "tags": [
+   "whoosh",
+   "chậm",
+   "fade"
+  ],
+  "use": "light leak, chuyển mood chậm"
+ },
+ {
+  "name": "whoosh_deep",
+  "cat": "transition",
+  "dur": 0.9,
+  "tags": [
+   "whoosh",
+   "trầm"
+  ],
+  "use": "iris tối mở ra, vào panel"
+ },
+ {
+  "name": "whoosh_reverse",
+  "cat": "transition",
+  "dur": 0.7,
+  "tags": [
+   "reverse",
+   "hút vào"
+  ],
+  "use": "trước khi chữ lớn đập vào (đặt kết thúc đúng frame)"
+ },
+ {
+  "name": "swoosh_up",
+  "cat": "transition",
+  "dur": 0.3,
+  "tags": [
+   "swoosh",
+   "lên",
+   "bay lên"
+  ],
+  "use": "chữ/thẻ bay lên, số tăng"
+ },
+ {
+  "name": "swoosh_down",
+  "cat": "transition",
+  "dur": 0.3,
+  "tags": [
+   "swoosh",
+   "xuống",
+   "rơi"
+  ],
+  "use": "chữ rơi xuống, rời cảnh"
+ },
+ {
+  "name": "swoosh_up_2",
+  "cat": "transition",
+  "dur": 0.5,
+  "tags": [
+   "swoosh",
+   "lên",
+   "bay lên"
+  ],
+  "use": "chữ/thẻ bay lên, số tăng"
+ },
+ {
+  "name": "swoosh_down_2",
+  "cat": "transition",
+  "dur": 0.5,
+  "tags": [
+   "swoosh",
+   "xuống",
+   "rơi"
+  ],
+  "use": "chữ rơi xuống, rời cảnh"
+ },
+ {
+  "name": "swipe",
+  "cat": "ui",
+  "dur": 0.22,
+  "tags": [
+   "vuốt",
+   "swipe",
+   "lướt"
+  ],
+  "use": "vuốt màn hình điện thoại, lật thẻ"
+ },
+ {
+  "name": "swipe_2",
+  "cat": "ui",
+  "dur": 0.16,
+  "tags": [
+   "vuốt",
+   "swipe",
+   "lướt"
+  ],
+  "use": "vuốt màn hình điện thoại, lật thẻ"
+ },
+ {
+  "name": "swipe_3",
+  "cat": "ui",
+  "dur": 0.3,
+  "tags": [
+   "vuốt",
+   "swipe",
+   "lướt"
+  ],
+  "use": "vuốt màn hình điện thoại, lật thẻ"
+ },
+ {
+  "name": "swipe_4",
+  "cat": "ui",
+  "dur": 0.2,
+  "tags": [
+   "vuốt",
+   "swipe",
+   "lướt"
+  ],
+  "use": "vuốt màn hình điện thoại, lật thẻ"
+ },
+ {
+  "name": "slide",
+  "cat": "ui",
+  "dur": 0.35,
+  "tags": [
+   "trượt",
+   "slide",
+   "panel"
+  ],
+  "use": "panel/thẻ trượt vào"
+ },
+ {
+  "name": "slide_2",
+  "cat": "ui",
+  "dur": 0.55,
+  "tags": [
+   "trượt",
+   "slide",
+   "panel"
+  ],
+  "use": "panel/thẻ trượt vào"
+ },
+ {
+  "name": "impact",
+  "cat": "impact",
+  "dur": 0.7,
+  "tags": [
+   "impact",
+   "đập",
+   "hit",
+   "dấu"
+  ],
+  "use": "stamp, chữ mega đập, 100%, kết luận"
+ },
+ {
+  "name": "impact_2",
+  "cat": "impact",
+  "dur": 0.9,
+  "tags": [
+   "impact",
+   "đập",
+   "hit",
+   "dấu"
+  ],
+  "use": "stamp, chữ mega đập, 100%, kết luận"
+ },
+ {
+  "name": "impact_3",
+  "cat": "impact",
+  "dur": 0.5,
+  "tags": [
+   "impact",
+   "đập",
+   "hit",
+   "dấu"
+  ],
+  "use": "stamp, chữ mega đập, 100%, kết luận"
+ },
+ {
+  "name": "impact_4",
+  "cat": "impact",
+  "dur": 1.2,
+  "tags": [
+   "impact",
+   "đập",
+   "hit",
+   "dấu"
+  ],
+  "use": "stamp, chữ mega đập, 100%, kết luận"
+ },
+ {
+  "name": "impact_5",
+  "cat": "impact",
+  "dur": 0.4,
+  "tags": [
+   "impact",
+   "đập",
+   "hit",
+   "dấu"
+  ],
+  "use": "stamp, chữ mega đập, 100%, kết luận"
+ },
+ {
+  "name": "impact_6",
+  "cat": "impact",
+  "dur": 0.8,
+  "tags": [
+   "impact",
+   "đập",
+   "hit",
+   "dấu"
+  ],
+  "use": "stamp, chữ mega đập, 100%, kết luận"
+ },
+ {
+  "name": "boom",
+  "cat": "impact",
+  "dur": 1.6,
+  "tags": [
+   "boom",
+   "nổ trầm",
+   "bass"
+  ],
+  "use": "slam_bg hook, mở màn, con số lớn"
+ },
+ {
+  "name": "boom_2",
+  "cat": "impact",
+  "dur": 2.2,
+  "tags": [
+   "boom",
+   "nổ trầm",
+   "bass"
+  ],
+  "use": "slam_bg hook, mở màn, con số lớn"
+ },
+ {
+  "name": "boom_3",
+  "cat": "impact",
+  "dur": 1.2,
+  "tags": [
+   "boom",
+   "nổ trầm",
+   "bass"
+  ],
+  "use": "slam_bg hook, mở màn, con số lớn"
+ },
+ {
+  "name": "boom_4",
+  "cat": "impact",
+  "dur": 3.0,
+  "tags": [
+   "boom",
+   "nổ trầm",
+   "bass"
+  ],
+  "use": "slam_bg hook, mở màn, con số lớn"
+ },
+ {
+  "name": "sub_drop",
+  "cat": "impact",
+  "dur": 1.5,
+  "tags": [
+   "sub drop",
+   "bass drop",
+   "rơi"
+  ],
+  "use": "ngay sau riser, cảnh chuyển lớn"
+ },
+ {
+  "name": "sub_drop_2",
+  "cat": "impact",
+  "dur": 2.5,
+  "tags": [
+   "sub drop",
+   "bass drop",
+   "rơi"
+  ],
+  "use": "ngay sau riser, cảnh chuyển lớn"
+ },
+ {
+  "name": "sub_drop_3",
+  "cat": "impact",
+  "dur": 1.0,
+  "tags": [
+   "sub drop",
+   "bass drop",
+   "rơi"
+  ],
+  "use": "ngay sau riser, cảnh chuyển lớn"
+ },
+ {
+  "name": "cinematic_hit",
+  "cat": "impact",
+  "dur": 2.5,
+  "tags": [
+   "cinematic",
+   "điện ảnh",
+   "trailer"
+  ],
+  "use": "câu chốt, tiết lộ, title lớn"
+ },
+ {
+  "name": "cinematic_hit_2",
+  "cat": "impact",
+  "dur": 2.5,
+  "tags": [
+   "cinematic",
+   "điện ảnh",
+   "trailer"
+  ],
+  "use": "câu chốt, tiết lộ, title lớn"
+ },
+ {
+  "name": "cinematic_hit_3",
+  "cat": "impact",
+  "dur": 2.5,
+  "tags": [
+   "cinematic",
+   "điện ảnh",
+   "trailer"
+  ],
+  "use": "câu chốt, tiết lộ, title lớn"
+ },
+ {
+  "name": "braam",
+  "cat": "impact",
+  "dur": 2.8,
+  "tags": [
+   "braam",
+   "kèn đồng",
+   "trailer",
+   "căng"
+  ],
+  "use": "tuyên bố lớn kiểu trailer"
+ },
+ {
+  "name": "braam_2",
+  "cat": "impact",
+  "dur": 3.5,
+  "tags": [
+   "braam",
+   "trầm"
+  ],
+  "use": "tuyên bố lớn kiểu trailer"
+ },
+ {
+  "name": "transition_hit",
+  "cat": "transition",
+  "dur": 1.1,
+  "tags": [
+   "whoosh+impact",
+   "chuyển cảnh mạnh"
+  ],
+  "use": "đổi cảnh lớn có đập"
+ },
+ {
+  "name": "transition_hit_2",
+  "cat": "transition",
+  "dur": 2.05,
+  "tags": [
+   "whoosh+boom"
+  ],
+  "use": "đổi cảnh lớn có boom"
+ },
+ {
+  "name": "transition_hit_3",
+  "cat": "transition",
+  "dur": 1.6,
+  "tags": [
+   "riser+impact"
+  ],
+  "use": "build up ngắn rồi đập"
+ },
+ {
+  "name": "transition_hit_4",
+  "cat": "transition",
+  "dur": 0.38,
+  "tags": [
+   "swoosh+pop"
+  ],
+  "use": "chuyển nhẹ vui"
+ },
+ {
+  "name": "riser",
+  "cat": "build",
+  "dur": 0.5,
+  "tags": [
+   "riser",
+   "dâng lên",
+   "build up",
+   "căng dần"
+  ],
+  "use": "dồn trước khoảnh khắc lớn 0.5s (kết thúc đúng frame đập)"
+ },
+ {
+  "name": "riser_1s",
+  "cat": "build",
+  "dur": 1.0,
+  "tags": [
+   "riser",
+   "dâng lên",
+   "build up",
+   "căng dần"
+  ],
+  "use": "dồn trước khoảnh khắc lớn 1s (kết thúc đúng frame đập)"
+ },
+ {
+  "name": "riser_2s",
+  "cat": "build",
+  "dur": 2.0,
+  "tags": [
+   "riser",
+   "dâng lên",
+   "build up",
+   "căng dần"
+  ],
+  "use": "dồn trước khoảnh khắc lớn 2s (kết thúc đúng frame đập)"
+ },
+ {
+  "name": "riser_3s",
+  "cat": "build",
+  "dur": 3.0,
+  "tags": [
+   "riser",
+   "dâng lên",
+   "build up",
+   "căng dần"
+  ],
+  "use": "dồn trước khoảnh khắc lớn 3s (kết thúc đúng frame đập)"
+ },
+ {
+  "name": "riser_4s",
+  "cat": "build",
+  "dur": 4.0,
+  "tags": [
+   "riser",
+   "dâng lên",
+   "build up",
+   "căng dần"
+  ],
+  "use": "dồn trước khoảnh khắc lớn 4s (kết thúc đúng frame đập)"
+ },
+ {
+  "name": "downlifter",
+  "cat": "build",
+  "dur": 1.0,
+  "tags": [
+   "downlifter",
+   "hạ xuống",
+   "xả"
+  ],
+  "use": "sau cú đập, rời cảnh căng"
+ },
+ {
+  "name": "downlifter_2",
+  "cat": "build",
+  "dur": 1.6,
+  "tags": [
+   "downlifter",
+   "hạ xuống",
+   "xả"
+  ],
+  "use": "sau cú đập, rời cảnh căng"
+ },
+ {
+  "name": "downlifter_3",
+  "cat": "build",
+  "dur": 2.5,
+  "tags": [
+   "downlifter",
+   "hạ xuống",
+   "xả"
+  ],
+  "use": "sau cú đập, rời cảnh căng"
+ },
+ {
+  "name": "reverse_cymbal",
+  "cat": "build",
+  "dur": 0.8,
+  "tags": [
+   "reverse cymbal",
+   "hút ngược",
+   "dồn"
+  ],
+  "use": "đặt sao cho kết thúc đúng lúc chữ xuất hiện"
+ },
+ {
+  "name": "reverse_cymbal_2",
+  "cat": "build",
+  "dur": 1.5,
+  "tags": [
+   "reverse cymbal",
+   "hút ngược",
+   "dồn"
+  ],
+  "use": "đặt sao cho kết thúc đúng lúc chữ xuất hiện"
+ },
+ {
+  "name": "reverse_cymbal_3",
+  "cat": "build",
+  "dur": 2.5,
+  "tags": [
+   "reverse cymbal",
+   "hút ngược",
+   "dồn"
+  ],
+  "use": "đặt sao cho kết thúc đúng lúc chữ xuất hiện"
+ },
+ {
+  "name": "pop",
+  "cat": "ui",
+  "dur": 0.12,
+  "tags": [
+   "pop",
+   "bật",
+   "emoji",
+   "tag"
+  ],
+  "use": "emoji/pill/tag/chip bật ra"
+ },
+ {
+  "name": "pop_2",
+  "cat": "ui",
+  "dur": 0.12,
+  "tags": [
+   "pop",
+   "bật",
+   "emoji",
+   "tag"
+  ],
+  "use": "emoji/pill/tag/chip bật ra"
+ },
+ {
+  "name": "pop_3",
+  "cat": "ui",
+  "dur": 0.12,
+  "tags": [
+   "pop",
+   "bật",
+   "emoji",
+   "tag"
+  ],
+  "use": "emoji/pill/tag/chip bật ra"
+ },
+ {
+  "name": "pop_4",
+  "cat": "ui",
+  "dur": 0.12,
+  "tags": [
+   "pop",
+   "bật",
+   "emoji",
+   "tag"
+  ],
+  "use": "emoji/pill/tag/chip bật ra"
+ },
+ {
+  "name": "pop_5",
+  "cat": "ui",
+  "dur": 0.12,
+  "tags": [
+   "pop",
+   "bật",
+   "emoji",
+   "tag"
+  ],
+  "use": "emoji/pill/tag/chip bật ra"
+ },
+ {
+  "name": "pop_6",
+  "cat": "ui",
+  "dur": 0.12,
+  "tags": [
+   "pop",
+   "bật",
+   "emoji",
+   "tag"
+  ],
+  "use": "emoji/pill/tag/chip bật ra"
+ },
+ {
+  "name": "bubble",
+  "cat": "ui",
+  "dur": 0.18,
+  "tags": [
+   "bong bóng",
+   "bubble",
+   "vui"
+  ],
+  "use": "sticker vui, chat bubble"
+ },
+ {
+  "name": "bubble_2",
+  "cat": "ui",
+  "dur": 0.18,
+  "tags": [
+   "bong bóng",
+   "bubble",
+   "vui"
+  ],
+  "use": "sticker vui, chat bubble"
+ },
+ {
+  "name": "bubble_3",
+  "cat": "ui",
+  "dur": 0.18,
+  "tags": [
+   "bong bóng",
+   "bubble",
+   "vui"
+  ],
+  "use": "sticker vui, chat bubble"
+ },
+ {
+  "name": "blip",
+  "cat": "ui",
+  "dur": 0.07,
+  "tags": [
+   "blip",
+   "bíp",
+   "số",
+   "HUD"
+  ],
+  "use": "HUD/số nhảy/icon nhỏ"
+ },
+ {
+  "name": "blip_2",
+  "cat": "ui",
+  "dur": 0.07,
+  "tags": [
+   "blip",
+   "bíp",
+   "số",
+   "HUD"
+  ],
+  "use": "HUD/số nhảy/icon nhỏ"
+ },
+ {
+  "name": "blip_3",
+  "cat": "ui",
+  "dur": 0.07,
+  "tags": [
+   "blip",
+   "bíp",
+   "số",
+   "HUD"
+  ],
+  "use": "HUD/số nhảy/icon nhỏ"
+ },
+ {
+  "name": "blip_4",
+  "cat": "ui",
+  "dur": 0.07,
+  "tags": [
+   "blip",
+   "bíp",
+   "số",
+   "HUD"
+  ],
+  "use": "HUD/số nhảy/icon nhỏ"
+ },
+ {
+  "name": "blip_5",
+  "cat": "ui",
+  "dur": 0.07,
+  "tags": [
+   "blip",
+   "bíp",
+   "số",
+   "HUD"
+  ],
+  "use": "HUD/số nhảy/icon nhỏ"
+ },
+ {
+  "name": "tick",
+  "cat": "ui",
+  "dur": 0.05,
+  "tags": [
+   "tick",
+   "đồng hồ",
+   "đếm"
+  ],
+  "use": "counter mỗi bước, kim đồng hồ"
+ },
+ {
+  "name": "tick_2",
+  "cat": "ui",
+  "dur": 0.05,
+  "tags": [
+   "tick",
+   "đồng hồ",
+   "đếm"
+  ],
+  "use": "counter mỗi bước, kim đồng hồ"
+ },
+ {
+  "name": "tick_3",
+  "cat": "ui",
+  "dur": 0.05,
+  "tags": [
+   "tick",
+   "đồng hồ",
+   "đếm"
+  ],
+  "use": "counter mỗi bước, kim đồng hồ"
+ },
+ {
+  "name": "clock_ticking",
+  "cat": "ui",
+  "dur": 4.0,
+  "tags": [
+   "tích tắc",
+   "đồng hồ chạy",
+   "thời gian"
+  ],
+  "use": "nói về thời gian, deadline (4s loop)"
+ },
+ {
+  "name": "clock_ticking_fast",
+  "cat": "ui",
+  "dur": 3.0,
+  "tags": [
+   "tích tắc nhanh",
+   "gấp"
+  ],
+  "use": "áp lực thời gian"
+ },
+ {
+  "name": "countdown_321",
+  "cat": "ui",
+  "dur": 3.4,
+  "tags": [
+   "đếm ngược",
+   "3 2 1"
+  ],
+  "use": "đếm ngược 3-2-1 (beep cuối ở 3.0s)"
+ },
+ {
+  "name": "click",
+  "cat": "ui",
+  "dur": 0.03,
+  "tags": [
+   "click",
+   "bấm",
+   "chuột"
+  ],
+  "use": "bấm nút, chọn mục"
+ },
+ {
+  "name": "click_2",
+  "cat": "ui",
+  "dur": 0.03,
+  "tags": [
+   "click",
+   "bấm",
+   "chuột"
+  ],
+  "use": "bấm nút, chọn mục"
+ },
+ {
+  "name": "click_3",
+  "cat": "ui",
+  "dur": 0.03,
+  "tags": [
+   "click",
+   "bấm",
+   "chuột"
+  ],
+  "use": "bấm nút, chọn mục"
+ },
+ {
+  "name": "click_4",
+  "cat": "ui",
+  "dur": 0.03,
+  "tags": [
+   "click",
+   "bấm",
+   "chuột"
+  ],
+  "use": "bấm nút, chọn mục"
+ },
+ {
+  "name": "click_5",
+  "cat": "ui",
+  "dur": 0.03,
+  "tags": [
+   "click",
+   "bấm",
+   "chuột"
+  ],
+  "use": "bấm nút, chọn mục"
+ },
+ {
+  "name": "mouse_click",
+  "cat": "ui",
+  "dur": 0.11,
+  "tags": [
+   "chuột",
+   "click đôi"
+  ],
+  "use": "bấm chuột trên UI showcase"
+ },
+ {
+  "name": "typing_1s",
+  "cat": "ui",
+  "dur": 1.0,
+  "tags": [
+   "gõ phím",
+   "typing",
+   "bàn phím"
+  ],
+  "use": "prompt_box gõ chữ, search bar"
+ },
+ {
+  "name": "typing_2s",
+  "cat": "ui",
+  "dur": 2.0,
+  "tags": [
+   "gõ phím",
+   "typing",
+   "bàn phím"
+  ],
+  "use": "prompt_box gõ chữ, search bar"
+ },
+ {
+  "name": "typing_4s",
+  "cat": "ui",
+  "dur": 4.0,
+  "tags": [
+   "gõ phím",
+   "typing",
+   "bàn phím"
+  ],
+  "use": "prompt_box gõ chữ, search bar"
+ },
+ {
+  "name": "keyboard_enter",
+  "cat": "ui",
+  "dur": 0.06,
+  "tags": [
+   "enter",
+   "gửi lệnh"
+  ],
+  "use": "gõ xong bấm Enter"
+ },
+ {
+  "name": "ding",
+  "cat": "chime",
+  "dur": 1.2,
+  "tags": [
+   "ding",
+   "chuông",
+   "kết luận"
+  ],
+  "use": "kết luận, đáp án, check ✅"
+ },
+ {
+  "name": "ding_2",
+  "cat": "chime",
+  "dur": 1.2,
+  "tags": [
+   "ding",
+   "chuông",
+   "kết luận"
+  ],
+  "use": "kết luận, đáp án, check ✅"
+ },
+ {
+  "name": "ding_3",
+  "cat": "chime",
+  "dur": 1.2,
+  "tags": [
+   "ding",
+   "chuông",
+   "kết luận"
+  ],
+  "use": "kết luận, đáp án, check ✅"
+ },
+ {
+  "name": "ding_4",
+  "cat": "chime",
+  "dur": 1.2,
+  "tags": [
+   "ding",
+   "chuông",
+   "kết luận"
+  ],
+  "use": "kết luận, đáp án, check ✅"
+ },
+ {
+  "name": "success",
+  "cat": "chime",
+  "dur": 1.72,
+  "tags": [
+   "thành công",
+   "success",
+   "hoàn thành"
+  ],
+  "use": "hoàn tất, kết quả tốt"
+ },
+ {
+  "name": "success_2",
+  "cat": "chime",
+  "dur": 1.5,
+  "tags": [
+   "thành công",
+   "level up"
+  ],
+  "use": "đạt mục tiêu"
+ },
+ {
+  "name": "success_3",
+  "cat": "chime",
+  "dur": 1.2,
+  "tags": [
+   "hoàn thành nhẹ"
+  ],
+  "use": "check mục cuối checklist"
+ },
+ {
+  "name": "level_up",
+  "cat": "chime",
+  "dur": 0.79,
+  "tags": [
+   "lên cấp",
+   "game"
+  ],
+  "use": "nâng cấp, mở khoá"
+ },
+ {
+  "name": "notification",
+  "cat": "chime",
+  "dur": 0.92,
+  "tags": [
+   "thông báo",
+   "notification",
+   "tin nhắn",
+   "đơn hàng"
+  ],
+  "use": "thông báo đẩy, tin nhắn mới, đơn hàng"
+ },
+ {
+  "name": "notification_2",
+  "cat": "chime",
+  "dur": 1.03,
+  "tags": [
+   "thông báo",
+   "notification",
+   "tin nhắn",
+   "đơn hàng"
+  ],
+  "use": "thông báo đẩy, tin nhắn mới, đơn hàng"
+ },
+ {
+  "name": "notification_3",
+  "cat": "chime",
+  "dur": 0.92,
+  "tags": [
+   "thông báo",
+   "notification",
+   "tin nhắn",
+   "đơn hàng"
+  ],
+  "use": "thông báo đẩy, tin nhắn mới, đơn hàng"
+ },
+ {
+  "name": "notification_4",
+  "cat": "chime",
+  "dur": 0.92,
+  "tags": [
+   "thông báo",
+   "notification",
+   "tin nhắn",
+   "đơn hàng"
+  ],
+  "use": "thông báo đẩy, tin nhắn mới, đơn hàng"
+ },
+ {
+  "name": "notification_5",
+  "cat": "chime",
+  "dur": 0.92,
+  "tags": [
+   "thông báo",
+   "notification",
+   "tin nhắn",
+   "đơn hàng"
+  ],
+  "use": "thông báo đẩy, tin nhắn mới, đơn hàng"
+ },
+ {
+  "name": "message_sent",
+  "cat": "chime",
+  "dur": 0.18,
+  "tags": [
+   "gửi tin",
+   "send"
+  ],
+  "use": "gửi tin nhắn, gửi prompt"
+ },
+ {
+  "name": "error",
+  "cat": "chime",
+  "dur": 0.45,
+  "tags": [
+   "lỗi",
+   "sai",
+   "error",
+   "buzz"
+  ],
+  "use": "sai lầm, ❌, cách cũ"
+ },
+ {
+  "name": "error_2",
+  "cat": "chime",
+  "dur": 0.58,
+  "tags": [
+   "lỗi",
+   "từ chối"
+  ],
+  "use": "sai lầm nhẹ"
+ },
+ {
+  "name": "wrong_buzzer",
+  "cat": "chime",
+  "dur": 0.8,
+  "tags": [
+   "sai",
+   "buzzer",
+   "gameshow"
+  ],
+  "use": "câu trả lời sai kiểu gameshow"
+ },
+ {
+  "name": "correct",
+  "cat": "chime",
+  "dur": 1.17,
+  "tags": [
+   "đúng",
+   "chính xác",
+   "gameshow"
+  ],
+  "use": "đáp án đúng"
+ },
+ {
+  "name": "coin",
+  "cat": "chime",
+  "dur": 0.44,
+  "tags": [
+   "xu",
+   "tiền",
+   "coin"
+  ],
+  "use": "tiền, doanh thu, giá"
+ },
+ {
+  "name": "coin_2",
+  "cat": "chime",
+  "dur": 0.6,
+  "tags": [
+   "tiền rơi",
+   "xu"
+  ],
+  "use": "tiền rơi, nhận thưởng"
+ },
+ {
+  "name": "cash_register",
+  "cat": "chime",
+  "dur": 1.4,
+  "tags": [
+   "ka-ching",
+   "bán hàng",
+   "doanh thu",
+   "tiền"
+  ],
+  "use": "chốt đơn, doanh thu tăng"
+ },
+ {
+  "name": "money_count",
+  "cat": "chime",
+  "dur": 1.14,
+  "tags": [
+   "đếm tiền",
+   "tiền"
+  ],
+  "use": "tiền, lương, thu nhập"
+ },
+ {
+  "name": "alarm",
+  "cat": "chime",
+  "dur": 1.2,
+  "tags": [
+   "báo thức",
+   "cảnh báo"
+  ],
+  "use": "cảnh báo, deadline"
+ },
+ {
+  "name": "phone_vibrate",
+  "cat": "chime",
+  "dur": 1.3,
+  "tags": [
+   "rung điện thoại",
+   "vibrate"
+  ],
+  "use": "điện thoại rung, có cuộc gọi"
+ },
+ {
+  "name": "phone_ring",
+  "cat": "chime",
+  "dur": 1.3,
+  "tags": [
+   "chuông điện thoại"
+  ],
+  "use": "cuộc gọi"
+ },
+ {
+  "name": "glitch",
+  "cat": "tech",
+  "dur": 0.3,
+  "tags": [
+   "glitch",
+   "nhiễu",
+   "lỗi số",
+   "AI"
+  ],
+  "use": "glitch cut, chữ RGB split, AI"
+ },
+ {
+  "name": "glitch_2",
+  "cat": "tech",
+  "dur": 0.5,
+  "tags": [
+   "glitch",
+   "nhiễu",
+   "lỗi số",
+   "AI"
+  ],
+  "use": "glitch cut, chữ RGB split, AI"
+ },
+ {
+  "name": "glitch_3",
+  "cat": "tech",
+  "dur": 0.2,
+  "tags": [
+   "glitch",
+   "nhiễu",
+   "lỗi số",
+   "AI"
+  ],
+  "use": "glitch cut, chữ RGB split, AI"
+ },
+ {
+  "name": "glitch_4",
+  "cat": "tech",
+  "dur": 0.8,
+  "tags": [
+   "glitch",
+   "nhiễu",
+   "lỗi số",
+   "AI"
+  ],
+  "use": "glitch cut, chữ RGB split, AI"
+ },
+ {
+  "name": "glitch_5",
+  "cat": "tech",
+  "dur": 0.4,
+  "tags": [
+   "glitch",
+   "nhiễu",
+   "lỗi số",
+   "AI"
+  ],
+  "use": "glitch cut, chữ RGB split, AI"
+ },
+ {
+  "name": "glitch_6",
+  "cat": "tech",
+  "dur": 1.2,
+  "tags": [
+   "glitch",
+   "nhiễu",
+   "lỗi số",
+   "AI"
+  ],
+  "use": "glitch cut, chữ RGB split, AI"
+ },
+ {
+  "name": "static",
+  "cat": "tech",
+  "dur": 1.0,
+  "tags": [
+   "nhiễu TV",
+   "static"
+  ],
+  "use": "TV nhiễu, mất tín hiệu"
+ },
+ {
+  "name": "static_burst",
+  "cat": "tech",
+  "dur": 0.15,
+  "tags": [
+   "nhiễu ngắn"
+  ],
+  "use": "cắt glitch"
+ },
+ {
+  "name": "data_burst",
+  "cat": "tech",
+  "dur": 0.9,
+  "tags": [
+   "dữ liệu",
+   "data",
+   "xử lý",
+   "computer"
+  ],
+  "use": "dashboard, số liệu chạy, AI xử lý"
+ },
+ {
+  "name": "data_burst_2",
+  "cat": "tech",
+  "dur": 1.28,
+  "tags": [
+   "dữ liệu",
+   "data",
+   "xử lý",
+   "computer"
+  ],
+  "use": "dashboard, số liệu chạy, AI xử lý"
+ },
+ {
+  "name": "data_burst_3",
+  "cat": "tech",
+  "dur": 1.88,
+  "tags": [
+   "dữ liệu",
+   "data",
+   "xử lý",
+   "computer"
+  ],
+  "use": "dashboard, số liệu chạy, AI xử lý"
+ },
+ {
+  "name": "scan",
+  "cat": "tech",
+  "dur": 1.2,
+  "tags": [
+   "quét",
+   "scan",
+   "nhận diện"
+  ],
+  "use": "HUD quét mặt, AI phân tích"
+ },
+ {
+  "name": "scan_2",
+  "cat": "tech",
+  "dur": 0.6,
+  "tags": [
+   "quét nhanh"
+  ],
+  "use": "quét ngắn"
+ },
+ {
+  "name": "hud_lock",
+  "cat": "tech",
+  "dur": 0.57,
+  "tags": [
+   "khoá mục tiêu",
+   "lock",
+   "HUD"
+  ],
+  "use": "HUD khoá mặt xong"
+ },
+ {
+  "name": "hud_lock_2",
+  "cat": "tech",
+  "dur": 0.3,
+  "tags": [
+   "lock on"
+  ],
+  "use": "khoá mục tiêu"
+ },
+ {
+  "name": "ui_open",
+  "cat": "tech",
+  "dur": 0.2,
+  "tags": [
+   "mở UI",
+   "đóng UI",
+   "cửa sổ"
+  ],
+  "use": "mở/đóng cửa sổ, panel"
+ },
+ {
+  "name": "ui_close",
+  "cat": "tech",
+  "dur": 0.2,
+  "tags": [
+   "mở UI",
+   "đóng UI",
+   "cửa sổ"
+  ],
+  "use": "mở/đóng cửa sổ, panel"
+ },
+ {
+  "name": "beep_computer",
+  "cat": "tech",
+  "dur": 0.54,
+  "tags": [
+   "beep",
+   "máy tính",
+   "robot"
+  ],
+  "use": "AI/robot trả lời"
+ },
+ {
+  "name": "beep_computer_2",
+  "cat": "tech",
+  "dur": 0.62,
+  "tags": [
+   "beep",
+   "máy tính",
+   "robot"
+  ],
+  "use": "AI/robot trả lời"
+ },
+ {
+  "name": "beep_computer_3",
+  "cat": "tech",
+  "dur": 0.7,
+  "tags": [
+   "beep",
+   "máy tính",
+   "robot"
+  ],
+  "use": "AI/robot trả lời"
+ },
+ {
+  "name": "beep_computer_4",
+  "cat": "tech",
+  "dur": 0.78,
+  "tags": [
+   "beep",
+   "máy tính",
+   "robot"
+  ],
+  "use": "AI/robot trả lời"
+ },
+ {
+  "name": "power_up",
+  "cat": "tech",
+  "dur": 1.0,
+  "tags": [
+   "khởi động",
+   "power up",
+   "sạc"
+  ],
+  "use": "bật lên, kích hoạt AI"
+ },
+ {
+  "name": "power_down",
+  "cat": "tech",
+  "dur": 1.0,
+  "tags": [
+   "tắt",
+   "power down"
+  ],
+  "use": "tắt, thất bại, hết pin"
+ },
+ {
+  "name": "laser",
+  "cat": "tech",
+  "dur": 0.25,
+  "tags": [
+   "laser",
+   "bắn"
+  ],
+  "use": "tia sáng, chữ bắn ra"
+ },
+ {
+  "name": "teleport",
+  "cat": "tech",
+  "dur": 0.8,
+  "tags": [
+   "dịch chuyển",
+   "xuất hiện"
+  ],
+  "use": "đối tượng xuất hiện thần kỳ"
+ },
+ {
+  "name": "hologram",
+  "cat": "tech",
+  "dur": 1.5,
+  "tags": [
+   "hologram",
+   "ảo"
+  ],
+  "use": "UI nổi, hologram"
+ },
+ {
+  "name": "drone_tech",
+  "cat": "tech",
+  "dur": 3.0,
+  "tags": [
+   "drone",
+   "nền căng",
+   "công nghệ"
+  ],
+  "use": "nền căng dưới cảnh tech (3s)"
+ },
+ {
+  "name": "sparkle",
+  "cat": "magic",
+  "dur": 1.0,
+  "tags": [
+   "lấp lánh",
+   "sparkle",
+   "phép màu",
+   "✨"
+  ],
+  "use": "✨ xuất hiện, highlight, đẹp"
+ },
+ {
+  "name": "sparkle_2",
+  "cat": "magic",
+  "dur": 1.3,
+  "tags": [
+   "lấp lánh",
+   "sparkle",
+   "phép màu",
+   "✨"
+  ],
+  "use": "✨ xuất hiện, highlight, đẹp"
+ },
+ {
+  "name": "sparkle_3",
+  "cat": "magic",
+  "dur": 1.6,
+  "tags": [
+   "lấp lánh",
+   "sparkle",
+   "phép màu",
+   "✨"
+  ],
+  "use": "✨ xuất hiện, highlight, đẹp"
+ },
+ {
+  "name": "sparkle_4",
+  "cat": "magic",
+  "dur": 1.9,
+  "tags": [
+   "lấp lánh",
+   "sparkle",
+   "phép màu",
+   "✨"
+  ],
+  "use": "✨ xuất hiện, highlight, đẹp"
+ },
+ {
+  "name": "shimmer",
+  "cat": "magic",
+  "dur": 1.6,
+  "tags": [
+   "shimmer",
+   "lung linh",
+   "ánh sáng"
+  ],
+  "use": "light leak, mood happy, end card"
+ },
+ {
+  "name": "shimmer_2",
+  "cat": "magic",
+  "dur": 1.6,
+  "tags": [
+   "shimmer",
+   "lung linh",
+   "ánh sáng"
+  ],
+  "use": "light leak, mood happy, end card"
+ },
+ {
+  "name": "shimmer_3",
+  "cat": "magic",
+  "dur": 1.6,
+  "tags": [
+   "shimmer",
+   "lung linh",
+   "ánh sáng"
+  ],
+  "use": "light leak, mood happy, end card"
+ },
+ {
+  "name": "magic",
+  "cat": "magic",
+  "dur": 1.5,
+  "tags": [
+   "phép thuật",
+   "magic",
+   "biến hoá",
+   "🪄"
+  ],
+  "use": "biến hoá, trước→sau, AI làm phép"
+ },
+ {
+  "name": "magic_2",
+  "cat": "magic",
+  "dur": 1.5,
+  "tags": [
+   "phép thuật",
+   "magic",
+   "biến hoá",
+   "🪄"
+  ],
+  "use": "biến hoá, trước→sau, AI làm phép"
+ },
+ {
+  "name": "magic_3",
+  "cat": "magic",
+  "dur": 1.5,
+  "tags": [
+   "phép thuật",
+   "magic",
+   "biến hoá",
+   "🪄"
+  ],
+  "use": "biến hoá, trước→sau, AI làm phép"
+ },
+ {
+  "name": "fairy_dust",
+  "cat": "magic",
+  "dur": 2.0,
+  "tags": [
+   "bụi tiên",
+   "nhẹ nhàng"
+  ],
+  "use": "mood mellow, chuyển nhẹ"
+ },
+ {
+  "name": "camera_shutter",
+  "cat": "foley",
+  "dur": 0.35,
+  "tags": [
+   "chụp ảnh",
+   "camera",
+   "shutter"
+  ],
+  "use": "ảnh chụp màn hình xuất hiện, flash"
+ },
+ {
+  "name": "camera_shutter_2",
+  "cat": "foley",
+  "dur": 0.84,
+  "tags": [
+   "chụp liên tiếp"
+  ],
+  "use": "nhiều ảnh xuất hiện"
+ },
+ {
+  "name": "flash_pop",
+  "cat": "foley",
+  "dur": 0.6,
+  "tags": [
+   "flash",
+   "chớp sáng"
+  ],
+  "use": "flash trắng"
+ },
+ {
+  "name": "paper",
+  "cat": "foley",
+  "dur": 0.4,
+  "tags": [
+   "giấy",
+   "lật trang"
+  ],
+  "use": "lật trang, tài liệu"
+ },
+ {
+  "name": "paper_2",
+  "cat": "foley",
+  "dur": 0.7,
+  "tags": [
+   "vò giấy"
+  ],
+  "use": "bỏ đi, gạch bỏ"
+ },
+ {
+  "name": "stamp",
+  "cat": "foley",
+  "dur": 0.35,
+  "tags": [
+   "đóng dấu",
+   "stamp",
+   "duyệt"
+  ],
+  "use": "stamp ĐÃ DUYỆT/100%"
+ },
+ {
+  "name": "stamp_2",
+  "cat": "foley",
+  "dur": 0.35,
+  "tags": [
+   "đóng dấu",
+   "stamp",
+   "duyệt"
+  ],
+  "use": "stamp ĐÃ DUYỆT/100%"
+ },
+ {
+  "name": "pen_scribble",
+  "cat": "foley",
+  "dur": 0.6,
+  "tags": [
+   "viết",
+   "gạch"
+  ],
+  "use": "gạch bỏ chữ, viết tay"
+ },
+ {
+  "name": "zipper",
+  "cat": "foley",
+  "dur": 0.5,
+  "tags": [
+   "kéo khoá",
+   "mở"
+  ],
+  "use": "mở ra, tiết lộ"
+ },
+ {
+  "name": "heartbeat",
+  "cat": "foley",
+  "dur": 1.05,
+  "tags": [
+   "nhịp tim",
+   "hồi hộp"
+  ],
+  "use": "hồi hộp, căng thẳng (2 nhịp)"
+ },
+ {
+  "name": "heartbeat_loop",
+  "cat": "foley",
+  "dur": 4.26,
+  "tags": [
+   "nhịp tim",
+   "loop"
+  ],
+  "use": "nền hồi hộp 4s"
+ },
+ {
+  "name": "door_knock",
+  "cat": "foley",
+  "dur": 0.78,
+  "tags": [
+   "gõ cửa"
+  ],
+  "use": "có người đến, cơ hội"
+ },
+ {
+  "name": "footsteps",
+  "cat": "foley",
+  "dur": 2.7,
+  "tags": [
+   "bước chân"
+  ],
+  "use": "bước tiếp, hành trình"
+ },
+ {
+  "name": "water_drop",
+  "cat": "foley",
+  "dur": 0.12,
+  "tags": [
+   "giọt nước",
+   "drop"
+  ],
+  "use": "nhẹ nhàng, tinh tế"
+ },
+ {
+  "name": "rubber_band",
+  "cat": "foley",
+  "dur": 0.6,
+  "tags": [
+   "bật dây",
+   "boing"
+  ],
+  "use": "hài hước, bật lại"
+ },
+ {
+  "name": "cartoon_slip",
+  "cat": "foley",
+  "dur": 0.4,
+  "tags": [
+   "trượt",
+   "hài"
+  ],
+  "use": "fail hài hước"
+ },
+ {
+  "name": "balloon_pop",
+  "cat": "foley",
+  "dur": 0.12,
+  "tags": [
+   "nổ bóng"
+  ],
+  "use": "phá vỡ niềm tin sai"
+ },
+ {
+  "name": "crowd_cheer",
+  "cat": "foley",
+  "dur": 2.5,
+  "tags": [
+   "vỗ tay",
+   "cổ vũ",
+   "đám đông"
+  ],
+  "use": "thành tựu, ăn mừng (tổng hợp)"
+ },
+ {
+  "name": "applause",
+  "cat": "foley",
+  "dur": 2.6,
+  "tags": [
+   "vỗ tay",
+   "applause"
+  ],
+  "use": "kết thúc, chúc mừng"
+ },
+ {
+  "name": "kick",
+  "cat": "drum",
+  "dur": 0.5,
+  "tags": [
+   "kick",
+   "trống",
+   "nhịp"
+  ],
+  "use": "nhấn nhịp từ khoá"
+ },
+ {
+  "name": "kick_2",
+  "cat": "drum",
+  "dur": 0.7,
+  "tags": [
+   "kick",
+   "trống"
+  ],
+  "use": "nhấn nhịp"
+ },
+ {
+  "name": "snare",
+  "cat": "drum",
+  "dur": 0.3,
+  "tags": [
+   "snare",
+   "trống"
+  ],
+  "use": "nhấn chữ"
+ },
+ {
+  "name": "clap",
+  "cat": "drum",
+  "dur": 0.3,
+  "tags": [
+   "clap",
+   "vỗ tay đơn"
+  ],
+  "use": "pop hero vui"
+ },
+ {
+  "name": "clap_2",
+  "cat": "drum",
+  "dur": 0.3,
+  "tags": [
+   "clap"
+  ],
+  "use": "pop hero vui"
+ },
+ {
+  "name": "drum_roll",
+  "cat": "drum",
+  "dur": 3.2,
+  "tags": [
+   "trống dồn",
+   "drum roll",
+   "hồi hộp"
+  ],
+  "use": "chuẩn bị công bố (2s)"
+ },
+ {
+  "name": "tom_hits",
+  "cat": "drum",
+  "dur": 0.84,
+  "tags": [
+   "trống trận",
+   "epic"
+  ],
+  "use": "epic, tuyên bố"
+ },
+ {
+  "name": "cymbal_crash",
+  "cat": "drum",
+  "dur": 2.0,
+  "tags": [
+   "chập chõa",
+   "crash"
+  ],
+  "use": "mở đầu đoạn mới"
+ },
+ {
+  "name": "tape_stop",
+  "cat": "drum",
+  "dur": 0.8,
+  "tags": [
+   "tape stop",
+   "dừng băng",
+   "khựng"
+  ],
+  "use": "khựng lại, 'nhưng mà…'"
+ },
+ {
+  "name": "record_scratch",
+  "cat": "drum",
+  "dur": 0.5,
+  "tags": [
+   "scratch",
+   "cắt ngang",
+   "khoan đã"
+  ],
+  "use": "phủ định bất ngờ, 'khoan đã'"
+ },
+ {
+  "name": "vinyl_rewind",
+  "cat": "drum",
+  "dur": 1.2,
+  "tags": [
+   "tua lại",
+   "rewind"
+  ],
+  "use": "quay về quá khứ, 'trước đây'"
+ },
+ {
+  "name": "stinger_happy",
+  "cat": "stinger",
+  "dur": 1.6,
+  "tags": [
+   "stinger",
+   "nhạc ngắn",
+   "happy"
+  ],
+  "use": "kết câu vui"
+ },
+ {
+  "name": "stinger_sad",
+  "cat": "stinger",
+  "dur": 1.6,
+  "tags": [
+   "stinger",
+   "nhạc ngắn",
+   "sad"
+  ],
+  "use": "câu buồn, thất bại"
+ },
+ {
+  "name": "stinger_epic",
+  "cat": "stinger",
+  "dur": 1.6,
+  "tags": [
+   "stinger",
+   "nhạc ngắn",
+   "epic"
+  ],
+  "use": "tuyên bố lớn"
+ },
+ {
+  "name": "stinger_mystery",
+  "cat": "stinger",
+  "dur": 1.6,
+  "tags": [
+   "stinger",
+   "nhạc ngắn",
+   "mystery"
+  ],
+  "use": "bí mật, hé lộ"
+ },
+ {
+  "name": "stinger_win",
+  "cat": "stinger",
+  "dur": 1.6,
+  "tags": [
+   "stinger",
+   "nhạc ngắn",
+   "win"
+  ],
+  "use": "chiến thắng"
+ },
+ {
+  "name": "stinger_tension",
+  "cat": "stinger",
+  "dur": 1.6,
+  "tags": [
+   "stinger",
+   "nhạc ngắn",
+   "tension"
+  ],
+  "use": "căng thẳng, rủi ro"
+ },
+ {
+  "name": "tension_drone",
+  "cat": "atmos",
+  "dur": 4.0,
+  "tags": [
+   "căng thẳng",
+   "drone",
+   "suspense"
+  ],
+  "use": "nền căng dưới con số đau (4s)"
+ },
+ {
+  "name": "tension_drone_2",
+  "cat": "atmos",
+  "dur": 6.0,
+  "tags": [
+   "căng",
+   "rủi ro"
+  ],
+  "use": "nền căng (6s)"
+ },
+ {
+  "name": "wind",
+  "cat": "atmos",
+  "dur": 4.0,
+  "tags": [
+   "gió",
+   "trống trải"
+  ],
+  "use": "cô đơn, trống rỗng (4s)"
+ },
+ {
+  "name": "vinyl_crackle",
+  "cat": "atmos",
+  "dur": 5.0,
+  "tags": [
+   "vinyl",
+   "lofi",
+   "hoài niệm"
+  ],
+  "use": "mood mellow/hoài niệm (5s loop)"
+ },
+ {
+  "name": "rain",
+  "cat": "atmos",
+  "dur": 5.0,
+  "tags": [
+   "mưa",
+   "buồn"
+  ],
+  "use": "mood sad (5s)"
+ },
+ {
+  "name": "office_room",
+  "cat": "atmos",
+  "dur": 5.0,
+  "tags": [
+   "văn phòng",
+   "room tone"
+  ],
+  "use": "cảnh làm việc (5s)"
+ },
+ {
+  "name": "crowd_murmur",
+  "cat": "atmos",
+  "dur": 4.0,
+  "tags": [
+   "đám đông",
+   "ồn ào"
+  ],
+  "use": "sự kiện, đông người (4s)"
+ }
+]
