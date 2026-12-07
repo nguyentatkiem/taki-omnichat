@@ -1,3 +1,4 @@
+// Đã sửa bởi TAKI Academy — 07/12/2026 — GĐ2 bước 10: trang Kênh kết nối (/settings/channels/overview).
 // Đã sửa bởi TAKI Academy (09/2026): thêm tính năng AI trả lời tự động. Xem NGUON-GOC.md.
 /**
  * use-settings-nav.ts — Central config cho Settings sidebar.
@@ -87,6 +88,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
     icon: '🔌',
     permission: 'admin',
     items: [
+      { id: 'overview', label: 'Kênh kết nối', icon: '📡', route: '/settings/channels/overview', permission: 'admin', aliases: ['kênh', 'channel', 'chat web', 'widget', 'mã nhúng', 'messenger', 'instagram', 'chatwoot', 'omnichat'] },
       { id: 'zalo', label: 'Tài khoản Zalo', icon: '💬', route: '/settings/channels/zalo', permission: 'admin', aliases: ['nick', 'zalo account'] },
       { id: 'facebook', label: 'Facebook Lead Ads', icon: '📘', route: '/settings/channels/facebook', permission: 'admin', aliases: ['facebook', 'fb', 'lead ads', 'meta'] },
       { id: 'integrations', label: 'Tích hợp 3rd party', icon: '🔗', route: '/settings/channels/integrations', permission: 'admin' },

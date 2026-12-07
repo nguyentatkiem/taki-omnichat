@@ -167,3 +167,22 @@ describe('HTTP /send — chống gửi trùng kênh ngoài Zalo (GĐ 2)', () => 
     expect(idem.claim).not.toHaveBeenCalled();
   });
 });
+
+describe('HTTP /chatwoot/inboxes — trang Kênh ZL CRM (GĐ 2 bước 10)', () => {
+  const base = { adapters: new Map(), ledger: new Ledger(fakeRedis()), internalToken: 'tok', busStatus: () => 'ready' };
+  const H = { 'x-opc-internal-token': 'tok' };
+  it('sai token → 401; Chatwoot chưa bật → 503', async () => {
+    const off = buildServer(base);
+    expect((await off.inject({ method: 'GET', url: '/chatwoot/inboxes' })).statusCode).toBe(401);
+    expect((await off.inject({ method: 'GET', url: '/chatwoot/inboxes', headers: H })).statusCode).toBe(503);
+  });
+  it('trả danh sách; Chatwoot lỗi → 502 kèm lý do', async () => {
+    const inboxes = [{ inboxId: 3, externalAccountId: 'chatwoot:1:inbox:3', channelType: 'webchat' as const, chatwootChannel: 'Channel::WebWidget', name: 'taki.vn', reauthorizationRequired: false }];
+    const ok = buildServer({ ...base, chatwootInboxes: async () => ({ accountId: '1', inboxes }) });
+    expect((await ok.inject({ method: 'GET', url: '/chatwoot/inboxes', headers: H })).json()).toEqual({ accountId: '1', inboxes });
+    const bad = buildServer({ ...base, chatwootInboxes: async () => { throw new ChannelSendError('Unauthorized', 'permanent', 401); } });
+    const r = await bad.inject({ method: 'GET', url: '/chatwoot/inboxes', headers: H });
+    expect(r.statusCode).toBe(502);
+    expect(r.json().error).toContain('mã 401');
+  });
+});

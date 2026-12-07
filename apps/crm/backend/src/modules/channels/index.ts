@@ -7,6 +7,9 @@
  *   CHANNEL_BUS_REDIS_URL  Redis của bus (vd redis://127.0.0.1:6380) — KHÁC REDIS_URL của ZL CRM
  *   OPC_INTERNAL_TOKEN     token cho route gửi nội bộ (Gateway dùng chung)
  *   CHANNEL_RELAY_START    now (mặc định) | all — lần đầu phát từ lúc bật hay từ đầu lịch sử
+ *   GATEWAY_URL            Gateway cho gửi tin kênh mới + trang Kênh (mặc định http://127.0.0.1:3210)
+ *   CHATWOOT_PUBLIC_URL    địa chỉ HTTPS công khai của Chatwoot cho mã nhúng chat web (bước 11: https://chat.takiuni.com);
+ *                          chưa đặt = trang Kênh báo "chưa mở ra internet"
  */
 import cron from 'node-cron';
 import { logger } from '../../shared/utils/logger.js';

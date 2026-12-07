@@ -5,11 +5,13 @@
  *                         GĐ 2: kênh ngoài Zalo chống gửi trùng theo idempotencyKey (Zalo đã chống ở CRM)
  *   GET  /ledger/:day     sổ đối soát của một ngày (token nội bộ) — ?ids=1 để lấy danh sách id
  *   POST /hooks/chatwoot  webhook Chatwoot có chữ ký (GĐ 2) — xem chatwoot-hook.ts
+ *   GET  /chatwoot/inboxes danh sách inbox Chatwoot ĐÃ LỌC khoá bí mật (token nội bộ) — trang Kênh ZL CRM (GĐ 2 bước 10)
  */
 import { createHash, timingSafeEqual } from 'node:crypto';
 import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
 import { CHANNEL_TYPES, ChannelSendError, sendRequestSchema, type ChannelAdapter, type ChannelType, type SendResult } from '@opc/channel-sdk';
 import { z } from 'zod';
+import type { SafeInbox } from '@opc/adapter-chatwoot';
 import { registerChatwootHook, type ChatwootHookDeps } from './chatwoot-hook.ts';
 import type { Ledger } from './ledger.ts';
 
@@ -24,6 +26,8 @@ export interface ServerDeps {
   chatwootHook?: ChatwootHookDeps;
   /** GĐ 2: chống gửi trùng cho kênh ngoài Zalo. Không đặt = không chống (chỉ dùng trong test cũ). */
   sendIdempotency?: SendIdempotency;
+  /** GĐ 2 bước 10: liệt kê inbox Chatwoot (đã lọc bí mật). Không đặt = Chatwoot chưa bật → 503. */
+  chatwootInboxes?: () => Promise<{ accountId: string; inboxes: SafeInbox[] }>;
 }
 
 /**
@@ -90,6 +94,18 @@ export function buildServer(deps: ServerDeps): FastifyInstance {
       }
       req.log.error(err);
       return reply.status(500).send({ error: 'Lỗi không xác định khi gửi', kind: 'ambiguous' });
+    }
+  });
+
+  app.get('/chatwoot/inboxes', async (req, reply) => {
+    if (!tokenOk(req, deps.internalToken)) return reply.status(401).send({ error: 'Sai token nội bộ' });
+    if (!deps.chatwootInboxes) return reply.status(503).send({ error: 'Gateway chưa bật Chatwoot (thiếu CHATWOOT_* trong .env)' });
+    try {
+      return await deps.chatwootInboxes();
+    } catch (err) {
+      req.log.warn(err);
+      const status = err instanceof ChannelSendError ? err.status : undefined;
+      return reply.status(502).send({ error: `Không đọc được inbox Chatwoot${status ? ` (mã ${status})` : ''}: ${(err as Error).message}` });
     }
   });
 

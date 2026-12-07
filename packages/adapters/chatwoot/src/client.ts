@@ -93,6 +93,16 @@ export class ChatwootClient {
     return body.payload ?? [];
   }
 
+  /** Mọi inbox của tài khoản — dữ liệu THÔ có khoá bí mật: chỉ dùng qua toSafeInbox (inboxes.ts). */
+  async listInboxesRaw(): Promise<unknown[]> {
+    const body = await this.call<{ payload?: unknown[] }>('/inboxes');
+    return Array.isArray(body.payload) ? body.payload : [];
+  }
+
+  get accountId(): string {
+    return String(this.opts.accountId);
+  }
+
   async ping(): Promise<boolean> {
     try {
       const res = await this.doFetch(`${this.opts.baseUrl.replace(/\/+$/, '')}/api`, { signal: AbortSignal.timeout(5_000) });

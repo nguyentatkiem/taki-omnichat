@@ -1,3 +1,4 @@
+// Đã sửa bởi TAKI Academy — 07/12/2026 — GĐ2 bước 10: trang Kênh kết nối (/settings/channels/overview).
 // Đã sửa bởi TAKI Academy (09/2026): thêm tính năng AI trả lời tự động. Xem NGUON-GOC.md.
 import { createRouter, createWebHistory } from 'vue-router';
 import { useAuthStore } from '@/stores/auth';
@@ -111,6 +112,7 @@ const routes = [
       { path: 'crm/group-auto-reply', name: 'Settings.GroupAutoReply', component: () => import('@/views/settings/GroupAutoReplySettingsView.vue') },
 
       // 🔌 Channels & Integrations
+      { path: 'channels/overview',     name: 'Settings.Channels',     component: () => import('@/views/settings/channels/ChannelsView.vue') },
       { path: 'channels/zalo',         name: 'Settings.ZaloAccounts', component: () => import('@/views/ZaloAccountsView.vue') },
       { path: 'channels/facebook',     name: 'Settings.Facebook',     component: () => import('@/views/settings/channels/FacebookChannelView.vue') },
       { path: 'channels/integrations', name: 'Settings.Integrations', component: () => import('@/views/IntegrationsView.vue') },

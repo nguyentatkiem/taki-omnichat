@@ -1,3 +1,4 @@
+<!-- Đã sửa bởi TAKI Academy — 07/12/2026 — GĐ2 bước 10: trang Kênh kết nối (/settings/channels/overview). -->
 <!-- Đã sửa bởi TAKI Academy (09/2026): thêm tính năng AI trả lời tự động. Xem NGUON-GOC.md. -->
 <template>
   <v-app class="smax-app">
@@ -85,6 +86,7 @@
             <v-list-subheader>CRM &amp; Kênh</v-list-subheader>
             <v-list-item to="/settings/crm/tags" title="Tag CRM" prepend-icon="mdi-tag-multiple-outline" />
             <v-list-item to="/settings/crm/scoring" title="Lead scoring" prepend-icon="mdi-chart-line" />
+            <v-list-item to="/settings/channels/overview" title="Kênh kết nối" prepend-icon="mdi-access-point-network" />
             <v-list-item to="/settings/channels/zalo" title="Tài khoản Zalo" prepend-icon="mdi-cellphone-link" />
             <v-list-item to="/settings/channels/integrations" title="Tích hợp" prepend-icon="mdi-connection" />
             <v-divider />

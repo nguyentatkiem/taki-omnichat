@@ -4,6 +4,7 @@
  */
 export { CHATWOOT_CHANNELS, chatwootCapabilities, createChatwootAdapter, type ChatwootAdapterOptions } from './adapter.ts';
 export { ChatwootClient, classifyChatwootStatus, type ChatwootClientOptions, type ChatwootConversationSummary } from './client.ts';
+export { toSafeInbox, type SafeInbox } from './inboxes.ts';
 export {
   HISTORICAL_THRESHOLD_MS,
   channelTypeFromChatwoot,

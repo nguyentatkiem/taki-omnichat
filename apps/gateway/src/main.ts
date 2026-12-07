@@ -11,7 +11,7 @@ import { Queue, UnrecoverableError, Worker } from 'bullmq';
 import { Redis } from 'ioredis';
 import { QUEUES, type ChannelAdapter, type ChannelType } from '@opc/channel-sdk';
 import { createZaloPersonalAdapter } from '@opc/adapter-zalo-personal';
-import { CHATWOOT_CHANNELS, ChatwootClient, createChatwootAdapter } from '@opc/adapter-chatwoot';
+import { CHATWOOT_CHANNELS, ChatwootClient, createChatwootAdapter, toSafeInbox, type SafeInbox } from '@opc/adapter-chatwoot';
 import { PermanentIngestError, processChatwootEvent } from './chatwoot-hook.ts';
 import { createCrmClient } from './crm-client.ts';
 import { ContractViolation, processInbound } from './inbound.ts';
@@ -73,8 +73,13 @@ const cw = {
 const chatwootOn = Boolean(cw.url && cw.accountId && cw.apiToken && cw.webhookSecret);
 let chatwootQueue: Queue | null = null;
 let chatwootWorker: Worker | null = null;
+let chatwootInboxes: (() => Promise<{ accountId: string; inboxes: SafeInbox[] }>) | undefined;
 if (chatwootOn) {
   const client = new ChatwootClient({ baseUrl: cw.url, accountId: cw.accountId, apiToken: cw.apiToken });
+  chatwootInboxes = async () => ({
+    accountId: client.accountId,
+    inboxes: (await client.listInboxesRaw()).map((r) => toSafeInbox(r, client.accountId)).filter((x): x is SafeInbox => x !== null),
+  });
   for (const type of CHATWOOT_CHANNELS) adapters.set(type, createChatwootAdapter({ type, client }));
   chatwootQueue = new Queue(QUEUES.chatwootEvents, {
     connection: redis,
@@ -113,7 +118,7 @@ const sendIdempotency = {
 };
 
 const app = buildServer({
-  adapters, ledger, internalToken, busStatus: () => redis.status, logger: true, sendIdempotency,
+  adapters, ledger, internalToken, busStatus: () => redis.status, logger: true, sendIdempotency, chatwootInboxes,
   chatwootHook: {
     secret: chatwootOn ? cw.webhookSecret : "", // thiếu cấu hình → route trả 503
     enqueue: async (jobId, payload) => {

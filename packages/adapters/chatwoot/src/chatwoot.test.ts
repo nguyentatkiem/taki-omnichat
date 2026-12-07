@@ -7,6 +7,7 @@ import {
   createChatwootAdapter,
   normalizeChatwootEvent,
   signChatwootPayload,
+  toSafeInbox,
   verifyChatwootSignature,
 } from './index.ts';
 
@@ -146,5 +147,31 @@ describe('adapter gửi tin', () => {
   it('capabilities: Messenger có cửa sổ 24h, chat web thì không', () => {
     expect(chatwootCapabilities('messenger').messageWindowHours).toBe(24);
     expect(chatwootCapabilities('webchat').messageWindowHours).toBeUndefined();
+  });
+});
+
+describe('inbox an toàn cho trang Kênh (bước 10)', () => {
+  const widgetRaw = {
+    id: 3, name: 'taki.vn', channel_type: 'Channel::WebWidget', website_token: 'wTok123', website_url: 'https://taki.vn',
+    widget_color: '#4F46E5', welcome_title: 'Chào anh chị', welcome_tagline: 'TAKI có thể giúp gì ạ?', hmac_mandatory: false,
+    hmac_token: 'BI-MAT-HMAC', pre_chat_form_options: {}, web_widget_script: '<script>…</script>',
+  };
+  it('chat web: giữ website_token + tuỳ chỉnh widget, BỎ hmac_token', () => {
+    const s = toSafeInbox(widgetRaw, 1)!;
+    expect(s).toEqual({
+      inboxId: 3, externalAccountId: 'chatwoot:1:inbox:3', channelType: 'webchat', chatwootChannel: 'Channel::WebWidget',
+      name: 'taki.vn', reauthorizationRequired: false,
+      widget: { websiteToken: 'wTok123', websiteUrl: 'https://taki.vn', widgetColor: '#4F46E5', welcomeTitle: 'Chào anh chị', welcomeTagline: 'TAKI có thể giúp gì ạ?', hmacMandatory: false },
+    });
+    expect(JSON.stringify(s)).not.toContain('BI-MAT');
+  });
+  it('Messenger cần kết nối lại; email không lộ mật khẩu; loại chưa hỗ trợ → channelType null; rác → null', () => {
+    expect(toSafeInbox({ id: 4, name: 'TAKI Page', channel_type: 'Channel::FacebookPage', page_id: '1', reauthorization_required: true }, 1))
+      .toMatchObject({ channelType: 'messenger', reauthorizationRequired: true });
+    const email = toSafeInbox({ id: 5, name: 'Hộp thư', channel_type: 'Channel::Email', imap_password: 'BI-MAT', smtp_password: 'BI-MAT' }, 1);
+    expect(JSON.stringify(email)).not.toContain('BI-MAT');
+    expect(toSafeInbox({ id: 6, name: 'Line', channel_type: 'Channel::Line' }, 1)!.channelType).toBeNull();
+    expect(toSafeInbox({ name: 'thiếu id' }, 1)).toBeNull();
+    expect(toSafeInbox(null, 1)).toBeNull();
   });
 });
