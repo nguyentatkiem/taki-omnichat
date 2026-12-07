@@ -56,7 +56,7 @@ async function selectRows(
            m."content", m."content_type" AS "contentType", m."attachments", m."quote",
            m."sent_at" AS "sentAt", m."created_at" AS "createdAt", m."sent_via" AS "sentVia",
            m."is_deleted" AS "isDeleted", m."origin",
-           c."org_id" AS "orgId", c."thread_type" AS "threadType", c."external_thread_id" AS "externalThreadId",
+           c."org_id" AS "orgId", c."threadType" AS "threadType" /* cột không có @map */, c."external_thread_id" AS "externalThreadId",
            c."contact_id" AS "contactId", c."channel_account_id" AS "channelAccountId", c."zalo_account_id" AS "zaloAccountId"
     FROM "messages" AS m
     JOIN "conversations" AS c ON c."id" = m."conversation_id"

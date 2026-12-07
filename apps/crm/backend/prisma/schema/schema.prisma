@@ -2647,6 +2647,7 @@ model ChannelRelayCursor {
   lastCreatedAt DateTime @map("last_created_at")
   lastId        String   @map("last_id")
   published     BigInt   @default(0) // tổng số tin đã phát (để đối soát)
+  startedAt     DateTime @default(now()) @map("started_at") // lúc relay bắt đầu phát — mốc đối soát
   updatedAt     DateTime @updatedAt @map("updated_at")
 
   @@map("channel_relay_cursors")

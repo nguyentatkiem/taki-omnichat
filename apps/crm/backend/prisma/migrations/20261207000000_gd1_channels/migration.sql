@@ -73,6 +73,7 @@ CREATE TABLE IF NOT EXISTS "channel_relay_cursors" (
     "last_created_at" TIMESTAMP(3) NOT NULL,
     "last_id" TEXT NOT NULL,
     "published" BIGINT NOT NULL DEFAULT 0,
+    "started_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updated_at" TIMESTAMP(3) NOT NULL,
 
     CONSTRAINT "channel_relay_cursors_pkey" PRIMARY KEY ("id")
