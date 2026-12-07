@@ -1,4 +1,5 @@
 // Đã sửa bởi TAKI Academy (09/2026): thêm tính năng AI trả lời tự động. Xem NGUON-GOC.md.
+// Đã sửa bởi TAKI Academy — 07/12/2026 — đa kênh GĐ1 (ChannelAccount, ContactIdentity, AgentRun, cột kênh). Chỉ cộng thêm. Xem opc/docs/plans/GD1.md.
 generator client {
   provider = "prisma-client-js"
 }
@@ -84,6 +85,11 @@ model Organization {
   groupAutoReplyRules  GroupAutoReplyRule[]
   groupAutoReplyLogs   GroupAutoReplyLog[]
   groupKnowledge       GroupKnowledge[]
+
+  // Đa kênh — TAKI OmniChat GĐ1 (12/2026)
+  channelAccounts      ChannelAccount[]
+  contactIdentities    ContactIdentity[]
+  agentRuns            AgentRun[]
 
   @@map("organizations")
 }
@@ -226,6 +232,8 @@ model ZaloAccount {
   systemNotifyForOrgs     Organization[] @relation("OrgSystemNotify")
   systemNotifyRecipientsAsSender   SystemNotifyRecipient[] @relation("SystemNotifySender")
   systemNotifyRecipientsAsInternal SystemNotifyRecipient[] @relation("SystemNotifyInternalContact")
+  // Đa kênh GĐ1 — mỗi nick Zalo có đúng 1 ChannelAccount (type zalo_personal)
+  channelAccount   ChannelAccount?
 
   @@map("zalo_accounts")
 }
@@ -379,6 +387,8 @@ model Contact {
   statusRef         Status?             @relation(fields: [statusId], references: [id], onDelete: SetNull)
   contactAccess     ContactAccess[]
   conversations     Conversation[]
+  // Đa kênh GĐ1 — danh tính của khách trên từng kênh
+  identities        ContactIdentity[]
   appointments      Appointment[]
   attempts          FriendshipAttempt[]
   friends           Friend[]
@@ -524,9 +534,15 @@ model Conversation {
   isReplied         Boolean   @default(true) @map("is_replied")
   tab               String    @default("main") @map("tab") // main, other
   createdAt         DateTime  @default(now()) @map("created_at")
+  // Đa kênh GĐ1 — rỗng với dữ liệu cũ, điền dần bởi modules/channels/channel-sync.ts.
+  // zaloAccountId VẪN bắt buộc cho tới khi qua cổng GĐ1.
+  channelAccountId  String?   @map("channel_account_id")
+  channelType       String?   @map("channel_type")
 
   org           Organization         @relation(fields: [orgId], references: [id], onDelete: Cascade)
   zaloAccount   ZaloAccount          @relation(fields: [zaloAccountId], references: [id], onDelete: Cascade)
+  channelAccount ChannelAccount?     @relation(fields: [channelAccountId], references: [id], onDelete: SetNull)
+  agentRuns     AgentRun[]
   contact       Contact?             @relation(fields: [contactId], references: [id])
   messages      Message[]
   aiSuggestions AiSuggestion[]
@@ -537,6 +553,7 @@ model Conversation {
   groupKnowledge     GroupKnowledge[]
 
   @@unique([zaloAccountId, externalThreadId])
+  @@unique([channelAccountId, externalThreadId])
   @@index([orgId, zaloAccountId, isReplied, lastMessageAt])
   @@index([orgId, zaloAccountId, lastMessageAt])
   @@index([orgId, tab, lastMessageAt])
@@ -591,12 +608,19 @@ model Message {
   // 'system' = CRM internal (reminder card, system notice — chưa dùng, reserved)
   sentVia         String    @default("user") @map("sent_via")
   createdAt       DateTime  @default(now()) @map("created_at")
+  // Đa kênh GĐ1 — tất cả rỗng được; tin Zalo cũ suy ra từ zaloMsgId/senderType/sentVia.
+  externalId      String?   @map("external_id") // id tin phía nền tảng (kênh ngoài Zalo)
+  channelType     String?   @map("channel_type")
+  origin          String? // contact | human | ai | automation
+  agentRunId      String?   @map("agent_run_id")
+  raw             Json?
 
   conversation Conversation      @relation(fields: [conversationId], references: [id], onDelete: Cascade)
   repliedBy    User?             @relation("RepliedMessages", fields: [repliedByUserId], references: [id])
   reactions    MessageReaction[]
 
   @@unique([conversationId, zaloMsgId])
+  @@unique([conversationId, externalId])
   @@index([conversationId, albumKey])
   // Composite index cho sort theo Zalo Snowflake — primary order khi list messages.
   @@index([conversationId, zaloMsgIdNum(sort: Desc)])
@@ -606,6 +630,8 @@ model Message {
   // volume) filter messages by sent_at without a conversation prefix → cần index
   // riêng trên sent_at, nếu không sẽ seq-scan toàn bảng messages.
   @@index([sentAt])
+  // Đa kênh GĐ1: con trỏ đọc của zalo-relay (created_at, id) — đọc tin mới theo thứ tự lưu.
+  @@index([createdAt, id])
   @@map("messages")
 }
 
@@ -2533,4 +2559,95 @@ model GroupKnowledge {
 
   @@index([conversationId, enabled, updatedAt])
   @@map("group_knowledge")
+}
+
+
+// ════════════════════════════════════════════════════════════════════════
+// Đa kênh — TAKI OmniChat GĐ1 (12/2026). CHỈ CỘNG THÊM, không đổi bảng cũ.
+// Hợp đồng dữ liệu: opc/packages/channel-sdk · Kế hoạch: opc/docs/plans/GD1.md
+// ════════════════════════════════════════════════════════════════════════
+
+// Một tài khoản trên một kênh: nick Zalo, fanpage, số WhatsApp, inbox web chat…
+model ChannelAccount {
+  id                String   @id @default(uuid())
+  orgId             String   @map("org_id")
+  // ChannelType: zalo_personal | zalo_oa | messenger | instagram | whatsapp | telegram | email | webchat | tiktok_shop | shopee | lazada
+  type              String
+  displayName       String?  @map("display_name")
+  externalAccountId String?  @map("external_account_id")
+  status            String   @default("active") // active | paused | disconnected | archived
+  // Cấu hình theo kênh. Phần bí mật (token) phải mã hoá bằng shared/crypto trước khi lưu.
+  config            Json     @default("{}")
+  // 0 = chỉ gợi ý nháp · 1 = tự gửi có điều kiện · 2 = tự gửi (trừ danh sách cấm). Zalo cá nhân mặc định 0.
+  autonomyLevel     Int      @default(0) @map("autonomy_level")
+  zaloAccountId     String?  @unique @map("zalo_account_id")
+  createdAt         DateTime @default(now()) @map("created_at")
+  updatedAt         DateTime @updatedAt @map("updated_at")
+
+  org           Organization   @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  zaloAccount   ZaloAccount?   @relation(fields: [zaloAccountId], references: [id], onDelete: Cascade)
+  conversations Conversation[]
+
+  @@unique([orgId, type, externalAccountId])
+  @@index([orgId, type])
+  @@map("channel_accounts")
+}
+
+// Danh tính của một khách trên một kênh — để gộp hồ sơ khách qua nhiều kênh.
+model ContactIdentity {
+  id          String   @id @default(uuid())
+  orgId       String   @map("org_id")
+  contactId   String   @map("contact_id")
+  channelType String   @map("channel_type")
+  externalId  String   @map("external_id") // Zalo: zaloGlobalId (ưu tiên) hoặc zaloUid
+  displayName String?  @map("display_name")
+  verified    Boolean  @default(false)
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  org     Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  contact Contact      @relation(fields: [contactId], references: [id], onDelete: Cascade)
+
+  @@unique([orgId, channelType, externalId])
+  @@index([contactId])
+  @@map("contact_identities")
+}
+
+// Mỗi lượt AI xử lý một tin — để giải thích "vì sao AI trả lời vậy" và đo chất lượng.
+// GĐ1 chỉ tạo bảng; ghi dữ liệu từ GĐ3 (Agent Runtime).
+model AgentRun {
+  id               String   @id @default(uuid())
+  orgId            String   @map("org_id")
+  conversationId   String   @map("conversation_id")
+  messageId        String?  @map("message_id")
+  agent            String
+  intent           String?
+  confidence       Float?
+  model            String?
+  promptTokens     Int?     @map("prompt_tokens")
+  completionTokens Int?     @map("completion_tokens")
+  toolsCalled      Json     @default("[]") @map("tools_called")
+  draftText        String?  @map("draft_text") @db.Text
+  finalText        String?  @map("final_text") @db.Text
+  status           String // drafted | approved | sent | rejected | blocked | handoff
+  guardrailHits    Json     @default("[]") @map("guardrail_hits")
+  reviewedBy       String?  @map("reviewed_by")
+  createdAt        DateTime @default(now()) @map("created_at")
+
+  org          Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId, createdAt])
+  @@index([orgId, status, createdAt])
+  @@map("agent_runs")
+}
+
+// Con trỏ của các bộ phát tin lên bus (zalo-relay…): đã phát tới đâu. Mất Redis → đọc tiếp từ đây.
+model ChannelRelayCursor {
+  id            String   @id // tên relay, vd "zalo"
+  lastCreatedAt DateTime @map("last_created_at")
+  lastId        String   @map("last_id")
+  published     BigInt   @default(0) // tổng số tin đã phát (để đối soát)
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  @@map("channel_relay_cursors")
 }
