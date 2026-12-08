@@ -90,7 +90,7 @@
             <v-list-item to="/settings/channels/zalo" title="Tài khoản Zalo" prepend-icon="mdi-cellphone-link" />
             <v-list-item to="/settings/channels/integrations" title="Tích hợp" prepend-icon="mdi-connection" />
             <v-divider />
-            <v-list-item to="/settings/dev/api" title="API &amp; Webhook" prepend-icon="mdi-api" />
+            <v-list-item to="/settings/dev/api" title="AI &amp; Webhook" prepend-icon="mdi-api" />
             <v-divider />
             <v-list-item to="/settings" title="📋 Xem tất cả cài đặt" prepend-icon="mdi-cog-outline" />
           </v-list>
@@ -101,18 +101,15 @@
       <div ref="spacerRef" class="topnav-spacer" />
 
       <!--
-        ATTRIBUTION BANNER — moved into DashboardView per copyright holder
-        (dmman16pn@gmail.com). Rendering still required by Apache 2.0 §4(d);
-        see src/views/DashboardView.vue and src/composables/use-attribution.ts.
+        ATTRIBUTION BANNER — rendered by src/components/AttributionBanner.vue on the
+        Reports page (moved from DashboardView, lô 1 tinh gọn 08/12/2026). Required by
+        Apache 2.0 §4(d); see src/composables/use-attribution.ts and NOTICE.
       -->
 
       <!-- Global search trigger -->
       <GlobalSearch class="topnav-search" />
 
       <!-- Right icon buttons -->
-      <RouterLink to="/groups" class="icon-btn" title="Nhóm">
-        <v-icon size="18">mdi-account-group-outline</v-icon>
-      </RouterLink>
 
       <!-- Điểm mở rộng UI: plugin có thể chèn action vào topbar. Rỗng nếu không có plugin. -->
       <ExtensionSlot name="topbar.actions" />
@@ -184,17 +181,11 @@ interface NavTab {
 // Bot-Auto (Phase 7) là tab top-level riêng (giống smax.ai), tách hẳn khỏi
 // legacy Automation dropdown để user không bị nhầm 2 hệ thống.
 const primaryTabs: NavTab[] = [
-  { path: '/',                       label: 'Dashboard',   icon: '🏠', matchPrefix: '/$' },
-  { path: '/chat',                   label: 'Tin nhắn',    icon: '💬' },
-  { path: '/friends',                label: 'Bạn bè',      icon: '👥' },
+  { path: '/chat',                   label: 'Chat',        icon: '💬' },
   { path: '/contacts',               label: 'Khách hàng',  icon: '🧑' },
-  { path: '/leads/stuck',            label: 'KH đình trệ', icon: '🚨' },
   { path: '/appointments',           label: 'Lịch hẹn',    icon: '📅' },
-  { path: '/automation/bot/triggers', label: 'Bot-Auto',   icon: '🤖', matchPrefix: '/automation/bot' },
-  { path: '/analytics',              label: 'Phân tích',   icon: '📈' },
+  { path: '/automation/bot/triggers', label: 'Flow',       icon: '🤖', matchPrefix: '/automation/bot' },
   { path: '/reports',                label: 'Báo cáo',     icon: '📊' },
-  { path: '/group-posts',            label: 'Đăng nhóm',   icon: '📢' },
-  { path: '/chao-hang',              label: 'Chào hàng',   icon: '🛍️' },
 ];
 
 function isActive(tab: NavTab): boolean {

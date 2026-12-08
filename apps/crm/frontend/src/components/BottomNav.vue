@@ -18,7 +18,7 @@ const tabs = [
   { title: 'Chat', icon: 'mdi-message-text-outline', path: '/chat' },
   { title: 'Khách hàng', icon: 'mdi-account-group-outline', path: '/contacts' },
   { title: 'Lịch hẹn', icon: 'mdi-calendar-clock-outline', path: '/appointments' },
-  { title: 'Tổng quan', icon: 'mdi-view-dashboard-outline', path: '/' },
+  { title: 'Báo cáo', icon: 'mdi-chart-box-outline', path: '/reports' },
 ];
 
 const activeTab = computed(() => {

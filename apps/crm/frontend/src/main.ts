@@ -36,10 +36,9 @@ fetch('/api/v1/license')
 function prefetchMainViews() {
   const load = (fn: () => Promise<unknown>) => fn().catch(() => {});
   load(() => import('@/views/ChatView.vue'));
-  load(() => import('@/views/FriendsView.vue'));
   load(() => import('@/views/ContactsView.vue'));
   load(() => import('@/views/AppointmentsView.vue'));
-  load(() => import('@/views/DashboardView.vue'));
+  load(() => import('@/views/ReportsView.vue'));
 }
 type IdleWin = Window & { requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => void };
 const w = window as IdleWin;

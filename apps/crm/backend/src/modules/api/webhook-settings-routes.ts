@@ -70,39 +70,7 @@ export async function webhookSettingsRoutes(app: FastifyInstance): Promise<void>
       return reply.status(500).send({ error: 'Failed to send test webhook' });
     }
   });
-
-  // POST /api/v1/settings/api-key/generate — generate new public API key
-  app.post('/api/v1/settings/api-key/generate', async (request: FastifyRequest, reply: FastifyReply) => {
-    try {
-      const { orgId } = request.user!;
-
-      const newKey = `zcrm_${crypto.randomBytes(24).toString('hex')}`;
-      await upsertSetting(orgId, 'public_api_key', newKey);
-
-      return { key: newKey };
-    } catch (err) {
-      logger.error('[webhook-settings] Generate API key error:', err);
-      return reply.status(500).send({ error: 'Failed to generate API key' });
-    }
-  });
-
-  // GET /api/v1/settings/api-key — retrieve masked API key
-  app.get('/api/v1/settings/api-key', async (request: FastifyRequest, reply: FastifyReply) => {
-    try {
-      const { orgId } = request.user!;
-
-      const setting = await prisma.appSetting.findFirst({ where: { orgId, settingKey: 'public_api_key' } });
-      if (!setting?.valuePlain) return { key: null };
-
-      const k = setting.valuePlain;
-      // Show prefix + first 8 chars + mask + last 4 chars
-      const masked = k.length > 12 ? `${k.slice(0, 12)}${'*'.repeat(k.length - 16)}${k.slice(-4)}` : `${k.slice(0, 4)}****`;
-      return { key: masked };
-    } catch (err) {
-      logger.error('[webhook-settings] GET API key error:', err);
-      return reply.status(500).send({ error: 'Failed to fetch API key' });
-    }
-  });
+  // Lô 1 tinh gọn (08/12/2026): bỏ API công khai /api/public/* nên bỏ luôn tạo / xem API key.
 }
 
 // ── Helper ────────────────────────────────────────────────────────────────────

@@ -54,3 +54,22 @@ Nhánh mới nhất: `gd3` (đã gồm GĐ2). `main` mới tới GĐ1.
 3. **Lô 3 – Não + Cài đặt AI + Kênh:** B5, B6, kho tri thức một chỗ.
 4. **Lô 4 – PWA, widget, báo cáo:** B7, B8, B9.
 5. **Lô 5 – Bật thật:** key Claude, eval, chạy bóng 7 ngày, rồi mức 0 → 1.
+
+## 6. Lô 1 đã làm (08/12/2026, nhánh `tinh-gon`)
+
+| Việc | Kết quả |
+|---|---|
+| Não AI | `apps/brain` (@opc/brain): bộ AI chat khách + Claude API + 4 skill + eval. Chạy: `pnpm --filter @opc/brain start` |
+| `apps/agent` | Xoá hẳn (~1.600 file). Hệ thống cũ ở `~/TAKI-Agentic-AI` không đụng |
+| Backend xoá | `campaign` (không ai gọi), `analytics` (bộ dựng báo cáo tuỳ biến), API công khai `/api/public/*` + tạo API key, Chào hàng, nhật ký đăng nhóm, kết bạn qua API |
+| Frontend xoá | Dashboard (trang chủ = Chat), Phân tích, Đăng nhóm, Chào hàng, KH đình trệ, Nhóm, Bạn bè + 55 component/composable không còn ai dùng |
+| Menu trên | Còn 5 mục: Chat · Khách hàng · Lịch hẹn · Flow · Báo cáo (+ Cài đặt) |
+
+**Đổi so với đề xuất ban đầu, có lý do:**
+- **Giữ `privacy`** (chế độ riêng tư nick chủ): là lớp chặn nhân viên đọc tin nick Zalo riêng của chủ. Xoá là mở lộ dữ liệu.
+- **Giữ trợ lý Telegram**: là nút dừng khẩn cấp AI trong nhóm Zalo và báo chủ khi AI tự trả lời.
+- **Giữ `engagement`, `dashboard` (backend), webhook ra ngoài, Facebook Lead Ads**: nuôi điểm khách, cấp số cho Báo cáo, đổ lead vào CRM.
+- **Giữ trang "AI & Webhook"**: là chỗ duy nhất cài nhà cung cấp AI cho AI cũ; chỉ bỏ phần API key.
+- **Dòng ghi công ZL CRM** (Apache 2.0 §4(d)) chuyển nguyên văn từ Dashboard sang trang Báo cáo (`AttributionBanner.vue`).
+- **AI nháp cũ (`ai/auto-reply`) chưa gộp** vào não chung: đang là nguồn nháp Zalo 1-1 cho nick chưa chuyển sang AI mới. Gộp ở lô 3.
+- Bảng DB của phần đã xoá vẫn giữ (luật "chỉ cộng thêm"), không có migration xoá bảng.

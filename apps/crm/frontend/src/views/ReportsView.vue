@@ -1,5 +1,6 @@
 <template>
   <div>
+    <AttributionBanner />
     <div class="d-flex align-center mb-4 flex-wrap gap-2">
       <h1 class="text-h4">Báo cáo</h1>
       <v-spacer />
@@ -64,6 +65,7 @@
 
 <script setup lang="ts">
 import { ref, watch } from 'vue';
+import AttributionBanner from '@/components/AttributionBanner.vue';
 import { api } from '@/api';
 
 // Date defaults: last 30 days

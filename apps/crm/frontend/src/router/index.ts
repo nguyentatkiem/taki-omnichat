@@ -6,6 +6,8 @@ import { createRouter, createWebHistory } from 'vue-router';
 import { useAuthStore } from '@/stores/auth';
 
 const routes = [
+  // Trang chủ = màn Chat (lô 1 tinh gọn: bỏ Dashboard).
+  { path: '/', redirect: '/chat' },
   {
     path: '/login',
     name: 'Login',
@@ -17,12 +19,6 @@ const routes = [
     name: 'Setup',
     component: () => import('@/views/SetupView.vue'),
     meta: { layout: 'auth' },
-  },
-  {
-    path: '/',
-    name: 'Dashboard',
-    component: () => import('@/views/DashboardView.vue'),
-    meta: { requiresAuth: true },
   },
   {
     path: '/chat/:convId?',
@@ -57,24 +53,6 @@ const routes = [
     path: '/reports',
     name: 'Reports',
     component: () => import('@/views/ReportsView.vue'),
-    meta: { requiresAuth: true },
-  },
-  {
-    path: '/analytics',
-    name: 'Analytics',
-    component: () => import('@/views/AnalyticsView.vue'),
-    meta: { requiresAuth: true },
-  },
-  {
-    path: '/group-posts',
-    name: 'GroupPosts',
-    component: () => import('@/views/GroupPostsView.vue'),
-    meta: { requiresAuth: true },
-  },
-  {
-    path: '/chao-hang',
-    name: 'ChaoHang',
-    component: () => import('@/views/ChaoHangView.vue'),
     meta: { requiresAuth: true },
   },
   // ════════ NEW Settings — 6-group sidebar layout ════════
@@ -120,9 +98,9 @@ const routes = [
       { path: 'channels/zalo',         name: 'Settings.ZaloAccounts', component: () => import('@/views/ZaloAccountsView.vue') },
       { path: 'channels/facebook',     name: 'Settings.Facebook',     component: () => import('@/views/settings/channels/FacebookChannelView.vue') },
       { path: 'channels/integrations', name: 'Settings.Integrations', component: () => import('@/views/IntegrationsView.vue') },
+      { path: 'dev/api',           name: 'Settings.Api',          component: () => import('@/views/ApiSettingsView.vue') },
 
       // 🛠 Dev & API
-      { path: 'dev/api',           name: 'Settings.Api',          component: () => import('@/views/ApiSettingsView.vue') },
     ],
   },
 
@@ -146,15 +124,8 @@ const routes = [
     component: () => import('@/views/ContactProfileView.vue'),
     meta: { requiresAuth: true },
   },
-  {
-    path: '/leads/stuck',
-    name: 'StuckLeads',
-    component: () => import('@/views/StuckLeadsView.vue'),
-    meta: { requiresAuth: true },
-  },
   // Legacy redirects — old routes moved under /settings/*
   { path: '/settings/scoring', redirect: '/settings/crm/scoring' },
-  { path: '/api-settings',     redirect: '/settings/dev/api' },
   { path: '/integrations',     redirect: '/settings/channels/integrations' },
   {
     path: '/automation',
@@ -176,18 +147,6 @@ const routes = [
       { path: 'lists',      name: 'BotAuto.Lists',      component: () => import('@/views/automation/ListsView.vue') },
       { path: 'lists/:id',  name: 'BotAuto.ListDetail', component: () => import('@/views/automation/ListDetailView.vue') },
     ],
-  },
-  {
-    path: '/groups',
-    name: 'Groups',
-    component: () => import('@/views/GroupsView.vue'),
-    meta: { requiresAuth: true },
-  },
-  {
-    path: '/friends',
-    name: 'Friends',
-    component: () => import('@/views/FriendsView.vue'),
-    meta: { requiresAuth: true },
   },
   {
     path: '/:pathMatch(.*)*',
