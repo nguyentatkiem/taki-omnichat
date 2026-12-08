@@ -1,0 +1,30 @@
+[
+  {
+    "chunkId": "mau-gia-1",
+    "docId": "mau-bang-gia",
+    "title": "Bảng giá mẫu (eval)",
+    "kind": "price_list",
+    "content": "- AI Business System: 12.000.000đ (3 ngày offline, chủ doanh nghiệp / CEO / founder)\n- AI Super Builder: 3.950.000đ (online 28+ buổi)\n- BrandUP: 5.000.000đ (offline 2 ngày)\n- AI Plus: miễn phí cho 20 người đăng ký đầu tiên mỗi đợt (online 6 buổi tối lúc 20h)"
+  },
+  {
+    "chunkId": "mau-lich-1",
+    "docId": "mau-lich-khai-giang",
+    "title": "Lịch khai giảng mẫu (eval)",
+    "kind": "faq",
+    "content": "Hỏi: AI Business System khoá tới học ngày nào, ở đâu?\nĐáp: Khoá gần nhất học 3 ngày 15, 16, 17/01/2027 tại Tầng 4, MAC Plaza, số 10 Trần Phú, Hà Đông, Hà Nội. Học từ 8h30 đến 17h30."
+  },
+  {
+    "chunkId": "mau-tt-1",
+    "docId": "mau-thanh-toan",
+    "title": "Thanh toán và giữ chỗ mẫu (eval)",
+    "kind": "faq",
+    "content": "Hỏi: Đăng ký và thanh toán thế nào?\nĐáp: Tư vấn viên gửi phiếu đăng ký và thông tin chuyển khoản công ty sau khi xác nhận suất. AI không tự gửi số tài khoản. Giữ chỗ trong 48 giờ.\n\nHỏi: Có hoàn học phí không?\nĐáp: Hoàn 100% nếu báo huỷ trước ngày khai giảng 7 ngày; sau mốc đó được bảo lưu sang khoá sau, không hoàn tiền."
+  },
+  {
+    "chunkId": "mau-sau-ban-1",
+    "docId": "mau-sau-ban",
+    "title": "Hỗ trợ học viên mẫu (eval)",
+    "kind": "faq",
+    "content": "Hỏi: Học viên cũ xin lại tài liệu, link buổi học?\nĐáp: Tài liệu và bản ghi buổi học nằm trên edu.nguyentatkiem.com, đăng nhập bằng email đã đăng ký. Quên mật khẩu thì bấm \"Quên mật khẩu\" hoặc nhờ tư vấn viên hỗ trợ."
+  }
+]

@@ -25,6 +25,9 @@ const COMPOSE: Partial<Record<Intent, { agent: string; skills: string[] }>> = {
   sau_ban: { agent: "support", skills: [] },
 };
 
+/** Mọi skill bộ AI có thể nạp khi soạn (bước 12: dấu vân tay prompt của bộ eval). */
+export const ROUTE_SKILLS: readonly string[] = [...new Set(Object.values(COMPOSE).flatMap((r) => r?.skills ?? []))].sort();
+
 /** Dưới ngưỡng này thì không đoán ý — chuyển người. */
 export const MIN_ROUTE_CONFIDENCE = 0.4;
 

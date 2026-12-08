@@ -141,6 +141,13 @@ Diễn tập trên bản sao DB thật (483 hội thoại, 15.154 tin, 4.357 kh�
 - `POST /api/internal/agent/evals` `{ orgId, score (0–1), total, passed, suite?, model?, ranAt?, note? }` → 201: kết quả eval, ghi `activity_logs` (`ai_eval_run`). Bước 12 gọi.
 - Trang Cài đặt AI ghi `agent_settings`, `agent_intent_policies` và `channel_accounts.autonomy_level` (0/1). Zalo cá nhân không bao giờ bị ghi.
 
-## 12. Để các bước sau
+## 12. Bước 12: Bộ eval đa kênh (08/12/2026) — chi tiết ở ADR 0014
 
-- Bộ eval đa kênh: bước 12.
+- Không thêm route hay hàng đợi. Bộ eval chạy `runTurn` trên một ZL CRM giả cài đúng giao diện `AgentCrm` (không gọi route nội bộ nào khi chạy tình huống).
+- Kết quả chính thức gửi qua `POST /api/internal/agent/evals` (§11) với `suite = 'omnichat-da-kenh'`, `note` có dấu vân tay prompt + model.
+- `@dotaka/omnichat` xuất thêm `ROUTE_SKILLS` (mọi skill bộ AI có thể nạp) để tính dấu vân tay.
+- Tình huống lịch sử: ZL CRM xuất bằng script chỉ đọc (`modules/agent-bridge/eval-export-cli.ts`), đúng dạng `evalCaseSchema` của `apps/agent/evals/omnichat/cases.ts` (`source = 'lich_su'`).
+
+## 13. Để các bước sau
+
+- Gộp AI cũ, tránh hai AI cùng trả lời: bước 13.
