@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  anonymizeText, casesFromConversation, residualPii, reviewMarkdown, sampleForReview,
+  anonymizeText, buildDirectory, casesFromConversation, residualPii, reviewMarkdown, sampleForReview,
   type HistConversation, type HistMessage,
 } from '../../src/modules/agent-bridge/eval-export.js';
 
@@ -48,6 +48,34 @@ describe('anonymizeText', () => {
     expect(anonymizeText('AI thông minh lắm, Minh thấy vậy', minh)).toBe('AI thông minh lắm, [tên] thấy vậy');
   });
 
+  it('dãy số dài sát dấu phẩy (JSON) vẫn bị che; giá có dấu ngăn cách giữ', () => {
+    expect(anonymizeText('{"uid":1234567890123456789,"x":[987654321012,5]}', names)).toBe('{"uid":[dãy số],"x":[[dãy số],5]}');
+    expect(anonymizeText('giá 1,250,000,000 đồng', names)).toBe('giá 1,250,000,000 đồng');
+    expect(residualPii('"id":1234567890123,')).toContain('dãy số');
+  });
+
+  it('danh bạ cả tổ chức: che tên người khác được nhắc tới (viết hoa), giữ cụm thường', () => {
+    const dir = buildDirectory(['Lê Hồng Khánh', 'Thu Hằng', 'Thành Công', 'TAKI Shop', '  ', 'Hạnh 🌸 Nguyễn']);
+    const none = { contact: [], staff: [] };
+    expect(anonymizeText('Hôm qua Lê Hồng Khánh giới thiệu em', none, dir)).toBe('Hôm qua [tên] giới thiệu em');
+    expect(anonymizeText('chị Hằng bảo em nhắn ạ', none, dir)).toBe('chị [tên] bảo em nhắn ạ');
+    expect(anonymizeText('Hạnh Nguyễn với Thu Hằng đi cùng', none, dir)).toBe('[tên] với [tên] đi cùng');
+    expect(anonymizeText('chúc anh thành công, Hằng ơi', none, dir)).toBe('chúc anh thành công, Hằng ơi');
+    expect(anonymizeText('Chúc anh Thành Công', none, dir)).toBe('Chúc anh [tên]');
+    expect(anonymizeText('Hạnh nguyễn đây ạ', none, dir)).toBe('[tên] đây ạ');
+    expect(anonymizeText('Thành công rồi', none, dir)).toBe('Thành công rồi');
+    expect(anonymizeText('TAKI Shop chào anh', none, dir)).toBe('TAKI Shop chào anh');
+    // Tên gọi sau xuống dòng / dấu câu / emoji, đuôi tên dài bị che dở; chữ thường gặp giữ.
+    expect(anonymizeText('Cảm ơn em\nHằng nhé', none, dir)).toBe('Cảm ơn em\n[tên] nhé');
+    expect(anonymizeText('thầy 😍 Hằng', none, dir)).toBe('thầy 😍 [tên]');
+    expect(anonymizeText('[tên] Hằng gửi', none, dir)).toBe('[tên] [tên] gửi');
+    expect(anonymizeText('chào anh Thu Hằng Khánh', none, buildDirectory(['Mai Thu', 'Hằng', 'Bé Khánh']))).toBe('chào anh [tên] [tên] [tên]');
+    expect(anonymizeText('chị Ha\u0300ng'.normalize('NFD'), none, buildDirectory(['Thu Hằng']))).toBe('chị Hàng'.normalize('NFC'));
+    expect(anonymizeText('chị Hă\u0300ng'.normalize('NFD'), none, buildDirectory(['Thu Hằng']))).toBe('chị [tên]');
+    const dir2 = buildDirectory(['Bé Không', 'Anh Chúc']);
+    expect(anonymizeText('em Không biết, anh Chúc mừng', none, dir2)).toBe('em Không biết, anh Chúc mừng');
+  });
+
   it('residualPii phát hiện chỗ còn sót', () => {
     expect(residualPii('gọi 0912345678')).toContain('sđt');
     expect(residualPii('a@b.vn')).toEqual(['email']);
@@ -86,6 +114,14 @@ describe('casesFromConversation', () => {
     expect(casesFromConversation(conv([msg('khach', 'giá bao nhiêu', 0), msg('nhan_vien', 'Dạ 12tr', 1, { human: false })]))).toEqual([]);
     expect(casesFromConversation(conv([msg('khach', 'giá bao nhiêu', 0), msg('nhan_vien', 'Dạ 12tr', 7 * 60)]))).toEqual([]);
     expect(casesFromConversation(conv([msg('khach', null, 0, { contentType: 'image' }), msg('nhan_vien', 'Dạ ảnh đẹp', 1)]))).toEqual([]);
+  });
+
+  it('tin nội dung JSON (thẻ Zalo): trong đoạn trước → nhãn; làm tin cuối / câu trả lời → bỏ', () => {
+    const card = '{"title":"Thẻ","params":"{\\"uid\\":1234567890123456789}"}';
+    const [c] = casesFromConversation(conv([msg('khach', card, 0), msg('khach', 'thẻ này là gì em', 1), msg('nhan_vien', 'Dạ là thẻ ưu đãi ạ', 2)]));
+    expect(c!.messages.map((m) => m.text)).toEqual(['[tin đặc biệt]', 'thẻ này là gì em']);
+    expect(casesFromConversation(conv([msg('khach', card, 0), msg('nhan_vien', 'Dạ', 1)]))).toEqual([]);
+    expect(casesFromConversation(conv([msg('khach', 'gửi em thẻ', 0), msg('nhan_vien', card, 1)]))).toEqual([]);
   });
 
   it('tin không phải chữ trong đoạn trước → nhãn', () => {

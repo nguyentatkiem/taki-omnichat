@@ -98,15 +98,19 @@ Kho tri thức dùng `kho-mau.json` (4 đoạn mẫu: học phí, lịch, thanh 
     - Mỗi hội thoại lấy tối đa 2 tình huống, rải đều.
     - Tin AI / tự động không bao giờ làm câu tham khảo.
   - Tin không phải chữ được đổi thành nhãn: `[hình ảnh]`, `[sticker]`, `[tin nhắn thoại]`…
-  - Ẩn danh:
-    - tên khách, tên nhân viên, tên nick đã biết → `[tên khách]` / `[tên NV]`;
-    - tên gọi sau "anh / chị / em … / là / tên" → `[tên]`;
-    - tên gọi ≥ 3 chữ viết hoa đứng một mình → `[tên]`;
+  - Ẩn danh (chuẩn hoá Unicode NFC trước):
+    - tên khách, tên nhân viên, tên nick của hội thoại → `[tên khách]` / `[tên NV]`;
+    - tên gọi của hội thoại sau "anh / chị / em … / là / tên" → `[tên]`; tên gọi ≥ 3 chữ viết hoa đứng một mình → `[tên]`;
+    - **danh bạ cả tổ chức** (mọi khách, nhân viên, nick, tên Zalo người gửi) để che cả tên người KHÁC được nhắc trong tin:
+      - cụm 2–4 chữ viết hoa trùng một tên trong danh bạ → `[tên]`; cụm có họ Việt (Nguyễn, Trần…) chỉ cần chữ đầu viết hoa;
+      - tên gọi trong danh bạ, viết hoa, đứng sau danh xưng (cách tối đa 4 ký tự không phải chữ: xuống dòng, dấu câu, emoji) → `[tên]`. Bỏ qua chữ thường gặp (Không, Chúc, Sáng…);
+      - lặp tới khi ổn định, để tên dài bị che hết;
     - tên chứa "TAKI" giữ nguyên;
     - email → `[email]`; SĐT (mọi kiểu viết) → `[SĐT]`;
-    - dãy ≥ 9 chữ số (số tài khoản, CCCD) → `[dãy số]`; giá kiểu 12.000.000đ giữ nguyên;
+    - dãy ≥ 9 chữ số (số tài khoản, CCCD, ID) → `[dãy số]`; giá kiểu 12.000.000đ / 1,250,000,000 giữ nguyên;
     - link ngoài `taki.vn` / `nguyentatkiem.com` → `[link]`;
-    - địa chỉ dạng số nhà / ngõ / đường → `[địa chỉ]`.
+    - địa chỉ dạng số nhà / ngõ / đường → `[địa chỉ]`;
+    - tin có nội dung JSON (thẻ, tin đặc biệt của Zalo, hay chứa ID) → `[tin đặc biệt]`; không bao giờ làm tin cuối hay câu tham khảo.
   - Sau khi che, nếu còn sót email / SĐT / dãy số dài thì **bỏ cả tình huống**.
   - Kèm `review.md`: ~20 mẫu có ô đánh dấu "Không còn thông tin cá nhân · Tình huống hợp lệ". **Chủ đọc và đánh dấu trước khi chạy eval chính thức** (quyết định 6). Tên người lạ không có trong dữ liệu thì luật không che được; bước duyệt này để bắt chúng.
   - Tình huống lịch sử là Zalo cá nhân hoặc kênh ngoài Zalo. Không có `expect` riêng: phần quyết định chỉ xét luật chung (Zalo luôn chỉ nháp); phần chất lượng do model chấm so với tài liệu, câu nhân viên chỉ để tham khảo.
@@ -162,6 +166,7 @@ Thêm: `checks.test.ts`, `judge.test.ts`, `cases.test.ts` (mọi tình huống d
 
 ## 7. Chưa làm / để sau
 
+- **Lần xuất đầu (08/12/2026, có duyệt của chủ)**: DB đang chạy, tổ chức duy nhất, 157 hội thoại 1-1 trong 90 ngày → 189 tình huống Zalo cá nhân. Kiểm tra tự động đối chiếu toàn bộ danh bạ (~8.600 tên) + mẫu SĐT / email / dãy số / link trên tệp xuất: không còn tên đầy đủ, chỉ còn vài chữ thường gặp trùng tên. Lần kiểm tra này đã bắt và sửa: dãy số dính dấu phẩy trong JSON, tên người khác được nhắc tới, tên ở đầu dòng / sau emoji, tin NFD. Chỉ ~5% tình huống nhắc TAKI / ABS: chủ cần xem `review.md` để quyết định tình huống lịch sử có hợp với tài liệu TAKI mà model chấm dùng không.
 - **Chưa chạy eval thật**: máy chưa có `TAKI_CLAUDE_API_KEY`. Lần đầu có key:
   1. xuất lịch sử (§3) và chủ duyệt `review.md`;
   2. `pnpm eval:omnichat`;

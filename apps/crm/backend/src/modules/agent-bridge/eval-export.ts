@@ -37,13 +37,18 @@ const EMAIL = /[\p{L}\p{N}._%+-]+@[\p{L}\p{N}.-]+\.[\p{L}]{2,}/gu;
 const URL_RE = /\b(?:https?:\/\/|www\.)[^\s<>"')]+|\b[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:vn|com|net|org|me|io|link|ly|co)(?:\/[^\s<>"')]*)?/giu;
 /** SĐT Việt Nam: 0xxxxxxxxx / +84 / 84, cho phép cách bằng khoảng trắng, chấm, gạch. */
 const PHONE = /(?<![\p{N}])(?:\+?84|0)(?:[\s.-]?\p{N}){8,10}(?![\p{N}])/gu;
-/** Dãy ≥ 9 chữ số (số tài khoản, CCCD, thẻ) — giá kiểu 12.000.000 / 12000000 vẫn giữ. */
-const LONG_DIGITS = /(?<![\p{N}.,])\p{N}(?:[\s-]?\p{N}){8,}(?![\p{N}.,])/gu;
+/**
+ * Dãy ≥ 9 chữ số liền (cho phép cách bằng khoảng trắng / gạch): số tài khoản, CCCD, thẻ, ID. Không đi qua dấu chấm / phẩy,
+ * nên giá kiểu 12.000.000 hay 1,250,000,000 (mỗi nhóm ≤ 3 chữ số) không bao giờ bị che; 12000000 (8 chữ số) cũng giữ.
+ */
+const LONG_DIGITS = /(?<!\p{N})\p{N}(?:[\s-]?\p{N}){8,}(?!\p{N})/gu;
 const ADDRESS = [
   /(?:số\s*(?:nhà\s*)?)?\p{N}+[a-z]?(?:\/\p{N}+)*\s*,?\s*(?:ngõ|ngách|hẻm|kiệt|đường|phố)\s+[^\n,.;!?]{1,40}/giu,
   /\b(?:ngõ|ngách|hẻm|kiệt)\s+\p{N}+[^\n,.;!?]{0,40}/giu,
 ];
 const HONORIFIC = '(?:anh|chị|chi|em|bạn|cô|chú|bác|dì|cậu|thầy|sếp|a|c|e|ac|ad)';
+/** Chữ đứng trước tên gọi. "tên" / "khách" / "nv" còn bắt phần đuôi tên dài bị che dở ("[tên] Hương", "[tên khách] Hương"). */
+const BEFORE_NAME = new Set(['anh', 'chị', 'chi', 'em', 'bạn', 'cô', 'chú', 'bác', 'dì', 'cậu', 'thầy', 'sếp', 'a', 'c', 'e', 'ac', 'ad', 'là', 'tên', 'gọi', 'khách', 'nv']);
 
 function keepLink(raw: string): boolean {
   const host = raw.replace(/^https?:\/\//i, '').replace(/^www\./i, '').split(/[/?#:]/)[0]!.toLowerCase();
@@ -55,9 +60,87 @@ function cleanName(n: string): string {
   return n.replace(new RegExp(`[^${L}\\s]`, 'gu'), ' ').replace(/\s+/g, ' ').trim();
 }
 
+/**
+ * Danh bạ cả tổ chức (tên khách, nhân viên, nick, tên hiển thị Zalo) — để che cả tên người KHÁC được nhắc trong tin,
+ * không chỉ tên của khách đang chat. Dựng một lần cho cả lần xuất.
+ */
+export interface NameDirectory {
+  /** Tên 2–4 chữ, viết thường, cách nhau một dấu cách. */
+  full: Set<string>;
+  /** Tên gọi (chữ cuối), viết thường. */
+  given: Set<string>;
+}
+
+export function buildDirectory(names: Iterable<string>): NameDirectory {
+  const full = new Set<string>();
+  const given = new Set<string>();
+  for (const raw of names) {
+    const n = cleanName(raw.normalize('NFC')).toLocaleLowerCase('vi');
+    if (n.length < 2 || BRAND_WORDS.test(n)) continue;
+    const parts = n.split(' ');
+    if (parts.length >= 2 && parts.length <= 4) full.add(parts.join(' '));
+    const g = parts.at(-1)!;
+    if (g.length >= 2 && !/^\p{N}+$/u.test(g)) given.add(g);
+  }
+  return { full, given };
+}
+
+const isCap = (w: string) => w[0] !== w[0]!.toLocaleLowerCase('vi');
+/** Họ Việt phổ biến — cụm trùng danh bạ có họ thì chỉ cần chữ đầu viết hoa ("Hạnh nguyễn") vẫn che. */
+const SURNAMES = new Set([
+  'nguyễn', 'trần', 'lê', 'phạm', 'hoàng', 'huỳnh', 'phan', 'vũ', 'võ', 'đặng', 'bùi', 'đỗ', 'hồ', 'ngô', 'dương', 'lý', 'đào', 'đoàn', 'vương',
+  'trịnh', 'trương', 'lâm', 'phùng', 'mai', 'tô', 'tạ', 'cao', 'lương', 'đinh', 'quách', 'kiều', 'lưu', 'thái', 'đàm', 'châu', 'tăng', 'văn', 'la', 'triệu', 'hứa',
+]);
+/** Chữ thường gặp hay đứng sau "em / anh" mà cũng có người đặt làm tên Zalo — không coi là tên gọi. */
+const COMMON_WORDS = new Set([
+  'không', 'chúc', 'cần', 'sáng', 'chiều', 'tối', 'trưa', 'lịch', 'học', 'anh', 'chị', 'em', 'dạ', 'vâng', 'cảm', 'có', 'được', 'đã', 'đang',
+  'sẽ', 'muốn', 'xin', 'gửi', 'hỏi', 'biết', 'thấy', 'nghĩ', 'ok', 'oke', 'vui', 'yêu', 'thương', 'nhớ', 'mới', 'cũng', 'vẫn', 'chưa', 'rồi',
+]);
+
+/**
+ * Che theo danh bạ: cụm 2–4 chữ VIẾT HOA liền nhau trùng một tên trong danh bạ → "[tên]" ("thành công" viết thường giữ,
+ * "Thành Công" có trong danh bạ thì che — thà che thừa; cụm có họ Việt chỉ cần chữ đầu viết hoa: "Hạnh nguyễn"); tên gọi có trong danh bạ, viết hoa, đứng sau anh / chị / em / là /
+ * tên / gọi (cách nhau tối đa 4 ký tự không phải chữ: xuống dòng, dấu câu, emoji) hoặc sau một nhãn đã che → "[tên]". Thuần.
+ */
+function maskDirectory(s: string, dir: NameDirectory): string {
+  const toks = [...s.matchAll(/[\p{L}\p{M}]+/gu)].map((m) => ({ w: m[0], a: m.index!, b: m.index! + m[0].length }));
+  const spans: [number, number][] = [];
+  const gapOk = (k: number) => /^[ \t]+$/.test(s.slice(toks[k]!.b, toks[k + 1]!.a));
+  // Tên gọi: cho phép 1–4 ký tự không phải chữ / số ở giữa (xuống dòng, dấu câu, emoji, "]").
+  const gapLoose = (k: number) => /^[^\p{L}\p{M}\p{N}]{1,4}$/u.test(s.slice(toks[k]!.b, toks[k + 1]!.a));
+  for (let i = 0; i < toks.length; i++) {
+    let done = false;
+    if (isCap(toks[i]!.w)) {
+      for (let n = Math.min(4, toks.length - i); n >= 2 && !done; n--) {
+        const words = toks.slice(i, i + n).map((t) => t.w.toLocaleLowerCase('vi'));
+        const withSurname = words.some((w) => SURNAMES.has(w));
+        let ok = true;
+        for (let k = i; k < i + n - 1 && ok; k++) ok = gapOk(k) && (withSurname || isCap(toks[k + 1]!.w));
+        if (!ok) continue;
+        if (dir.full.has(words.join(' '))) {
+          spans.push([toks[i]!.a, toks[i + n - 1]!.b]);
+          i += n - 1;
+          done = true;
+        }
+      }
+    }
+    if (done || i + 1 >= toks.length) continue;
+    const next = toks[i + 1]!;
+    const nl = next.w.toLocaleLowerCase('vi');
+    if (BEFORE_NAME.has(toks[i]!.w.toLocaleLowerCase('vi')) && gapLoose(i) && isCap(next.w) && dir.given.has(nl) && !COMMON_WORDS.has(nl)) {
+      spans.push([next.a, next.b]);
+      i++;
+    }
+  }
+  let out = s;
+  for (const [a, b] of spans.reverse()) out = `${out.slice(0, a)}[tên]${out.slice(b)}`;
+  return out;
+}
+
 /** Che thông tin cá nhân trong một tin. Thuần. */
-export function anonymizeText(text: string, names: AnonNames): string {
-  let s = text;
+export function anonymizeText(text: string, names: AnonNames, dir?: NameDirectory): string {
+  // NFC: tin Zalo đôi khi dùng dấu tách rời (NFD) → so tên trượt.
+  let s = text.normalize('NFC');
   s = s.replace(EMAIL, '[email]');
   s = s.replace(URL_RE, (m) => (keepLink(m) ? m : '[link]'));
   s = s.replace(PHONE, '[SĐT]');
@@ -89,6 +172,13 @@ export function anonymizeText(text: string, names: AnonNames): string {
       s = s.replace(new RegExp(`(?<![${L}])${escapeRe(g)}(?![${L}])`, 'gu'), '[tên]');
     }
   }
+  if (!dir) return s;
+  // Lặp tới khi ổn định: "anh Mai Hương" → "anh [tên] Hương" → "anh [tên] [tên]".
+  for (let k = 0; k < 4; k++) {
+    const next = maskDirectory(s, dir);
+    if (next === s) break;
+    s = next;
+  }
   return s;
 }
 
@@ -116,6 +206,8 @@ export interface HistConversation {
   channel: EvalChannel;
   names: AnonNames;
   messages: HistMessage[];
+  /** Danh bạ cả tổ chức (buildDirectory) — che cả tên người khác được nhắc tới. */
+  directory?: NameDirectory;
 }
 
 /** Đúng dạng evalCaseSchema của apps/agent/evals/omnichat/cases.ts (source = lich_su). */
@@ -147,9 +239,19 @@ const PLACEHOLDER: Record<string, string> = {
   video: '[video]', link: '[link]', gif: '[ảnh động]', location: '[vị trí]', contact: '[danh thiếp]', call: '[cuộc gọi]',
 };
 
+/** Nội dung là JSON (thẻ, tin đặc biệt của Zalo lưu dạng chữ) — vô ích cho eval và hay chứa ID. */
+function isJson(t: string): boolean {
+  if (!/^[[{]/.test(t)) return false;
+  try { JSON.parse(t); return true; } catch { return false; }
+}
+
+/** Tin là chữ thật (không rỗng, không phải JSON). */
+const isPlainText = (m: HistMessage) => m.contentType === 'text' && !!m.text?.trim() && !isJson(m.text.trim());
+
 /** Tin → chữ để đưa vào tình huống (tin không phải chữ → nhãn). null = bỏ. */
 function asText(m: HistMessage): string | null {
   const t = m.text?.trim();
+  if (t && isJson(t)) return '[tin đặc biệt]';
   if (m.contentType === 'text' || m.contentType === 'link') return t ? t.slice(0, 2000) : null;
   return PLACEHOLDER[m.contentType] ?? (t ? t.slice(0, 2000) : '[tin không phải chữ]');
 }
@@ -168,19 +270,19 @@ export function casesFromConversation(conv: HistConversation, o: BuildOptions = 
   const maxGap = (o.maxReplyGapMinutes ?? 360) * MIN;
   const maxAge = (o.maxContextAgeMinutes ?? 7 * 24 * 60) * MIN;
   const msgs = [...conv.messages].sort((a, b) => a.sentAt.getTime() - b.sentAt.getTime());
-  const anon = (t: string) => anonymizeText(t, conv.names);
+  const anon = (t: string) => anonymizeText(t, conv.names, conv.directory);
 
   const candidates: { at: number; reply: HistMessage[] }[] = [];
   for (let i = 0; i < msgs.length - 1; i++) {
     const m = msgs[i]!;
     const next = msgs[i + 1]!;
-    if (m.from !== 'khach' || m.contentType !== 'text' || (m.text?.trim().length ?? 0) < minChars) continue;
-    if (next.from !== 'nhan_vien' || !next.human || next.contentType !== 'text' || !next.text?.trim()) continue;
+    if (m.from !== 'khach' || !isPlainText(m) || m.text!.trim().length < minChars) continue;
+    if (next.from !== 'nhan_vien' || !next.human || !isPlainText(next)) continue;
     if (next.sentAt.getTime() - m.sentAt.getTime() > maxGap) continue;
     const reply = [next];
     for (let j = i + 2; j < msgs.length; j++) {
       const r = msgs[j]!;
-      if (r.from !== 'nhan_vien' || !r.human || r.contentType !== 'text' || !r.text?.trim()) break;
+      if (r.from !== 'nhan_vien' || !r.human || !isPlainText(r)) break;
       if (r.sentAt.getTime() - reply.at(-1)!.sentAt.getTime() > 15 * MIN) break;
       reply.push(r);
     }

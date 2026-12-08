@@ -12,7 +12,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  casesFromConversation, EVAL_CHANNELS, reviewMarkdown, sampleForReview,
+  buildDirectory, casesFromConversation, EVAL_CHANNELS, reviewMarkdown, sampleForReview,
   type EvalChannel, type HistConversation, type HistMessage,
 } from './eval-export.js';
 
@@ -79,6 +79,14 @@ const convs = await prisma.conversation.findMany({
 const staff = await prisma.user.findMany({ where: { orgId }, select: { fullName: true } });
 const nicks = await prisma.zaloAccount.findMany({ where: { orgId }, select: { displayName: true } });
 const staffNames = [...staff.map((u) => u.fullName), ...nicks.map((n) => n.displayName ?? '')].filter(Boolean);
+// Danh bạ cả tổ chức: che cả tên người khác được nhắc trong tin (không chỉ tên khách của hội thoại).
+const book = await prisma.contact.findMany({ where: { orgId }, select: { fullName: true, crmName: true, zaloUsername: true } });
+const senders = await prisma.message.findMany({
+  where: { conversation: { orgId }, senderName: { not: null } }, distinct: ['senderName'], select: { senderName: true }, take: 20_000,
+});
+const directory = buildDirectory([
+  ...book.flatMap((c) => [c.fullName, c.crmName, c.zaloUsername]), ...staffNames, ...senders.map((m) => m.senderName),
+].filter((x): x is string => !!x));
 
 let skippedPrivacy = 0;
 const all = convs.flatMap((c) => {
@@ -97,7 +105,7 @@ const all = convs.flatMap((c) => {
     };
   });
   const conv: HistConversation = {
-    id: c.id, channel, messages,
+    id: c.id, channel, messages, directory,
     names: {
       contact: [c.contact?.fullName, c.contact?.crmName, c.contact?.zaloUsername, ...c.messages.filter((m) => m.senderType === 'contact').map((m) => m.senderName)]
         .filter((x): x is string => !!x),
