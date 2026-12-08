@@ -13,6 +13,7 @@
  *   PUT  /api/v1/ai-settings              cài đặt chung (bật, chạy bóng, giờ, trần chi tiêu, danh sách cấm…)
  *   PUT  /api/v1/ai-settings/autonomy     { threshold?, cells?: [{ channelAccountId, intent, autoSend }] }
  *   PUT  /api/v1/ai-settings/zalo-draft   { channelAccountId, omnichat } — nháp Zalo 1-1 của nick do AI mới / AI cũ soạn (bước 13)
+ *   GET  /api/v1/ai-settings/shadow-report?days=7   chạy bóng, đối soát "mỗi tin khách đúng 1 lượt AI", cổng GĐ 4 (bước 14)
  */
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import type { Server } from 'socket.io';
@@ -23,6 +24,7 @@ import { AgentBridgeError } from './agent-bridge.js';
 import type { StaffUser } from './agent-handoff.js';
 import { getAiSettings, updateAiSettings, updateAutonomy } from './ai-settings.js';
 import { setZaloDraftOwner } from './ai-ownership.js';
+import { getShadowReport } from './shadow-report.js';
 import { handoffCandidates, requestAssist, saveAppointmentDraft, saveOrderDraft, staffHandoff } from './assistant.js';
 
 const ID = /^[0-9a-f-]{36}$/i;
@@ -94,6 +96,13 @@ export async function assistantRoutes(app: FastifyInstance): Promise<void> {
       return await getAiSettings(user);
     } catch (err) {
       return fail(reply, err, 'đổi AI soạn nháp Zalo');
+    }
+  });
+  app.get<{ Querystring: { days?: string } }>('/api/v1/ai-settings/shadow-report', admin, async (request, reply) => {
+    try {
+      return await getShadowReport(request.user! as StaffUser, request.query?.days);
+    } catch (err) {
+      return fail(reply, err, 'lập báo cáo chạy bóng');
     }
   });
 }

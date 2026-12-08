@@ -49,10 +49,23 @@ const runtime = startOmnichat({
 });
 console.log(`✅ Bộ AI chat khách: bus ${busUrl.replace(/\/\/.*@/, "//*:*@")} · ZL CRM ${crmUrl} · model ${fake ? "GIẢ (bản thử)" : "Claude API"} · gom tin ${debounceMs / 1000}s · tra đơn Pancake ${pancake ? "bật" : "tắt"}`);
 
+// Bước 14: Redis của bus mất thì runtime.close() có thể treo mãi (BullMQ chờ kết nối) → SIGTERM không tắt được process.
+// Cho tối đa 10 giây để xong lượt đang chạy, quá thì thoát luôn (job chưa xong vẫn nằm trong hàng đợi bền, bật lại chạy tiếp).
+let stopping = false;
 const shutdown = async () => {
-  await runtime.close();
-  redis.disconnect();
-  process.exit(0);
+  if (stopping) process.exit(1);
+  stopping = true;
+  const force = setTimeout(() => {
+    console.error("⚠️ Bộ AI chat khách: đóng hàng đợi quá 10 giây (bus mất kết nối?) — thoát luôn.");
+    process.exit(1);
+  }, 10_000);
+  force.unref();
+  try {
+    await runtime.close();
+  } finally {
+    redis.disconnect();
+    process.exit(0);
+  }
 };
 process.on("SIGINT", shutdown);
 process.on("SIGTERM", shutdown);

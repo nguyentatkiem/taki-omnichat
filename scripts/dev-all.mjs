@@ -12,6 +12,9 @@
 //   4. Agentic AI + ZL CRM (`pnpm dev` trong apps/agent: 8787/5173 + 3000/5174, Postgres 5434)
 //      Bỏ qua bước 4 nếu cổng đang có hệ thống khác chạy (vd bản thật ở ~/TAKI-Agentic-AI)
 //      hoặc thiếu apps/agent/.env, apps/crm/backend/.env, node_modules.
+//   5. GĐ 3: Bộ AI chat khách (`pnpm omnichat` trong apps/agent) — chỉ bật CÙNG bước 4 (không bao giờ bám vào hệ thống khác
+//      đang chạy) và khi apps/agent/.env có CHANNEL_BUS_REDIS_URL + OPC_INTERNAL_TOKEN + (TAKI_CLAUDE_API_KEY hoặc
+//      OMNICHAT_FAKE_MODEL=1). Bộ AI tắt trong Cài đặt AI (mặc định) thì process chạy nhưng không làm gì.
 // Ctrl+C dừng bước 3–4; Chatwoot/Redis vẫn chạy nền tới khi gọi `stop`.
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
@@ -53,7 +56,24 @@ async function status() {
   const miss = gw ? need.filter((k) => !gw.has(k)) : need;
   console.log(miss.length ? `⚪️ Chatwoot ↔ Gateway: chưa nối (thiếu ${miss.join(', ')} trong apps/gateway/.env)` : '🟢 Chatwoot ↔ Gateway: đã cấu hình');
   console.log('   Kiểm chat.takiuni.com chỉ mở đường cho khách: infra/chatwoot/check-public.sh');
+  // GĐ 3: bộ AI chat khách (process riêng, không mở cổng) — chỉ xem tên biến
+  const ag = envKeys(p('apps/agent/.env'));
+  const om = omnichatEnv(ag);
+  console.log(`${omnichatRunning() ? '🟢' : '⚪️'} Bộ AI chat khách (pnpm omnichat): ${omnichatRunning() ? 'đang chạy' : 'không chạy'}${om.ok ? (om.fake ? ' · cấu hình: model GIẢ' : ' · cấu hình: Claude API') : ` · thiếu ${om.miss.join(', ')} trong apps/agent/.env`}`);
+  console.log('   Báo cáo chạy bóng + đối soát "mỗi tin khách đúng 1 lượt AI": trang Cài đặt AI → Chạy bóng & cổng GĐ 4');
+  console.log('   (hoặc trong apps/crm/backend: npx tsx src/modules/agent-bridge/shadow-report-cli.ts --days 7)');
 }
+
+/** Bộ AI chat khách có đủ biến để chạy không (chỉ tên biến; OMNICHAT_FAKE_MODEL đọc giá trị vì không phải bí mật). */
+function omnichatEnv(keys) {
+  const need = ['CHANNEL_BUS_REDIS_URL', 'OPC_INTERNAL_TOKEN'];
+  const miss = keys ? need.filter((k) => !keys.has(k)) : need;
+  const env = existsSync(p('apps/agent/.env')) ? readFileSync(p('apps/agent/.env'), 'utf8') : '';
+  const fake = /^OMNICHAT_FAKE_MODEL=["']?1["']?\s*$/m.test(env);
+  if (!fake && !keys?.has('TAKI_CLAUDE_API_KEY')) miss.push('TAKI_CLAUDE_API_KEY (hoặc OMNICHAT_FAKE_MODEL=1)');
+  return { ok: !miss.length, miss, fake };
+}
+const omnichatRunning = () => spawnSync('pgrep', ['-f', 'packages/omnichat/src/main.ts'], { stdio: 'ignore' }).status === 0;
 
 async function start() {
   // Docker (Chatwoot + Redis bus) bật song song, KHÔNG chặn phần Node: vừa khởi động máy thì Docker Desktop
@@ -105,6 +125,11 @@ async function start() {
   } else {
     console.log('\n▶︎ Agentic AI + ZL CRM (pnpm dev) — Ctrl+C để dừng\n');
     run('Agentic AI + ZL CRM', ['dev'], agent);
+    // 5. GĐ 3: bộ AI chat khách — cùng ZL CRM của repo này, không bao giờ bám vào hệ thống khác
+    const om = omnichatEnv(envKeys(p('apps/agent/.env')));
+    if (omnichatRunning()) console.log('ℹ️  Bộ AI chat khách đã chạy — không bật thêm.');
+    else if (!om.ok) console.log(`ℹ️  Chưa bật bộ AI chat khách — thiếu ${om.miss.join(', ')} trong apps/agent/.env (xem .env.example, phần TAKI OmniChat)`);
+    else { console.log(`▶︎ Bộ AI chat khách (pnpm omnichat${om.fake ? ', model GIẢ' : ''})`); run('Bộ AI chat khách', ['omnichat'], agent); }
   }
   if (children.length) { console.log('   (Ctrl+C để dừng Gateway / Agentic AI / ZL CRM)'); return; }
   console.log('');

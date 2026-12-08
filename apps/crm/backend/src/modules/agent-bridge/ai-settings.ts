@@ -95,7 +95,7 @@ export function evalOf(details: unknown, createdAt: Date): EvalSummary | null {
   };
 }
 
-async function latestEval(db: Db, orgId: string): Promise<EvalSummary | null> {
+export async function latestEval(db: Db, orgId: string): Promise<EvalSummary | null> {
   const row = await db.activityLog.findFirst({ where: { orgId, action: EVAL_ACTION }, orderBy: { createdAt: 'desc' }, select: { details: true, createdAt: true } });
   return row ? evalOf(row.details, row.createdAt) : null;
 }

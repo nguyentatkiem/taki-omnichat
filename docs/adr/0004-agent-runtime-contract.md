@@ -154,6 +154,12 @@ Diễn tập trên bản sao DB thật (483 hội thoại, 15.154 tin, 4.357 kh�
 - `GET /context`: hội thoại Zalo cá nhân mà nick chưa chuyển sang bộ AI mới (cờ `channel_accounts.config.omnichat.zaloDraft`, hoặc AI chưa bật thật) → `policy.shadowMode = true`: bộ AI chỉ chạy bóng, AI cũ của ZL CRM soạn nháp. Hợp đồng không đổi dạng.
 - Gateway `/chatwoot/inboxes`: inbox Messenger có thêm `pageId`.
 
-## 14. Để các bước sau
+## 14. Bước 14 (ADR 0016): chạy bóng, đối soát, cổng GĐ 4
 
-- Bước 14 trở đi theo `docs/plans/GD3.md`.
+- Không đổi hợp đồng. Báo cáo chỉ ĐỌC những gì hợp đồng đã ghi: `agent_runs` (`message_id` = tin kích hoạt, `shadow`, `status`, `cost_usd`, `latency_ms`, `guardrail_hits`), `messages` (`origin`, `agent_run_id`).
+- Hệ quả cho bộ AI: **mọi** tin khách lúc AI bật phải để lại ít nhất một lượt (kể cả `skipped` có lý do), trừ khi người đã trả lời trước. Thiếu là lỗi, đối soát báo đỏ.
+- `GET /api/v1/ai-settings/shadow-report?days=` (owner / admin) và `shadow-report-cli.ts`.
+
+## 15. Để sau GĐ 3
+
+- Theo `docs/plans/GD3-BAO-CAO.md` mục "Để sau".

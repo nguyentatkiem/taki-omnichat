@@ -3,7 +3,8 @@
      ngưỡng tự tin, giờ hoạt động & chuyển người, danh sách cấm, chất lượng (eval gần nhất) và chi tiêu hôm nay / tháng này.
      Bật tự gửi: chỉ chủ tài khoản, kênh phải qua eval ≥ 85% (≤ 30 ngày) + chạy bóng ≥ 7 ngày / 10 lượt. Zalo cá nhân luôn chỉ nháp.
      Backend: agent-bridge/ai-settings.ts. ADR 0013.
-     Bước 13 (ADR 0015): mỗi nick Zalo chọn AI soạn nháp 1-1 (AI cũ / bộ AI mới); "Chất lượng" có số lần hai AI cùng soạn. -->
+     Bước 13 (ADR 0015): mỗi nick Zalo chọn AI soạn nháp 1-1 (AI cũ / bộ AI mới); "Chất lượng" có số lần hai AI cùng soạn.
+     Bước 14 (ADR 0016): mục "Chạy bóng & cổng GĐ 4" — ShadowReportPanel.vue. -->
 <template>
   <div class="ais">
     <header class="ais-head">
@@ -209,6 +210,9 @@
             <button class="btn primary" :disabled="savingGeneral" @click="saveGeneral(['bannedPhrases'])">{{ savingGeneral ? 'Đang lưu…' : 'Lưu danh sách' }}</button></div>
         </section>
 
+        <!-- ── Chạy bóng, đối soát, cổng GĐ 4 (bước 14) ── -->
+        <ShadowReportPanel v-if="section === 'shadow'" />
+
         <!-- ── Chất lượng & chi tiêu ── -->
         <section v-if="section === 'quality'" aria-label="Chất lượng và chi tiêu" class="card">
           <h3>AI tuần này (7 ngày, không tính chạy bóng)</h3>
@@ -257,6 +261,7 @@ import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
 import { api } from '@/api';
 import { apiErrorText, onAiEvent } from '@/composables/use-ai-handling';
 import { useToast } from '@/composables/use-toast';
+import ShadowReportPanel from './ShadowReportPanel.vue';
 
 interface Channel {
   id: string; type: string; label: string; displayName: string | null; status: string; autonomyLevel: number;
@@ -294,6 +299,7 @@ const SECTIONS = [
   { id: 'hours', icon: '🕘', label: 'Giờ hoạt động & chuyển người' },
   { id: 'banned', icon: '⛔', label: 'Danh sách cấm' },
   { id: 'quality', icon: '📈', label: 'Chất lượng & chi tiêu' },
+  { id: 'shadow', icon: '🌓', label: 'Chạy bóng & cổng GĐ 4' },
 ] as const;
 type SectionId = (typeof SECTIONS)[number]['id'];
 
