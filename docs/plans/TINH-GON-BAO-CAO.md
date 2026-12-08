@@ -1,0 +1,65 @@
+# Báo cáo tinh gọn TAKI OmniChat · 09/12/2026
+
+Nhánh `tinh-gon`, **chưa push**. 19 commit từ `5278959` (lô 1a) tới `810eec5` (lô 5a).
+Mục tiêu Sếp chốt: gom chat mọi kênh về một nơi, một não AI, chỉ giữ **Chat · Flow · Não · AI Agent chat · CRM nhỏ**, giao diện theo 12 ảnh B1–B9 (`docs/design/ui/`).
+
+## 1. Kết luận
+
+- Giao diện đã theo đủ 12 ảnh: màn Chat 3 cột (B1–B4), Cài đặt AI (B5), Kênh kết nối (B6), điện thoại (B7), khung chat website ở dạng xem trước (B8), Báo cáo (B9). Có chế độ sáng và tối.
+- Phần thừa đã cắt (lô 1): nền marketing `apps/agent`, các trang và module không thuộc 5 khối.
+- Mới thêm phần chạy thật tới não AI: **Giọng thương hiệu** (Cài đặt AI → não AI) và **Báo cáo số thật** (API mới).
+- AI **chưa chạy với tài khoản thật lần nào**: thiếu key Claude, Zalo chưa quét QR, Chatwoot chưa có admin. Đây là việc của Sếp (mục 4).
+
+## 2. Đã làm theo lô
+
+| Lô | Commit | Nội dung |
+|---|---|---|
+| 1a, 1b | `5278959`, `df0bbf3` | Tách não AI ra `apps/brain`; bỏ `apps/agent` marketing; cắt trang và module thừa |
+| 2 → 2e | `3fa559e` … `0dce1c8` | Nền thiết kế (màu, phông Be Vietnam Pro cục bộ, sáng/tối); vỏ thanh icon trái; màn Chat B1; thẻ chuyển người B3 + giao việc; ngăn "Vì sao AI trả lời vậy" B4; seed demo |
+| 3a | `6325e6b` | Cài đặt AI theo B5 (menu riêng, mức tự chủ theo kênh × loại câu hỏi, chất lượng AI); Kho tri thức nằm trong Cài đặt AI; Kênh kết nối theo B6 |
+| 3b | `e2c4053` | Giọng thương hiệu: CSDL → hợp đồng → não AI. Chỉ là văn phong, không phải nguồn sự thật (giá ghi trong giọng vẫn bị chặn) |
+| 4a | `5332900` | Báo cáo B9 bằng số thật: hội thoại theo kênh, tỉ lệ AI tự xử lý, phản hồi đầu, đơn chốt từ chat, nhân viên, lý do chuyển người. Có mục "Cách tính" |
+| 4b | `2c8d290` | Điện thoại B7: dùng chung logic bản máy tính, khung chat toàn màn, tấm Hồ sơ khách; tin lúc mất mạng tự gửi lại; PWA mang tên TAKI OmniChat |
+| 4c | `10d538f` | Khung xem trước chat website B8 + `docs/guides/CHAT-WEB-WIDGET.md` |
+| 5a | `810eec5` | Bỏ tên ZaloCRM còn lộ ra người dùng (trang đăng nhập…). Dòng ghi công Apache 2.0 vẫn giữ ở Báo cáo + NOTICE |
+
+## 3. Kiểm thử lần cuối (09/12/2026)
+
+| Phần | Kết quả |
+|---|---|
+| `apps/crm/backend` | 781/781 đạt, `tsc` sạch |
+| `apps/brain` (não AI) | 260 đạt, 3 bỏ qua (cần Redis thật) |
+| `packages/channel-sdk` | 108/108 |
+| `apps/gateway` | 34/34 |
+| `packages/adapters/chatwoot` | 21/21 |
+| `apps/crm/frontend` | `vue-tsc` sạch, `npm run build` đạt; kiểm bằng trình duyệt ở 1440×900 và 375×812, sáng và tối |
+
+Ghi chú: 1 test `profile-media` chập chờn khi chạy cả bộ song song (chạy riêng 3 lần đều đạt, chạy lại cả bộ đạt). 1 test `assist` hỏng sau nửa đêm do phụ thuộc giờ thật, đã sửa trong lô 3b.
+
+## 4. Việc chỉ Sếp làm được (để bật thật)
+
+1. **Key Claude**: đã tạo sẵn `apps/brain/.env` (không commit), Sếp dán key vào dòng `TAKI_CLAUDE_API_KEY=`, không dán vào chat. Cùng lúc cần đặt `OPC_INTERNAL_TOKEN` (giống ở backend) và một Redis riêng cho `CHANNEL_BUS_REDIS_URL` (không dùng Redis cổng 6380 của ZL CRM bản dmman).
+2. **Quét QR Zalo** cho nick bán hàng.
+3. **Tạo admin Chatwoot**, rồi đặt widget theo `docs/guides/CHAT-WEB-WIDGET.md`.
+4. **Nộp duyệt Meta** (Messenger + Instagram) theo `docs/guides/META-NOP-DUYET.md`.
+5. **Đổi key `zcrm_…` và JWT đã lộ** từ trước.
+6. **Làm rõ giấy phép ZL CRM** (Apache 2.0 hay AGPL-3.0) theo `docs/GIAY-PHEP-ZL-CRM.md`, trước khi bán cho doanh nghiệp khác.
+7. **Mở địa chỉ chat công khai** ra internet (chỉ các đường dẫn widget, ADR 0003).
+8. **Chốt bảng giá**: Kho tri thức demo để trống bảng giá có chủ đích; AI sẽ chặn mọi câu có giá cho tới khi có bảng giá thật.
+
+## 5. Khoảng trống còn lại (đã biết, chưa làm)
+
+| Chỗ | Vì sao chưa làm | Cách làm |
+|---|---|---|
+| Nhãn "✦ Trợ lý AI" riêng trong widget website | Mọi tin gửi qua một token Chatwoot; cần Chatwoot chạy thật để thử | Thêm `origin` vào `SendRequest`, token Agent Bot riêng cho tin AI |
+| 3 nút gợi ý trong widget (B8) | Cần kiểu tin `input_select` và nội dung Sếp duyệt | Như trên, sau khi có Chatwoot |
+| Service worker PWA | Tắt từ gốc vì `vite-plugin-pwa` chưa hợp Vite 8 | Cài lên màn hình chính vẫn được (manifest + biểu tượng); chế độ offline đầy đủ chờ plugin |
+| Lịch hẹn trên thanh dưới điện thoại | B7 chỉ có 4 mục (Chat, Khách hàng, Báo cáo, Tôi) | Vẫn đặt lịch được trong tấm Hồ sơ khách → Trợ lý AI |
+| AI nháp cũ `ai/auto-reply` | Đã có cơ chế "mỗi tin khách chỉ một AI lo" (GĐ3 bước 13), chọn ở Cài đặt AI theo từng nick Zalo | Xoá hẳn AI cũ khi não mới chạy thật ổn qua chạy bóng |
+| Báo cáo: "Phản hồi TB" của nhân viên | Là **trung vị** (ít bị vài ca để quá đêm kéo lệch), không phải trung bình cộng | Ghi rõ ở mục "Cách tính" trên trang |
+
+## 6. Chạy bản demo trên máy
+
+- Backend cổng 3300, frontend cổng 5310, CSDL Docker `omnichat-demo-db` cổng 5610.
+- Nạp lại dữ liệu mẫu (chỉ chạy được trên CSDL có chữ `demo`): `cd apps/crm/backend && npx tsx --env-file=.env src/dev/seed-demo-cli.ts`.
+- Tài khoản demo ở `DEMO-LOCAL.txt` (không commit).
