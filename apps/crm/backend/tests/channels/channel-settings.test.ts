@@ -34,6 +34,9 @@ function makeDb(rows: Row[] = []) {
     conversation: {
       groupBy: vi.fn(async () => [{ channelAccountId: 'ca-web', _count: { _all: 4 }, _max: { lastMessageAt: new Date('2026-12-07T09:00:00Z') } }]),
     },
+    agentIntentPolicy: {
+      groupBy: vi.fn(async () => [{ channelAccountId: 'ca-web', _count: { _all: 2 } }]),
+    },
   };
   return { db, rows };
 }
@@ -126,14 +129,14 @@ describe('listChannels', () => {
       row({ id: 'z1', type: 'zalo_personal', zaloAccount: { status: 'connected', archivedAt: null } }),
       row({ id: 'z2', type: 'zalo_personal', zaloAccount: { status: 'disconnected', archivedAt: null } }),
       row({ id: 'z3', type: 'zalo_personal', status: 'archived', zaloAccount: { status: 'connected', archivedAt: new Date() } }),
-      row({ id: 'ca-web', externalAccountId: 'chatwoot:1:inbox:3', displayName: 'taki.vn', config: { chatwoot: { inboxId: 3, chatwootChannel: 'Channel::WebWidget', reauthorizationRequired: false, widget, syncedAt: 'x' } } }),
+      row({ id: 'ca-web', autonomyLevel: 1, externalAccountId: 'chatwoot:1:inbox:3', displayName: 'taki.vn', config: { chatwoot: { inboxId: 3, chatwootChannel: 'Channel::WebWidget', reauthorizationRequired: false, widget, syncedAt: 'x' } } }),
     ]);
     const f = gw({ '/health': { status: 200, body: { ok: true, adapters: { zalo_personal: 'ok', webchat: 'ok' } } } });
     const r = await listChannels('org-1', deps(db, f));
     expect(r.health).toEqual({ gateway: 'up', chatwoot: 'ok' });
     expect(r.zalo).toEqual({ total: 2, connected: 1, autonomyLevel: 0 });
     expect(r.accounts).toHaveLength(1);
-    expect(r.accounts[0]).toMatchObject({ id: 'ca-web', label: 'Chat web', source: 'chatwoot', inboxId: 3, conversationCount: 4 });
+    expect(r.accounts[0]).toMatchObject({ id: 'ca-web', label: 'Chat web', source: 'chatwoot', inboxId: 3, conversationCount: 4, autoIntents: 2 });
     expect(r.accounts[0]!.widget!.embedCode).toContain("websiteToken: 'wTok123'");
     expect(r.publicChat).toEqual({ url: 'https://chat.takiuni.com', ready: true });
   });

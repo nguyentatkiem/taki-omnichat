@@ -90,11 +90,12 @@ const routes = [
       { path: 'crm/scoring',     name: 'Settings.Scoring',     component: () => import('@/views/ScoringSettingsView.vue') },
       { path: 'crm/auto-reply',  name: 'Settings.AutoReply',   component: () => import('@/views/settings/AutoReplySettingsView.vue') },
       { path: 'crm/group-auto-reply', name: 'Settings.GroupAutoReply', component: () => import('@/views/settings/GroupAutoReplySettingsView.vue') },
-      { path: 'crm/knowledge',   name: 'Settings.Knowledge',   component: () => import('@/views/settings/knowledge/KnowledgeView.vue') },
-      { path: 'crm/ai',          name: 'Settings.Ai',          component: () => import('@/views/settings/ai/AiSettingsView.vue') },
+      // Lô 3 (ảnh B5): Kho tri thức nằm trong trang Cài đặt AI (mục "Kho tri thức"); đường cũ chuyển sang đó.
+      { path: 'crm/knowledge',   name: 'Settings.Knowledge',   redirect: { path: '/settings/crm/ai', query: { muc: 'knowledge' } } },
+      { path: 'crm/ai',          name: 'Settings.Ai',          component: () => import('@/views/settings/ai/AiSettingsView.vue'), meta: { standalone: true } },
 
       // 🔌 Channels & Integrations
-      { path: 'channels/overview',     name: 'Settings.Channels',     component: () => import('@/views/settings/channels/ChannelsView.vue') },
+      { path: 'channels/overview',     name: 'Settings.Channels',     component: () => import('@/views/settings/channels/ChannelsView.vue'), meta: { standalone: true } },
       { path: 'channels/zalo',         name: 'Settings.ZaloAccounts', component: () => import('@/views/ZaloAccountsView.vue') },
       { path: 'channels/facebook',     name: 'Settings.Facebook',     component: () => import('@/views/settings/channels/FacebookChannelView.vue') },
       { path: 'channels/integrations', name: 'Settings.Integrations', component: () => import('@/views/IntegrationsView.vue') },

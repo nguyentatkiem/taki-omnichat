@@ -2,11 +2,11 @@
      Cổng sang GĐ 4 · đối soát "mỗi tin khách đúng 1 lượt AI" · nháp bóng so với câu nhân viên · an toàn · tiền thật theo ngày.
      Backend: agent-bridge/shadow-report.ts (GET /api/v1/ai-settings/shadow-report?days=). Chỉ owner / admin. -->
 <template>
-  <section aria-label="Chạy bóng và cổng GĐ 4" class="srp">
+  <section aria-label="Chạy bóng và điều kiện bật thật" class="srp">
     <div class="card">
       <div class="head">
         <div>
-          <h3>Cổng sang GĐ 4</h3>
+          <h3>Điều kiện trước khi cho AI tự gửi thật</h3>
           <p class="muted sm">Đủ cả 6 điều kiện mới sang giai đoạn sau. Số liệu đọc thẳng từ tin thật trong ZL CRM.</p>
         </div>
         <label class="days">Khoảng
@@ -161,34 +161,34 @@ onMounted(load);
 
 <style scoped>
 .srp { display: flex; flex-direction: column; gap: 14px; }
-.card { background: #fff; border: 1px solid #e5e7eb; border-radius: 12px; padding: 14px 16px; }
+.card { background: var(--omni-surface); border: 1px solid var(--omni-border); border-radius: 12px; padding: 14px 16px; }
 .card h3 { margin: 0 0 6px; font-size: 14.5px; font-weight: 700; }
 .card p { margin: 0 0 10px; line-height: 1.5; }
 .head { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; }
 .days { display: flex; align-items: center; gap: 6px; font-weight: 600; white-space: nowrap; }
-.inp { border: 1px solid #d1d5db; border-radius: 7px; padding: 5px 8px; font: inherit; background: #fff; }
-.muted { color: #6b7280; }
+.inp { border: 1px solid var(--omni-border); border-radius: 7px; padding: 5px 8px; font: inherit; background: var(--omni-surface); }
+.muted { color: var(--omni-text-2); }
 .sm { font-size: 12px; }
 .mt { margin-top: 10px !important; }
-.red { color: #b91c1c; }
-.alert.bad { background: #fef2f2; color: #b91c1c; border-radius: 10px; padding: 9px 12px; }
+.red { color: var(--omni-danger); }
+.alert.bad { background: var(--omni-danger-soft); color: var(--omni-danger); border-radius: 10px; padding: 9px 12px; }
 .link { border: none; background: none; color: inherit; text-decoration: underline; cursor: pointer; font: inherit; font-weight: 600; }
 .gate { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
-.gate li { display: flex; gap: 10px; align-items: flex-start; padding: 8px 10px; border-radius: 9px; background: #f9fafb; }
-.gate li.ok { background: #ecfdf5; }
-.gate li.tay { background: #eff6ff; }
+.gate li { display: flex; gap: 10px; align-items: flex-start; padding: 8px 10px; border-radius: 9px; background: var(--omni-surface-2); }
+.gate li.ok { background: var(--omni-success-soft); }
+.gate li.tay { background: var(--omni-info-soft); }
 .gate li div { display: flex; flex-direction: column; gap: 2px; }
 .gi { font-size: 16px; line-height: 1.2; }
 .stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 8px; margin-bottom: 10px; }
-.stats div { background: #f9fafb; border-radius: 9px; padding: 8px 10px; display: flex; flex-direction: column; }
+.stats div { background: var(--omni-surface-2); border-radius: 9px; padding: 8px 10px; display: flex; flex-direction: column; }
 .stats b { font-size: 18px; }
 .stats small { font-size: 12px; font-weight: 600; }
-.stats span { font-size: 11.5px; color: #6b7280; }
-.stats div.bad { background: #fef2f2; color: #b91c1c; }
+.stats span { font-size: 11.5px; color: var(--omni-text-2); }
+.stats div.bad { background: var(--omni-danger-soft); color: var(--omni-danger); }
 .tbl { border-collapse: collapse; width: 100%; font-size: 12.5px; margin-bottom: 8px; }
-.tbl th, .tbl td { border-bottom: 1px solid #f1f5f9; padding: 5px 6px; text-align: right; }
+.tbl th, .tbl td { border-bottom: 1px solid var(--omni-border); padding: 5px 6px; text-align: right; }
 .tbl th:first-child, .tbl td:first-child { text-align: left; }
-.tbl th { color: #4b5563; background: #f9fafb; font-size: 11.5px; }
+.tbl th { color: var(--omni-text-2); background: var(--omni-surface-2); font-size: 11.5px; }
 .split { display: flex; height: 10px; border-radius: 999px; overflow: hidden; gap: 2px; margin: 4px 0 6px; }
 .split i { display: block; min-width: 0; }
 .s1 { background: #7c3aed; }
@@ -196,17 +196,17 @@ onMounted(load);
 .s3 { background: #94a3b8; }
 .legend { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
 .k { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-left: 6px; }
-.samples summary { cursor: pointer; font-weight: 600; color: #5b21b6; margin: 4px 0; }
-.pair { border-top: 1px solid #f1f5f9; padding: 8px 0; display: flex; flex-direction: column; gap: 4px; }
+.samples summary { cursor: pointer; font-weight: 600; color: var(--omni-ai-text); margin: 4px 0; }
+.pair { border-top: 1px solid var(--omni-border); padding: 8px 0; display: flex; flex-direction: column; gap: 4px; }
 .bub { border-radius: 9px; padding: 6px 9px; font-size: 12.5px; line-height: 1.45; white-space: pre-wrap; }
 .bub b { font-size: 11px; margin-right: 6px; }
-.bub.ai { background: #f5f3ff; }
-.bub.hu { background: #f9fafb; }
-.chip { display: inline-block; background: #f3f4f6; border-radius: 999px; padding: 2px 8px; margin: 2px 4px 0 0; color: #374151; }
+.bub.ai { background: var(--omni-ai-soft); }
+.bub.hu { background: var(--omni-surface-2); }
+.chip { display: inline-block; background: var(--omni-surface-2); border-radius: 999px; padding: 2px 8px; margin: 2px 4px 0 0; color: var(--omni-text); }
 .bars { display: flex; align-items: flex-end; gap: 4px; height: 110px; margin: 6px 0 8px; }
 .bar-col { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; gap: 3px; min-width: 0; }
 .bar-col i { display: block; width: 70%; max-width: 26px; background: #7c3aed; border-radius: 4px 4px 0 0; }
 .bar-col i.hot { background: #dc2626; }
-.bar-col span { font-size: 10.5px; color: #6b7280; }
-a { color: #5b21b6; }
+.bar-col span { font-size: 10.5px; color: var(--omni-text-2); }
+a { color: var(--omni-ai-text); }
 </style>

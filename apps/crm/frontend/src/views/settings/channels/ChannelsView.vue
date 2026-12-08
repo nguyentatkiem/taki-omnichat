@@ -9,16 +9,16 @@
         <h2 class="chv-title">Kênh kết nối</h2>
         <p class="chv-desc">Quản lý các tài khoản nhận và gửi tin nhắn.</p>
         <div v-if="data" class="chv-health" aria-label="Tình trạng hệ thống kênh">
-          <span class="hp" :class="data.health.gateway === 'up' ? 'ok' : 'bad'">
-            <i></i>Gateway: {{ data.health.gateway === 'up' ? 'đang chạy' : 'không chạy' }}
+          <span class="hp" :class="data.health.gateway === 'up' ? 'ok' : 'bad'" title="Gateway: máy chủ nhận và gửi tin của mọi kênh">
+            <i></i>Máy nhận tin: {{ data.health.gateway === 'up' ? 'đang chạy' : 'đang tắt' }}
           </span>
-          <span class="hp" :class="chatwootHealth.cls"><i></i>Chatwoot: {{ chatwootHealth.text }}</span>
+          <span class="hp" :class="chatwootHealth.cls" title="Chatwoot: hộp thư chạy ẩn cho Chat web, Messenger, Instagram"><i></i>Hộp thư web và Meta: {{ chatwootHealth.text }}</span>
         </div>
       </div>
       <div class="chv-actions">
         <button class="btn" :disabled="syncing || loading" @click="sync">
           <span v-if="syncing" class="spin" aria-hidden="true"></span>
-          {{ syncing ? 'Đang đồng bộ…' : 'Đồng bộ từ Chatwoot' }}
+          {{ syncing ? 'Đang đồng bộ…' : 'Đồng bộ kênh' }}
         </button>
         <button class="btn primary" @click="openAdd(null)">+ Thêm kênh</button>
       </div>
@@ -55,7 +55,7 @@
           <p class="card-meta">
             {{ a.conversationCount }} hội thoại<template v-if="a.lastMessageAt"> · tin gần nhất {{ ago(a.lastMessageAt) }}</template>
           </p>
-          <p class="card-ai" title="Giai đoạn 3 mới bật AI trả lời; hiện chỉ hiển thị">✦ AI: {{ autonomyText(a.autonomyLevel) }}</p>
+          <router-link class="card-ai" to="/settings/crm/ai" title="Đổi ở Cài đặt AI → Mức tự chủ">✦ AI: {{ aiText(a) }}</router-link>
         </article>
 
         <!-- Kênh lõi GĐ 2 chưa có -->
@@ -70,7 +70,7 @@
         </article>
 
         <!-- Kênh các giai đoạn sau -->
-        <article v-for="t in COMING" :key="t" class="card later">
+        <article v-for="t in comingShown" :key="t" class="card later">
           <div class="logo" :style="{ background: meta(t).background }">{{ meta(t).glyph }}</div>
           <h3 class="card-title">{{ meta(t).title }}</h3>
           <p class="card-sub">&nbsp;</p>
@@ -88,7 +88,7 @@
         </div>
 
         <div v-if="!widget" class="web-empty">
-          Chưa có kênh chat web. Tạo hộp thư loại <b>Website</b> trong Chatwoot rồi bấm <b>Đồng bộ từ Chatwoot</b>.
+          Chưa có kênh chat web có mã nhúng. Tạo hộp thư loại <b>Website</b> rồi bấm <b>Đồng bộ kênh</b>.
           <button class="link" @click="openAdd('webchat')">Xem cách làm</button>
         </div>
 
@@ -101,8 +101,8 @@
               <span class="hint">Dán trước thẻ <code>&lt;/body&gt;</code> của website.</span>
             </div>
             <p v-if="!data.publicChat.ready" class="chv-alert warn">
-              Địa chỉ <b>{{ data.publicChat.url }}</b> chưa mở ra internet — dán mã lúc này khách sẽ chưa chat được.
-              Mở địa chỉ này là việc tiếp theo (bước 11).
+              Địa chỉ <b>{{ data.publicChat.url }}</b> chưa mở ra internet, nên dán mã lúc này khách chưa chat được.
+              Mở địa chỉ này là việc cần làm trước khi bật thật.
             </p>
           </div>
 
@@ -126,7 +126,7 @@
                 </span>
               </li>
             </ul>
-            <p class="hint">Đổi màu, lời chào trong Chatwoot (Cài đặt hộp thư) rồi bấm Đồng bộ.</p>
+            <p class="hint">Đổi màu, lời chào trong hộp thư chat web rồi bấm Đồng bộ kênh.</p>
           </div>
         </div>
       </section>
@@ -178,7 +178,7 @@ interface Widget {
 interface Account {
   id: string; type: string; label: string; displayName: string | null; status: string; autonomyLevel: number;
   source: 'chatwoot' | 'other'; inboxId: number | null; reauthorizationRequired: boolean; missingInChatwoot: boolean;
-  syncedAt: string | null; conversationCount: number; lastMessageAt: string | null; widget: Widget | null;
+  syncedAt: string | null; conversationCount: number; autoIntents?: number; lastMessageAt: string | null; widget: Widget | null;
 }
 interface ChannelsData {
   health: { gateway: 'up' | 'down'; chatwoot: 'ok' | 'down' | 'off' | 'unknown' };
@@ -217,6 +217,13 @@ function autonomyText(level: number): string {
   return level >= 2 ? 'tự gửi' : level === 1 ? 'tự gửi có điều kiện' : 'chỉ soạn nháp';
 }
 
+/** Thẻ kênh: AI thực sự làm gì (khớp ô "Có điều kiện" ở Cài đặt AI). */
+function aiText(a: Account): string {
+  const n = a.autoIntents ?? 0;
+  if (a.autonomyLevel < 1 || n === 0) return 'chỉ soạn nháp';
+  return `tự gửi ${n} loại câu hỏi`;
+}
+
 function ago(iso: string): string {
   const min = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60_000));
   if (min < 1) return 'vừa xong';
@@ -229,7 +236,7 @@ function ago(iso: string): string {
 const chatwootHealth = computed(() => {
   const s = data.value?.health.chatwoot;
   if (s === 'ok') return { cls: 'ok', text: 'đang chạy' };
-  if (s === 'off') return { cls: 'warn', text: 'Gateway chưa bật Chatwoot' };
+  if (s === 'off') return { cls: 'warn', text: 'chưa bật' };
   if (s === 'down') return { cls: 'bad', text: 'không phản hồi' };
   return { cls: 'off', text: 'chưa rõ' };
 });
@@ -249,11 +256,13 @@ function accountPill(a: Account): { cls: string; text: string; hint?: string } {
   }
   if (a.reauthorizationRequired) return { cls: 'warn', text: '● Cần kết nối lại', hint: 'Meta yêu cầu đăng nhập lại trong Chatwoot' };
   const h = data.value!.health;
-  if (h.gateway !== 'up') return { cls: 'bad', text: '● Gateway tắt', hint: 'Không nhận / gửi được tin cho tới khi Gateway chạy lại' };
-  if (a.source === 'chatwoot' && h.chatwoot !== 'ok') return { cls: 'warn', text: '● Chatwoot có vấn đề', hint: chatwootHealth.value.text };
+  if (h.gateway !== 'up') return { cls: 'bad', text: '● Mất kết nối', hint: 'Máy nhận tin (Gateway) đang tắt: chưa nhận, gửi được tin cho tới khi chạy lại' };
+  if (a.source === 'chatwoot' && h.chatwoot !== 'ok') return { cls: 'warn', text: '● Cần kiểm tra', hint: `Hộp thư web và Meta (Chatwoot): ${chatwootHealth.value.text}` };
   return { cls: 'ok', text: '● Đang hoạt động' };
 }
 
+/** "Sắp có" chỉ cho loại kênh chưa có tài khoản nào (tránh 2 thẻ TikTok Shop khi đã nối). */
+const comingShown = computed(() => COMING.filter((t) => !data.value?.accounts.some((a) => a.type === t && a.status !== 'archived')));
 const missingCore = computed(() => CORE.filter((t) => !data.value?.accounts.some((a) => a.type === t && a.status !== 'archived')));
 const widgets = computed(() => (data.value?.accounts ?? []).filter((a) => a.type === 'webchat' && a.widget && a.status !== 'archived'));
 const widget = computed(() => widgets.value.find((w) => w.id === widgetId.value) ?? widgets.value[0] ?? null);
@@ -331,11 +340,11 @@ onMounted(load);
 </script>
 
 <style scoped>
-.chv { padding: 8px 4px 32px; color: #0F172A; }
+.chv { padding: 8px 4px 32px; color: var(--omni-text); }
 .chv-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; margin-bottom: 20px; }
 .chv-title { font-size: 26px; font-weight: 700; margin: 0; letter-spacing: -0.01em; }
-.chv-desc { color: #64748B; margin: 4px 0 0; font-size: 14px; }
-.chv-health { display: flex; gap: 14px; margin-top: 10px; font-size: 12.5px; color: #64748B; }
+.chv-desc { color: var(--omni-text-2); margin: 4px 0 0; font-size: 14px; }
+.chv-health { display: flex; gap: 14px; margin-top: 10px; font-size: 12.5px; color: var(--omni-text-2); }
 .hp { display: inline-flex; align-items: center; gap: 6px; }
 .hp i { width: 8px; height: 8px; border-radius: 50%; background: #94A3B8; }
 .hp.ok i { background: #16A34A; } .hp.warn i { background: #F59E0B; } .hp.bad i { background: #DC2626; }
@@ -343,74 +352,75 @@ onMounted(load);
 
 .btn {
   display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 14px; border-radius: 8px;
-  border: 1px solid #E6E8EC; background: #FFFFFF; color: #0F172A; font-size: 13.5px; font-weight: 600;
+  border: 1px solid var(--omni-border); background: var(--omni-surface); color: var(--omni-text); font-size: 13.5px; font-weight: 600;
   cursor: pointer; text-decoration: none; white-space: nowrap;
 }
-.btn:hover:not(:disabled) { border-color: #C7CBD3; }
+.btn:hover:not(:disabled) { border-color: var(--omni-text-3); }
 .btn:disabled { opacity: .6; cursor: default; }
-.btn.primary { background: #4F46E5; border-color: #4F46E5; color: #FFFFFF; }
-.btn.primary:hover:not(:disabled) { background: #4338CA; }
+.btn.primary { background: var(--omni-primary); border-color: var(--omni-primary); color: var(--omni-on-primary); }
+.btn.primary:hover:not(:disabled) { background: var(--omni-primary-hover); }
 .btn.sm { height: 28px; padding: 0 10px; font-size: 12.5px; }
-.link { background: none; border: 0; color: #4F46E5; font-weight: 600; cursor: pointer; padding: 0 4px; font-size: inherit; }
-.spin { width: 12px; height: 12px; border: 2px solid #C7D2FE; border-top-color: #4F46E5; border-radius: 50%; animation: sp .8s linear infinite; }
+.link { background: none; border: 0; color: var(--omni-primary); font-weight: 600; cursor: pointer; padding: 0 4px; font-size: inherit; }
+.spin { width: 12px; height: 12px; border: 2px solid #C7D2FE; border-top-color: var(--omni-primary); border-radius: 50%; animation: sp .8s linear infinite; }
 @keyframes sp { to { transform: rotate(360deg); } }
 
 .chv-alert { padding: 10px 12px; border-radius: 8px; font-size: 13px; margin: 0 0 16px; }
-.chv-alert.bad { background: #FEF2F2; color: #B91C1C; }
-.chv-alert.warn { background: #FFFBEB; color: #92400E; margin-top: 12px; }
+.chv-alert.bad { background: var(--omni-danger-soft); color: var(--omni-danger); }
+.chv-alert.warn { background: var(--omni-warning-soft); color: var(--omni-warning); margin-top: 12px; }
 
 .chv-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
 @media (max-width: 1200px) { .chv-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 640px) { .chv-grid { grid-template-columns: 1fr; } .chv-head { flex-direction: column; } }
 
-.card { background: #FFFFFF; border: 1px solid #E6E8EC; border-radius: 14px; padding: 18px; min-height: 172px; display: flex; flex-direction: column; }
+.card { background: var(--omni-surface); border: 1px solid var(--omni-border); border-radius: 14px; padding: 18px; min-height: 172px; display: flex; flex-direction: column; }
 .card.skeleton { background: linear-gradient(90deg, #F1F3F6, #F7F8FA, #F1F3F6); background-size: 200% 100%; animation: sk 1.2s infinite; }
 @keyframes sk { to { background-position: -200% 0; } }
-.card.later { background: #FBFBFC; }
+.card.later { background: var(--omni-surface-2); }
 .card.later .logo { opacity: .55; }
 .card.dim { opacity: .6; }
 .logo { width: 40px; height: 40px; border-radius: 10px; color: #FFFFFF; font-weight: 800; font-size: 17px; display: flex; align-items: center; justify-content: center; }
 .logo.sm { width: 34px; height: 34px; font-size: 15px; flex-shrink: 0; }
 .logo.xs { width: 24px; height: 24px; border-radius: 7px; font-size: 10.5px; }
 .card-title { font-size: 16px; font-weight: 700; margin: 12px 0 0; }
-.card-sub { font-size: 13.5px; color: #64748B; margin: 2px 0 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.card-sub { font-size: 13.5px; color: var(--omni-text-2); margin: 2px 0 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .card-row { display: flex; align-items: center; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
-.card-meta { font-size: 12px; color: #94A3B8; margin: 8px 0 0; }
-.card-ai { font-size: 12px; color: #7C3AED; margin: auto 0 0; padding-top: 8px; }
+.card-meta { font-size: 12px; color: var(--omni-text-3); margin: 8px 0 0; }
+.card-ai { font-size: 12px; color: var(--omni-ai-text); margin: auto 0 0; padding-top: 8px; text-decoration: none; display: block; }
+a.card-ai:hover { text-decoration: underline; }
 
 .pill { display: inline-flex; align-items: center; height: 26px; padding: 0 10px; border-radius: 7px; font-size: 12px; font-weight: 600; }
-.pill.ok { background: #F0FDF4; color: #15803D; }
-.pill.warn { background: #FFFBEB; color: #B45309; }
-.pill.bad { background: #FEF2F2; color: #B91C1C; }
-.pill.off { background: #FFFFFF; color: #64748B; border: 1px solid #E6E8EC; }
+.pill.ok { background: var(--omni-success-soft); color: var(--omni-success); }
+.pill.warn { background: var(--omni-warning-soft); color: var(--omni-warning); }
+.pill.bad { background: var(--omni-danger-soft); color: var(--omni-danger); }
+.pill.off { background: var(--omni-surface); color: var(--omni-text-2); border: 1px solid var(--omni-border); }
 
-.card-lg { background: #FFFFFF; border: 1px solid #E6E8EC; border-radius: 14px; padding: 20px; margin-top: 20px; }
+.card-lg { background: var(--omni-surface); border: 1px solid var(--omni-border); border-radius: 14px; padding: 20px; margin-top: 20px; }
 .web-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .web-title { font-size: 17px; font-weight: 700; margin: 0; }
-.web-select { height: 32px; border: 1px solid #E6E8EC; border-radius: 8px; padding: 0 8px; font-size: 13px; background: #FFFFFF; }
-.web-empty { color: #64748B; font-size: 13.5px; margin-top: 12px; }
+.web-select { height: 32px; border: 1px solid var(--omni-border); border-radius: 8px; padding: 0 8px; font-size: 13px; background: var(--omni-surface); }
+.web-empty { color: var(--omni-text-2); font-size: 13.5px; margin-top: 12px; }
 .web-body { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin-top: 12px; }
 @media (max-width: 900px) { .web-body { grid-template-columns: 1fr; } }
 .web-sub { font-size: 14px; font-weight: 700; margin: 0 0 8px; }
 .code { background: #111827; color: #CBD5E1; border-radius: 10px; padding: 14px 16px; font-size: 12px; line-height: 1.6; overflow-x: auto; margin: 0; white-space: pre; }
 .web-copy { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
-.hint { font-size: 12px; color: #94A3B8; margin: 6px 0 0; }
-.hint code { background: #F1F5F9; padding: 0 4px; border-radius: 4px; }
-.preview { background: #EEF2FF; border: 1px solid #E0E7FF; border-radius: 12px; padding: 18px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.pv-site { font-size: 12.5px; color: #64748B; }
+.hint { font-size: 12px; color: var(--omni-text-3); margin: 6px 0 0; }
+.hint code { background: var(--omni-surface-2); padding: 0 4px; border-radius: 4px; }
+.preview { background: var(--omni-primary-soft); border: 1px solid var(--omni-border); border-radius: 12px; padding: 18px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.pv-site { font-size: 12.5px; color: var(--omni-text-2); }
 .pv-head { font-size: 17px; font-weight: 700; margin-top: 4px; }
 .pv-bubble { width: 52px; height: 52px; border-radius: 50%; display: flex; align-items: center; justify-content: center; box-shadow: 0 6px 16px rgba(79, 70, 229, .35); flex-shrink: 0; }
-.web-props { list-style: none; padding: 0; margin: 12px 0 0; display: grid; gap: 8px; font-size: 13.5px; color: #334155; }
+.web-props { list-style: none; padding: 0; margin: 12px 0 0; display: grid; gap: 8px; font-size: 13.5px; color: var(--omni-text); }
 .web-props li { display: flex; align-items: center; gap: 8px; }
 .sw { width: 14px; height: 14px; border-radius: 50%; }
 
 .modal-bg { position: fixed; inset: 0; background: rgba(15, 23, 42, .35); display: flex; align-items: center; justify-content: center; z-index: 2000; }
-.modal { background: #FFFFFF; border-radius: 14px; padding: 20px; width: min(560px, calc(100vw - 32px)); box-shadow: 0 20px 50px rgba(15, 23, 42, .2); }
+.modal { background: var(--omni-surface); border-radius: 14px; padding: 20px; width: min(560px, calc(100vw - 32px)); box-shadow: 0 20px 50px rgba(15, 23, 42, .2); }
 .modal-title { font-size: 18px; font-weight: 700; margin: 0 0 12px; }
-.opt { display: flex; gap: 12px; align-items: flex-start; border: 1px solid #E6E8EC; border-radius: 10px; padding: 12px; margin-bottom: 10px; }
-.opt.focus { border-color: #4F46E5; box-shadow: 0 0 0 3px #EEF2FF; }
+.opt { display: flex; gap: 12px; align-items: flex-start; border: 1px solid var(--omni-border); border-radius: 10px; padding: 12px; margin-bottom: 10px; }
+.opt.focus { border-color: var(--omni-primary); box-shadow: 0 0 0 3px var(--omni-primary-soft); }
 .opt-body { flex: 1; font-size: 13.5px; }
-.opt-body p, .opt-body ol { margin: 4px 0 0; color: #475569; }
+.opt-body p, .opt-body ol { margin: 4px 0 0; color: var(--omni-text-2); }
 .opt-body ol { padding-left: 18px; display: grid; gap: 4px; }
 .logos { display: grid; gap: 4px; }
 .modal-foot { display: flex; justify-content: flex-end; margin-top: 12px; }

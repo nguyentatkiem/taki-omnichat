@@ -96,7 +96,18 @@ async function main() {
   await acc('zalo_personal', 'Lan Mỹ Phẩm', { zaloAccountId: zalo.id });
   await acc('messenger', 'TAKI Academy');
   await acc('instagram', '@taki.academy');
-  await acc('webchat', 'taki.vn');
+  // Chat web: cấu hình widget mẫu (bản thật lấy từ hộp thư Chatwoot khi bấm Đồng bộ) để trang Kênh có mã nhúng + xem trước (ảnh B6).
+  await acc('webchat', 'taki.vn', {
+    config: {
+      chatwoot: {
+        inboxId: 1, chatwootChannel: 'Channel::WebWidget', reauthorizationRequired: false, syncedAt: new Date().toISOString(),
+        widget: {
+          websiteToken: 'demoWebsiteToken', websiteUrl: 'https://taki.vn', widgetColor: '#4F46E5',
+          welcomeTitle: 'Chào anh chị 👋', welcomeTagline: 'TAKI có thể giúp gì ạ?', hmacMandatory: true,
+        },
+      },
+    },
+  });
   await acc('shopee', 'TAKI Official');
   await acc('tiktok_shop', 'TAKI Store', { status: 'paused' });
   await acc('telegram', 'TAKI Bot');

@@ -7,33 +7,44 @@
      Bước 14 (ADR 0016): mục "Chạy bóng & cổng GĐ 4" — ShadowReportPanel.vue. -->
 <template>
   <div class="ais">
-    <header class="ais-head">
-      <div>
-        <h2 class="ais-title"><span class="spark" aria-hidden="true">✦</span> Cài đặt AI</h2>
-        <p class="ais-desc">Quyết định AI được làm gì trên từng kênh. Mặc định AI chỉ soạn nháp, người duyệt rồi mới gửi.</p>
-      </div>
+    <!-- Cột menu riêng của Cài đặt AI (ảnh B5) -->
+    <nav class="ais-nav" aria-label="Mục cài đặt AI">
+      <h2 class="ais-nav-title"><span class="spark" aria-hidden="true">✦</span> Cài đặt AI</h2>
+      <button v-for="s in SECTIONS" :key="s.id" class="nav-item" :class="{ on: section === s.id }" :aria-current="section === s.id ? 'page' : undefined" @click="go(s.id)">
+        {{ s.label }}
+      </button>
       <div v-if="data" class="ais-switches">
         <label class="sw" :class="{ on: data.settings.enabled }">
           <input type="checkbox" :checked="data.settings.enabled" :disabled="savingGeneral" @change="toggle('enabled', $event.target as HTMLInputElement)" />
           <span class="sw-dot" aria-hidden="true"></span> Bật AI
         </label>
-        <label class="sw" :class="{ on: data.settings.shadowMode }">
+        <label class="sw" :class="{ on: data.settings.shadowMode }" title="AI chỉ chạy thử ở nền để đo, không hiện nháp, không gửi">
           <input type="checkbox" :checked="data.settings.shadowMode" :disabled="savingGeneral" @change="toggle('shadowMode', $event.target as HTMLInputElement)" />
           <span class="sw-dot" aria-hidden="true"></span> Chạy bóng
         </label>
       </div>
+    </nav>
+
+    <div class="ais-page">
+    <header class="ais-head">
+      <div>
+        <h1 class="ais-title">{{ current.title }}</h1>
+        <p class="ais-desc">{{ current.desc }}</p>
+      </div>
+      <button
+        v-if="section === 'autonomy' && data"
+        class="btn primary lg"
+        :disabled="!dirtyCount || savingAuto || !a.canEdit"
+        @click="saveAutonomy"
+      >{{ savingAuto ? 'Đang lưu…' : 'Lưu thay đổi' }}</button>
     </header>
 
     <div v-if="error" class="alert bad" role="alert">{{ error }} <button class="link" @click="load">Thử lại</button></div>
     <p v-if="loading && !data" class="muted">Đang tải…</p>
 
-    <div v-if="data" class="ais-body">
-      <nav class="ais-nav" aria-label="Mục cài đặt AI">
-        <button v-for="s in SECTIONS" :key="s.id" class="nav-item" :class="{ on: section === s.id }" :aria-current="section === s.id ? 'page' : undefined" @click="section = s.id">
-          <span aria-hidden="true">{{ s.icon }}</span> {{ s.label }}
-        </button>
-      </nav>
+    <KnowledgeView v-if="section === 'knowledge'" embedded />
 
+    <div v-if="data && section !== 'knowledge'" class="ais-body" :class="{ 'with-side': section === 'autonomy' }">
       <main class="ais-main">
         <!-- ── Mức tự chủ ── -->
         <section v-if="section === 'autonomy'" aria-label="Mức tự chủ">
@@ -42,19 +53,16 @@
           </div>
           <div class="levels">
             <div class="level" :class="{ cur: !anyAuto }">
-              <div class="lv-n">Mức 0</div>
-              <div class="lv-t">Gợi ý</div>
-              <p>AI soạn nháp, nhân viên duyệt rồi mới gửi. Mặc định cho mọi kênh mới.</p>
+              <span class="lv-chip">Gợi ý</span>
+              <p>AI soạn nháp, người bấm gửi</p>
             </div>
             <div class="level" :class="{ cur: anyAuto }">
-              <div class="lv-n">Mức 1</div>
-              <div class="lv-t">Tự gửi có điều kiện</div>
-              <p>AI tự gửi khi độ tự tin ≥ {{ pct(threshold) }}, qua mọi kiểm tra và chỉ với ý định bạn bật. Còn lại vẫn ra nháp.</p>
+              <span class="lv-chip ai">Tự gửi có điều kiện</span>
+              <p>Gửi khi độ tự tin ≥ {{ pct(threshold) }} và qua mọi kiểm tra</p>
             </div>
-            <div class="level off" aria-disabled="true">
-              <div class="lv-n">Mức 2</div>
-              <div class="lv-t">Tự gửi hoàn toàn</div>
-              <p>Chưa có ở giai đoạn này — luôn cần người ở các ca khó.</p>
+            <div class="level off" aria-disabled="true" title="Chưa mở ở giai đoạn này: các ca khó luôn cần người">
+              <span class="lv-chip ai">Tự gửi hoàn toàn</span>
+              <p>Chưa mở · cần chất lượng ≥ 90% và chạy thật ổn định</p>
             </div>
           </div>
 
@@ -71,20 +79,20 @@
                 <thead>
                   <tr>
                     <th class="ch-col">Kênh</th>
-                    <th v-for="i in a.intents" :key="i.intent">{{ i.label }}</th>
+                    <th v-for="i in shownIntents" :key="i.intent">{{ i.label }}</th>
                     <th v-for="l in a.locked" :key="l.intent" class="locked" :title="l.reason">{{ l.label }} 🔒</th>
                   </tr>
                 </thead>
                 <tbody>
                   <tr v-for="ch in a.channels" :key="ch.id">
                     <th class="ch-col" scope="row">
-                      <div class="ch-name">{{ ch.displayName || ch.label }}</div>
-                      <div class="ch-sub">
-                        {{ ch.label }} · bóng {{ ch.shadow.days }} ngày / {{ ch.shadow.runs }} lượt
-                        <span v-if="!ch.canEnable" class="blk" :title="ch.blockers.join(' · ')">· chưa đủ điều kiện ⓘ</span>
+                      <div class="ch-name"><span class="ch-dot" :style="{ background: dotOf(ch.type) }" aria-hidden="true"></span>{{ ch.label }}</div>
+                      <div class="ch-sub" :title="`Chạy bóng ${ch.shadow.days} ngày / ${ch.shadow.runs} lượt`">
+                        {{ ch.displayName || '—' }}
+                        <span v-if="!ch.canEnable" class="blk" :title="`Chưa bật tự gửi được: ${ch.blockers.join(' · ')}`" :aria-label="`Chưa đủ điều kiện tự gửi: ${ch.blockers.join(' · ')}`">ⓘ</span>
                       </div>
                     </th>
-                    <td v-for="i in a.intents" :key="i.intent">
+                    <td v-for="i in shownIntents" :key="i.intent">
                       <select
                         class="cell" :class="{ auto: cells[ch.id]?.[i.intent], dirty: isDirty(ch.id, i.intent) }"
                         :value="cells[ch.id]?.[i.intent] ? 'auto' : 'suggest'"
@@ -97,20 +105,39 @@
                         <option value="auto" :disabled="!canTurnOn(ch)">Có điều kiện</option>
                       </select>
                     </td>
-                    <td v-for="l in a.locked" :key="l.intent" class="locked"><span class="lock-cell">Chuyển người</span></td>
+                    <td v-for="l in a.locked" :key="l.intent" class="locked"><span class="lock-cell" :title="l.reason">Người xử lý 🔒</span></td>
                   </tr>
                   <tr v-if="a.zaloPersonal.count" class="zalo">
                     <th class="ch-col" scope="row">
-                      <div class="ch-name">Zalo cá nhân ({{ a.zaloPersonal.count }} nick)</div>
+                      <div class="ch-name"><span class="ch-dot" :style="{ background: dotOf('zalo_personal') }" aria-hidden="true"></span>Zalo cá nhân ({{ a.zaloPersonal.count }} nick)</div>
                       <div class="ch-sub">{{ a.zaloPersonal.note }}</div>
                     </th>
-                    <td :colspan="a.intents.length + a.locked.length"><span class="lock-cell">🔒 Chỉ soạn nháp</span></td>
+                    <td :colspan="shownIntents.length + a.locked.length"><span class="lock-cell">🔒 Chỉ soạn nháp</span></td>
                   </tr>
                   <tr v-if="!a.channels.length && !a.zaloPersonal.count">
-                    <td :colspan="a.intents.length + a.locked.length + 1" class="empty">Chưa có kênh nào. Kết nối kênh ở Cài đặt → Kênh kết nối.</td>
+                    <td :colspan="shownIntents.length + a.locked.length + 1" class="empty">Chưa có kênh nào. Kết nối kênh ở Cài đặt → Kênh kết nối.</td>
                   </tr>
                 </tbody>
               </table>
+            </div>
+            <button v-if="hiddenIntentCount" type="button" class="more-intents" @click="showAllIntents = !showAllIntents">
+              {{ showAllIntents ? 'Thu gọn, chỉ hiện loại câu hỏi chính' : `Hiện thêm ${hiddenIntentCount} loại câu hỏi (Muốn đăng ký, Do dự, Sau bán…)` }}
+            </button>
+            <div class="thr">
+              <div class="thr-top">
+                <label for="ai-thr">Ngưỡng độ tự tin: <b>{{ pct(threshold) }}</b></label>
+                <span class="muted sm">Dưới ngưỡng này AI để nháp cho người duyệt. Áp dụng cho mọi kênh.</span>
+              </div>
+              <input
+                id="ai-thr" v-model.number="threshold" type="range" class="range" :min="a.thresholdMin" :max="a.thresholdMax" step="0.01"
+                :disabled="!a.canEdit" :style="{ '--fill': `${((threshold - a.thresholdMin) / (a.thresholdMax - a.thresholdMin)) * 100}%` }"
+              />
+              <div class="range-scale"><span>{{ pct(a.thresholdMin) }} · dễ tự gửi</span><span>{{ pct(a.thresholdMax) }} · rất chặt</span></div>
+            </div>
+            <div v-if="dirtyCount" class="actions">
+              <span class="muted sm">{{ dirtyCount }} thay đổi chưa lưu</span>
+              <span class="grow"></span>
+              <button class="btn" :disabled="savingAuto" @click="resetAutonomy">Huỷ</button>
             </div>
           </div>
 
@@ -143,31 +170,6 @@
             </table>
           </div>
 
-          <div class="card">
-            <div class="card-head">
-              <h3>Ngưỡng độ tự tin: <span class="big">{{ pct(threshold) }}</span></h3>
-              <span class="muted sm">Dưới ngưỡng này AI không tự gửi mà để nháp cho người duyệt. Áp dụng cho mọi kênh.</span>
-            </div>
-            <input
-              v-model.number="threshold" type="range" class="range" :min="a.thresholdMin" :max="a.thresholdMax" step="0.01"
-              :disabled="!a.canEdit" aria-label="Ngưỡng độ tự tin"
-            />
-            <div class="range-scale"><span>{{ pct(a.thresholdMin) }} — dễ tự gửi</span><span>{{ pct(a.thresholdMax) }} — rất chặt</span></div>
-          </div>
-
-          <div class="actions">
-            <span class="muted sm" v-if="dirtyCount">{{ dirtyCount }} thay đổi chưa lưu</span>
-            <span class="grow"></span>
-            <button class="btn" :disabled="!dirtyCount || savingAuto" @click="resetAutonomy">Huỷ</button>
-            <button class="btn primary" :disabled="!dirtyCount || savingAuto || !a.canEdit" @click="saveAutonomy">{{ savingAuto ? 'Đang lưu…' : 'Lưu thay đổi' }}</button>
-          </div>
-        </section>
-
-        <!-- ── Kho tri thức ── -->
-        <section v-if="section === 'knowledge'" aria-label="Kho tri thức" class="card">
-          <h3>Kho tri thức</h3>
-          <p>AI chỉ được nói giá, chính sách, thông tin khoá học có trong kho. Điều không có trong kho AI sẽ nói hỏi lại nhân viên.</p>
-          <router-link class="btn primary" to="/settings/crm/knowledge">Mở Kho tri thức AI →</router-link>
         </section>
 
         <!-- ── Giờ hoạt động & chuyển người ── -->
@@ -210,8 +212,6 @@
             <button class="btn primary" :disabled="savingGeneral" @click="saveGeneral(['bannedPhrases'])">{{ savingGeneral ? 'Đang lưu…' : 'Lưu danh sách' }}</button></div>
         </section>
 
-        <!-- ── Chạy bóng, đối soát, cổng GĐ 4 (bước 14) ── -->
-        <ShadowReportPanel v-if="section === 'shadow'" />
 
         <!-- ── Chất lượng & chi tiêu ── -->
         <section v-if="section === 'quality'" aria-label="Chất lượng và chi tiêu" class="card">
@@ -229,17 +229,20 @@
           <h3 class="mt">Chi tiêu</h3>
           <p>Hôm nay <b>{{ usd(sp.todayUsd) }}</b> / trần {{ usd(sp.capUsd) }} <span class="muted">(Trợ lý cho nhân viên: {{ usd(sp.assistantTodayUsd) }})</span> · Tháng này <b>{{ usd(sp.monthUsd) }}</b></p>
         </section>
+        <!-- Chạy bóng, đối soát, cổng bật thật (bước 14) -->
+        <ShadowReportPanel v-if="section === 'quality'" />
       </main>
 
       <!-- Cột phải: chất lượng + chi tiêu (như B5) -->
-      <aside class="ais-side">
+      <aside v-if="section === 'autonomy'" class="ais-side">
         <div class="card ring-card">
-          <h3>Chất lượng AI</h3>
+          <h3>Chất lượng AI tuần này</h3>
           <template v-if="q.eval">
             <div class="ring" :class="{ pass: q.eval.pass }" :style="{ '--p': String(Math.round(q.eval.score * 100)) }" role="img" :aria-label="`Đạt ${pct(q.eval.score)}`">
               <span>{{ pct(q.eval.score) }}<small>đạt</small></span>
             </div>
-            <p class="ring-sub">{{ q.eval.passed }}/{{ q.eval.total }} tình huống · {{ fmtDate(q.eval.ranAt) }}</p>
+            <p class="ring-sub">{{ q.eval.total }} tình huống kiểm thử</p>
+            <p class="ring-sub">Lần chạy gần nhất: {{ fmtDate(q.eval.ranAt) }}</p>
             <p class="ring-sub" :class="q.eval.pass ? 'ok' : 'warn'">{{ q.eval.pass ? `Đạt ngưỡng ${pct(a.gates.evalPass)}` : `Chưa đạt ${pct(a.gates.evalPass)} — chưa bật tự gửi được` }}</p>
           </template>
           <p v-else class="ring-sub">Chưa chạy bộ chấm điểm (eval). Chưa bật tự gửi được.</p>
@@ -253,11 +256,15 @@
         </div>
       </aside>
     </div>
+    </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
+import { channelMeta } from '@/constants/channels';
+import KnowledgeView from '@/views/settings/knowledge/KnowledgeView.vue';
 import { api } from '@/api';
 import { apiErrorText, onAiEvent } from '@/composables/use-ai-handling';
 import { useToast } from '@/composables/use-toast';
@@ -294,20 +301,33 @@ interface AiSettingsData {
 }
 
 const SECTIONS = [
-  { id: 'autonomy', icon: '🎚️', label: 'Mức tự chủ' },
-  { id: 'knowledge', icon: '📚', label: 'Kho tri thức' },
-  { id: 'hours', icon: '🕘', label: 'Giờ hoạt động & chuyển người' },
-  { id: 'banned', icon: '⛔', label: 'Danh sách cấm' },
-  { id: 'quality', icon: '📈', label: 'Chất lượng & chi tiêu' },
-  { id: 'shadow', icon: '🌓', label: 'Chạy bóng & cổng GĐ 4' },
+  { id: 'autonomy', label: 'Mức tự chủ', title: 'Mức tự chủ của AI', desc: 'Chọn mức AI được tự gửi tin cho từng kênh và từng loại câu hỏi.' },
+  { id: 'knowledge', label: 'Kho tri thức', title: 'Kho tri thức', desc: 'AI chỉ trả lời giá, chính sách, thông tin sản phẩm theo kho này. Điều gì không có trong kho, AI nói sẽ hỏi lại nhân viên.' },
+  { id: 'hours', label: 'Giờ hoạt động', title: 'Giờ hoạt động và chuyển người', desc: 'AI làm việc lúc nào, im khi nào, và khi nào phải chuyển cho người.' },
+  { id: 'banned', label: 'Danh sách cấm', title: 'Danh sách cấm', desc: 'Cụm từ AI không bao giờ được viết. Câu trả lời có cụm từ này bị chặn, giữ nháp cho người xem.' },
+  { id: 'quality', label: 'Chất lượng AI', title: 'Chất lượng AI', desc: 'AI làm được gì tuần này, chi tiêu, và các điều kiện trước khi cho AI tự gửi thật.' },
 ] as const;
 type SectionId = (typeof SECTIONS)[number]['id'];
+const SECTION_IDS = SECTIONS.map((x) => x.id) as readonly string[];
 
 const toast = useToast();
 const data = ref<AiSettingsData | null>(null);
 const loading = ref(false);
 const error = ref('');
-const section = ref<SectionId>('autonomy');
+const route = useRoute();
+const router = useRouter();
+const section = ref<SectionId>(SECTION_IDS.includes(String(route.query.muc)) ? (route.query.muc as SectionId) : 'autonomy');
+const current = computed(() => SECTIONS.find((x) => x.id === section.value)!);
+/** Đổi mục: ghi vào ?muc= để tải lại / gửi link vẫn đúng mục. */
+function go(id: SectionId) {
+  section.value = id;
+  void router.replace({ query: { ...route.query, muc: id === 'autonomy' ? undefined : id } });
+}
+watch(() => route.query.muc, (m) => { if (SECTION_IDS.includes(String(m))) section.value = m as SectionId; else if (!m) section.value = 'autonomy'; });
+function dotOf(type: string) {
+  const bg = channelMeta(type)?.background ?? 'var(--omni-text-3)';
+  return bg;
+}
 const savingAuto = ref(false);
 const savingGeneral = ref(false);
 const savingZalo = ref<string | null>(null);
@@ -318,6 +338,13 @@ const general = reactive({ activeFrom: '08:00', activeTo: '22:00', humanHoldMinu
 const bannedText = ref('');
 
 const a = computed(() => data.value!.autonomy);
+/** Ảnh B5: mặc định 4 loại câu hỏi chính; ô đang bật ở loại khác vẫn hiện để không giấu quyền tự gửi. */
+const MAIN_INTENTS = ['hoi_gia', 'tu_van', 'dat_lich', 'chot_don'];
+const showAllIntents = ref(false);
+const isMainOrOn = (intent: string) => MAIN_INTENTS.includes(intent) || Object.values(cells.value).some((r) => r[intent]);
+const shownIntents = computed(() => a.value.intents.filter((i) => showAllIntents.value || isMainOrOn(i.intent)));
+/** Số cột bị gom khi thu gọn (0 = không cần nút). */
+const hiddenIntentCount = computed(() => a.value.intents.filter((i) => !isMainOrOn(i.intent)).length);
 const q = computed(() => data.value!.quality);
 const sp = computed(() => data.value!.spend);
 const anyAuto = computed(() => Object.values(cells.value).some((r) => Object.values(r).some(Boolean)));
@@ -453,107 +480,137 @@ onBeforeUnmount(() => off?.());
 </script>
 
 <style scoped>
-.ais { padding: 20px 24px 32px; font-size: 13.5px; color: #1f2937; max-width: 1320px; }
-.ais-head { display: flex; justify-content: space-between; gap: 16px; align-items: flex-start; margin-bottom: 14px; }
-.ais-title { margin: 0; font-size: 20px; font-weight: 700; }
-.spark { background: linear-gradient(135deg, #7c3aed, #06b6d4); -webkit-background-clip: text; background-clip: text; color: transparent; }
-.ais-desc { margin: 4px 0 0; color: #6b7280; }
-.ais-switches { display: flex; gap: 10px; }
-.sw { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border: 1px solid #e5e7eb; border-radius: 999px; cursor: pointer; font-weight: 600; background: #fff; user-select: none; }
+/* Ảnh B5: cột menu riêng 240px + nội dung; mọi màu qua biến omni (có bản tối) */
+.ais { display: grid; grid-template-columns: 240px minmax(0, 1fr); min-height: calc(100vh - var(--omni-topbar-h)); font-size: 13.5px; color: var(--omni-text); }
+.ais-nav {
+  background: var(--omni-surface); border-right: 1px solid var(--omni-border);
+  padding: 22px 14px; display: flex; flex-direction: column; gap: 4px;
+  position: sticky; top: var(--omni-topbar-h); height: calc(100vh - var(--omni-topbar-h)); box-sizing: border-box;
+}
+.ais-nav-title { font-size: 18px; font-weight: 700; margin: 0 0 14px 8px; }
+.spark { background: var(--omni-ai-gradient); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.nav-item { text-align: left; border: none; background: none; padding: 10px 12px; border-radius: 10px; cursor: pointer; font: inherit; font-size: 14px; color: var(--omni-text); }
+.nav-item:hover { background: var(--omni-surface-2); }
+.nav-item.on { background: var(--omni-primary-soft); color: var(--omni-primary); font-weight: 600; }
+.ais-switches { margin-top: auto; display: flex; flex-direction: column; gap: 8px; padding-top: 14px; border-top: 1px solid var(--omni-border); }
+.sw { display: inline-flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 10px; cursor: pointer; font-weight: 600; user-select: none; position: relative; }
+.sw:hover { background: var(--omni-surface-2); }
 .sw input { position: absolute; opacity: 0; width: 1px; height: 1px; }
-.sw-dot { width: 30px; height: 17px; border-radius: 999px; background: #d1d5db; position: relative; transition: background 0.15s; }
-.sw-dot::after { content: ''; position: absolute; top: 2px; left: 2px; width: 13px; height: 13px; border-radius: 50%; background: #fff; transition: left 0.15s; }
-.sw.on .sw-dot { background: #7c3aed; }
-.sw.on .sw-dot::after { left: 15px; }
-.sw:focus-within { outline: 2px solid #4f46e5; outline-offset: 2px; }
-.ais-body { display: grid; grid-template-columns: 180px minmax(0, 1fr) 230px; gap: 16px; align-items: start; }
-.ais-nav { display: flex; flex-direction: column; gap: 2px; position: sticky; top: 12px; }
-.nav-item { text-align: left; border: none; background: none; padding: 8px 10px; border-radius: 8px; cursor: pointer; font: inherit; color: #374151; }
-.nav-item:hover { background: #f5f3ff; }
-.nav-item.on { background: #ede9fe; color: #5b21b6; font-weight: 700; }
-.nav-item:focus-visible, .btn:focus-visible, .cell:focus-visible, .range:focus-visible { outline: 2px solid #4f46e5; outline-offset: 2px; }
-.ais-main { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
-.ais-main > section { display: flex; flex-direction: column; gap: 14px; }
-.card { background: #fff; border: 1px solid #e5e7eb; border-radius: 12px; padding: 14px 16px; }
-.card h3 { margin: 0 0 6px; font-size: 14.5px; font-weight: 700; }
+.sw-dot { width: 32px; height: 18px; border-radius: 999px; background: var(--omni-border); position: relative; transition: background 0.15s; flex-shrink: 0; }
+.sw-dot::after { content: ''; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: #fff; transition: left 0.15s; }
+.sw.on .sw-dot { background: var(--omni-primary); }
+.sw.on .sw-dot::after { left: 16px; }
+.sw:focus-within { outline: 2px solid var(--omni-primary); outline-offset: 2px; }
+
+.ais-page { padding: 28px 32px 40px; min-width: 0; max-width: 1400px; }
+.ais-head { display: flex; justify-content: space-between; gap: 16px; align-items: flex-start; margin-bottom: 20px; }
+.ais-title { margin: 0; font-size: 30px; font-weight: 700; letter-spacing: -0.01em; }
+.ais-desc { margin: 6px 0 0; color: var(--omni-text-2); font-size: 15px; }
+.ais-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; align-items: start; }
+.ais-body.with-side { grid-template-columns: minmax(0, 1fr) 250px; }
+.ais-main { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.ais-main > section { display: flex; flex-direction: column; gap: 16px; }
+.card { background: var(--omni-surface); border: 1px solid var(--omni-border); border-radius: 16px; padding: 18px 20px; box-shadow: var(--omni-shadow-1); }
+.card h3 { margin: 0 0 6px; font-size: 16px; font-weight: 700; }
 .card p { margin: 0 0 10px; line-height: 1.5; }
-.card-head { display: flex; flex-direction: column; gap: 2px; margin-bottom: 10px; }
-.big { color: #6d28d9; }
-.muted { color: #6b7280; }
+.card-head { display: flex; flex-direction: column; gap: 4px; margin-bottom: 12px; }
+.muted { color: var(--omni-text-2); }
 .sm { font-size: 12px; }
-.mt { margin-top: 14px !important; }
-.levels { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
-.level { border: 1.5px solid #e5e7eb; border-radius: 12px; padding: 12px 14px; background: #fff; }
-.level.cur { border-color: #7c3aed; background: #faf5ff; }
-.level.off { opacity: 0.5; background: #f9fafb; }
-.level p { margin: 4px 0 0; color: #4b5563; font-size: 12.5px; line-height: 1.45; }
-.lv-n { font-size: 11px; font-weight: 700; color: #7c3aed; text-transform: uppercase; letter-spacing: 0.3px; }
-.lv-t { font-weight: 700; font-size: 14px; margin-top: 2px; }
+.mt { margin-top: 16px !important; }
+
+.levels { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+.level { border: 1px solid var(--omni-border); border-radius: 14px; padding: 16px 18px; background: var(--omni-surface); box-shadow: var(--omni-shadow-1); }
+.level.cur { border-color: var(--omni-primary); box-shadow: 0 0 0 3px var(--omni-primary-soft); }
+.level.off { opacity: 0.55; }
+.level p { margin: 10px 0 0; color: var(--omni-text-2); font-size: 13.5px; line-height: 1.45; }
+.lv-chip { display: inline-block; font-size: 12.5px; font-weight: 600; padding: 4px 10px; border-radius: 8px; border: 1px solid var(--omni-border); color: var(--omni-text); }
+.lv-chip.ai { border-color: transparent; background: var(--omni-ai-soft); color: var(--omni-ai-text); }
+
 .grid-wrap { overflow-x: auto; }
 .grid { border-collapse: collapse; width: 100%; }
-.grid th, .grid td { border-bottom: 1px solid #f1f5f9; padding: 6px 3px; text-align: center; font-size: 12px; }
-.grid thead th { font-weight: 700; color: #4b5563; background: #f9fafb; font-size: 11.5px; }
-.grid .ch-col { text-align: left; min-width: 150px; padding-left: 6px; position: sticky; left: 0; z-index: 1; background: #fff; box-shadow: 1px 0 0 #f1f5f9; }
-.grid thead .ch-col { background: #f9fafb; }
-tr.zalo .ch-col { background: #fffbeb; }
-.ch-name { font-weight: 700; }
-.ch-sub { font-weight: 400; color: #6b7280; font-size: 11.5px; }
-.blk { color: #b45309; cursor: help; }
-.cell { border: 1px solid #d1d5db; border-radius: 7px; padding: 3px 2px; font: inherit; font-size: 11.5px; background: #fff; width: 92px; }
-.cell.auto { border-color: #7c3aed; background: #f5f3ff; color: #5b21b6; font-weight: 600; }
-.cell.dirty { box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.35); }
-.cell:disabled { background: #f9fafb; color: #9ca3af; cursor: not-allowed; }
-.locked { background: #fafafa; }
-.lock-cell { font-size: 11.5px; color: #6b7280; }
-tr.zalo th, tr.zalo td { background: #fffbeb; }
-.empty { color: #6b7280; padding: 16px !important; }
-.range { width: 100%; accent-color: #7c3aed; }
-.range-scale { display: flex; justify-content: space-between; font-size: 11.5px; color: #6b7280; }
-.actions { display: flex; align-items: center; gap: 8px; }
+.grid th, .grid td { border-bottom: 1px solid var(--omni-border); padding: 9px 4px; text-align: left; font-size: 13px; }
+.grid thead th { white-space: nowrap; font-weight: 500; color: var(--omni-text-2); background: var(--omni-surface-2); font-size: 13px; }
+.grid .ch-col { min-width: 150px; padding-left: 10px; position: sticky; left: 0; z-index: 1; background: var(--omni-surface); }
+.grid thead .ch-col { background: var(--omni-surface-2); }
+.ch-name { font-weight: 600; font-size: 14px; display: flex; align-items: center; gap: 7px; }
+.ch-dot { width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; }
+.ch-sub { font-weight: 400; color: var(--omni-text-2); font-size: 11.5px; margin-top: 2px; padding-left: 16px; }
+.blk { color: var(--omni-warning); cursor: help; margin-left: 4px; font-weight: 700; }
+.cell {
+  appearance: none; -webkit-appearance: none;
+  border: 1px solid var(--omni-border); border-radius: 8px; padding: 5px 24px 5px 10px; font: inherit; font-size: 12.5px; font-weight: 500;
+  background: var(--omni-surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 24 24' fill='none' stroke='%2364748B' stroke-width='3'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 8px center;
+  color: var(--omni-text); cursor: pointer; min-width: 92px;
+}
+.cell.auto { border-color: transparent; background-color: var(--omni-ai-soft); color: var(--omni-ai-text); font-weight: 600; }
+.cell.dirty { box-shadow: 0 0 0 2px color-mix(in srgb, var(--omni-warning) 45%, transparent); }
+.cell:disabled { opacity: 0.55; cursor: not-allowed; }
+.cell option { background: var(--omni-surface); color: var(--omni-text); }
+.lock-cell { display: inline-block; white-space: nowrap; font-size: 12.5px; color: var(--omni-text-2); border: 1px solid var(--omni-border); border-radius: 8px; padding: 5px 10px; }
+tr.zalo .ch-col, tr.zalo td { background: color-mix(in srgb, var(--omni-warning) 6%, var(--omni-surface)); }
+.empty { color: var(--omni-text-2); padding: 16px !important; }
+
+.thr { margin-top: 18px; }
+.more-intents { margin-top: 10px; border: none; background: none; color: var(--omni-primary); font: inherit; font-size: 12.5px; cursor: pointer; padding: 0; }
+.more-intents:hover { text-decoration: underline; }
+.thr-top { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin-bottom: 10px; }
+.thr-top label { font-weight: 600; font-size: 14px; }
+.range { width: 100%; appearance: none; -webkit-appearance: none; height: 6px; border-radius: 999px; background: linear-gradient(to right, var(--omni-primary) var(--fill, 50%), var(--omni-border) var(--fill, 50%)); }
+.range::-webkit-slider-thumb { -webkit-appearance: none; width: 18px; height: 18px; border-radius: 50%; background: var(--omni-primary); border: 3px solid var(--omni-surface); box-shadow: 0 0 0 1px var(--omni-primary); cursor: pointer; }
+.range::-moz-range-thumb { width: 14px; height: 14px; border-radius: 50%; background: var(--omni-primary); border: 3px solid var(--omni-surface); cursor: pointer; }
+.range-scale { display: flex; justify-content: space-between; font-size: 11.5px; color: var(--omni-text-2); margin-top: 6px; }
+.actions { display: flex; align-items: center; gap: 8px; margin-top: 12px; }
 .grow { flex: 1; }
-.btn { border: 1px solid #d1d5db; background: #fff; border-radius: 8px; padding: 7px 14px; font: inherit; font-weight: 600; cursor: pointer; color: #374151; text-decoration: none; display: inline-block; }
-.btn.primary { border: none; color: #fff; background: linear-gradient(135deg, #7c3aed, #4f46e5); }
+.btn { border: 1px solid var(--omni-border); background: var(--omni-surface); border-radius: var(--omni-radius-btn); padding: 8px 16px; font: inherit; font-weight: 600; cursor: pointer; color: var(--omni-text); text-decoration: none; display: inline-block; }
+.btn:hover:not(:disabled) { background: var(--omni-surface-2); }
+.btn.primary { border: none; color: var(--omni-on-primary); background: var(--omni-primary); }
+.btn.primary:hover:not(:disabled) { background: var(--omni-primary-hover); }
+.btn.lg { padding: 11px 20px; font-size: 14px; flex-shrink: 0; }
 .btn:disabled { opacity: 0.5; cursor: default; }
-.alert { border-radius: 10px; padding: 9px 12px; }
-.alert.bad { background: #fef2f2; color: #b91c1c; margin-bottom: 12px; }
-.alert.info { background: #eff6ff; color: #1e40af; }
+.nav-item:focus-visible, .btn:focus-visible, .cell:focus-visible, .range:focus-visible { outline: 2px solid var(--omni-primary); outline-offset: 2px; }
+.alert { border-radius: 12px; padding: 10px 14px; }
+.alert.bad { background: var(--omni-danger-soft); color: var(--omni-danger); margin-bottom: 12px; }
+.alert.info { background: var(--omni-info-soft); color: var(--omni-text); }
 .link { border: none; background: none; color: inherit; text-decoration: underline; cursor: pointer; font: inherit; font-weight: 600; }
-.form .frow { display: grid; grid-template-columns: 220px 1fr; gap: 4px 12px; align-items: center; padding: 8px 0; border-bottom: 1px solid #f3f4f6; }
+.form .frow { display: grid; grid-template-columns: 240px 1fr; gap: 4px 14px; align-items: center; padding: 12px 0; border-bottom: 1px solid var(--omni-border); }
 .form .frow label { font-weight: 600; }
-.form .hint { grid-column: 2; margin: 0; font-size: 12px; color: #6b7280; }
+.form .hint { grid-column: 2; margin: 0; font-size: 12px; color: var(--omni-text-2); }
 .inline { display: flex; align-items: center; gap: 6px; }
-.inp { border: 1px solid #d1d5db; border-radius: 7px; padding: 6px 8px; font: inherit; background: #fff; color: inherit; }
-.inp.num { width: 130px; text-align: right; }
+.inp { border: 1px solid var(--omni-border); border-radius: 8px; padding: 7px 10px; font: inherit; background: var(--omni-surface); color: inherit; }
+.inp.num { width: 140px; text-align: right; }
 .inp.area { width: 100%; box-sizing: border-box; font-family: inherit; resize: vertical; }
-.inp:focus { outline: none; border-color: #7c3aed; box-shadow: 0 0 0 2px rgba(124, 58, 237, 0.15); }
-.stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 8px; }
-.stats div { background: #f9fafb; border-radius: 9px; padding: 8px 10px; display: flex; flex-direction: column; }
-.stats b { font-size: 18px; }
-.stats span { font-size: 11.5px; color: #6b7280; }
-.stats div.bad { background: #fef2f2; color: #b91c1c; }
-.zalo-own .cell { width: 130px; }
-.own { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 600; background: #f3f4f6; color: #374151; }
-.own.omnichat { background: #ede9fe; color: #5b21b6; }
-.ais-side { display: flex; flex-direction: column; gap: 14px; position: sticky; top: 12px; }
+.inp:focus { outline: none; border-color: var(--omni-primary); box-shadow: 0 0 0 3px var(--omni-primary-soft); }
+.stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 10px; }
+.stats div { background: var(--omni-surface-2); border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; }
+.stats b { font-size: 20px; }
+.stats span { font-size: 12px; color: var(--omni-text-2); }
+.stats div.bad { background: var(--omni-danger-soft); color: var(--omni-danger); }
+.zalo-own .cell { min-width: 140px; }
+.own { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; background: var(--omni-surface-2); color: var(--omni-text); }
+.own.omnichat { background: var(--omni-ai-soft); color: var(--omni-ai-text); }
+
+.ais-side { display: flex; flex-direction: column; gap: 16px; position: sticky; top: calc(var(--omni-topbar-h) + 16px); }
 .ring-card { text-align: center; }
 .ring {
-  --p: 0; width: 120px; height: 120px; margin: 6px auto 8px; border-radius: 50%;
-  background: conic-gradient(#f59e0b calc(var(--p) * 1%), #f3f4f6 0);
+  --p: 0; width: 150px; height: 150px; margin: 10px auto 12px; border-radius: 50%;
+  background: conic-gradient(var(--omni-warning) calc(var(--p) * 1%), var(--omni-primary-soft) 0);
   display: flex; align-items: center; justify-content: center;
 }
-.ring.pass { background: conic-gradient(#7c3aed calc(var(--p) * 1%), #f3f4f6 0); }
-.ring span { width: 92px; height: 92px; border-radius: 50%; background: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 22px; font-weight: 800; }
-.ring small { font-size: 11px; font-weight: 600; color: #6b7280; }
-.ring-sub { font-size: 12px; color: #6b7280; margin: 2px 0 !important; }
-.ring-sub.ok { color: #047857; }
-.ring-sub.warn { color: #b45309; }
-.sp-row { display: flex; justify-content: space-between; padding: 3px 0; }
-.bar { height: 7px; border-radius: 999px; background: #f3f4f6; overflow: hidden; margin: 4px 0; }
-.bar i { display: block; height: 100%; background: #7c3aed; border-radius: 999px; }
-.bar i.hot { background: #dc2626; }
+.ring.pass { background: conic-gradient(var(--omni-primary) calc(var(--p) * 1%), var(--omni-primary-soft) 0); }
+.ring span { width: 124px; height: 124px; border-radius: 50%; background: var(--omni-surface); display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 30px; font-weight: 700; }
+.ring small { font-size: 12.5px; font-weight: 500; color: var(--omni-text-2); }
+.ring-sub { font-size: 13px; color: var(--omni-text-2); margin: 3px 0 !important; }
+.ring-sub.ok { color: var(--omni-success); }
+.ring-sub.warn { color: var(--omni-warning); }
+.sp-row { display: flex; justify-content: space-between; padding: 4px 0; }
+.bar { height: 7px; border-radius: 999px; background: var(--omni-surface-2); overflow: hidden; margin: 4px 0; }
+.bar i { display: block; height: 100%; background: var(--omni-primary); border-radius: 999px; }
+.bar i.hot { background: var(--omni-danger); }
 @media (max-width: 1100px) {
-  .ais-body { grid-template-columns: 1fr; }
-  .ais-nav { flex-direction: row; flex-wrap: wrap; position: static; }
+  .ais { grid-template-columns: 1fr; }
+  .ais-nav { position: static; height: auto; flex-direction: row; flex-wrap: wrap; }
+  .ais-switches { flex-direction: row; margin-top: 0; border: none; }
+  .ais-body.with-side { grid-template-columns: 1fr; }
   .ais-side { position: static; }
   .levels { grid-template-columns: 1fr; }
 }

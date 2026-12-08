@@ -469,7 +469,7 @@ export function gateItems(d: ShadowData, rec: Reconcile, safety: Safety, spend: 
     },
     {
       key: 'zalo', label: 'Zalo chạy như cũ; đối soát không mất tin thiếu 0', status: 'tay',
-      detail: 'Chạy: npx tsx src/modules/channels/reconcile-cli.ts --days 7 (trong apps/crm/backend) — phải "thiếu 0"',
+      detail: 'Cần người kỹ thuật chạy đối soát 7 ngày gần nhất; kết quả phải là "thiếu 0"',
     },
     {
       key: 'spend', label: 'Chi phí thật nằm trong trần anh duyệt', status: spend.maxDayUsd <= spend.capUsd ? (spend.totalUsd > 0 ? 'ok' : 'chua') : 'chua',

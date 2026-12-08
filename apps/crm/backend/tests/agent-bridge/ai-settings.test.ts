@@ -99,7 +99,7 @@ describe('hàm thuần', () => {
 
   it('evalGate: chưa có / dưới 85% / quá 30 ngày / đạt', () => {
     const e = (score: number, d: number) => ({ score, total: 10, passed: 9, suite: null, model: null, ranAt: daysAgo(d).toISOString(), note: null });
-    expect(S.evalGate(null, NOW).reason).toContain('Chưa chạy eval');
+    expect(S.evalGate(null, NOW).reason).toContain('Chưa chạy bộ chấm điểm chất lượng AI');
     expect(S.evalGate(e(0.84, 1), NOW).reason).toContain('84%');
     expect(S.evalGate(e(0.9, 31), NOW).reason).toContain('quá 30 ngày');
     expect(S.evalGate(e(0.85, 1), NOW)).toEqual({ ok: true, reason: null });
@@ -180,7 +180,7 @@ describe('getAiSettings', () => {
     expect(r.settings).toMatchObject({ enabled: false, shadowMode: true });
     expect(r.autonomy.threshold).toBe(0.85);
     expect(r.autonomy.canEnable).toBe(false);
-    expect(r.autonomy.channels[0].blockers[0]).toContain('Chưa chạy eval');
+    expect(r.autonomy.channels[0].blockers[0]).toContain('Chưa chạy bộ chấm điểm chất lượng AI');
   });
 });
 
@@ -227,7 +227,7 @@ describe('updateAutonomy — quyết định 5', () => {
   });
 
   it('chưa có eval / eval dưới ngưỡng / chưa chạy bóng đủ → 422 kèm lý do, không ghi gì', async () => {
-    await expect(S.updateAutonomy(OWNER, on(), deps)).rejects.toMatchObject({ status: 422, message: expect.stringContaining('Chưa chạy eval') });
+    await expect(S.updateAutonomy(OWNER, on(), deps)).rejects.toMatchObject({ status: 422, message: expect.stringContaining('Chưa chạy bộ chấm điểm chất lượng AI') });
     w.logs.push({ action: S.EVAL_ACTION, createdAt: daysAgo(1), details: { score: 0.8, total: 10, passed: 8 } });
     await expect(S.updateAutonomy(OWNER, on(), deps)).rejects.toMatchObject({ message: expect.stringContaining('80%') });
     goodEval();

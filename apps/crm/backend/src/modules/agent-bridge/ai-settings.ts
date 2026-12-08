@@ -64,7 +64,7 @@ export interface ShadowStat { runs: number; firstAt: string | null; lastAt: stri
 
 /** Lần eval còn hiệu lực để bật tự gửi? Thuần. */
 export function evalGate(e: EvalSummary | null, now: Date): { ok: boolean; reason: string | null } {
-  if (!e) return { ok: false, reason: 'Chưa chạy eval lần nào (bước 12)' };
+  if (!e) return { ok: false, reason: 'Chưa chạy bộ chấm điểm chất lượng AI lần nào' };
   if (e.score < EVAL_PASS) return { ok: false, reason: `Eval gần nhất ${Math.round(e.score * 100)}% — cần ≥ ${EVAL_PASS * 100}%` };
   if (now.getTime() - Date.parse(e.ranAt) > EVAL_MAX_AGE_DAYS * DAY) return { ok: false, reason: `Eval gần nhất đã quá ${EVAL_MAX_AGE_DAYS} ngày — chạy lại` };
   return { ok: true, reason: null };

@@ -140,7 +140,7 @@ export async function channelHealth(deps: ChannelSettingsDeps = {}): Promise<Hea
 
 export async function listChannels(orgId: string, deps: ChannelSettingsDeps = {}) {
   const { db, publicChatUrl } = env(deps);
-  const [accounts, stats, health] = await Promise.all([
+  const [accounts, stats, health, autoRows] = await Promise.all([
     db.channelAccount.findMany({
       where: { orgId },
       orderBy: [{ type: 'asc' }, { createdAt: 'asc' }],
@@ -156,8 +156,11 @@ export async function listChannels(orgId: string, deps: ChannelSettingsDeps = {}
       _max: { lastMessageAt: true },
     }),
     channelHealth(deps),
+    // Số loại câu hỏi AI được tự gửi trên từng kênh (ô "Có điều kiện" ở Cài đặt AI) — để thẻ kênh nói đúng AI đang làm gì.
+    db.agentIntentPolicy.groupBy({ by: ['channelAccountId'], where: { orgId, autoSend: true }, _count: { _all: true } }),
   ]);
   const statBy = new Map(stats.map((s) => [s.channelAccountId, s]));
+  const autoBy = new Map(autoRows.map((r) => [r.channelAccountId, r._count._all]));
 
   // Zalo cá nhân: một thẻ gộp mọi nick (quản lý chi tiết ở trang Tài khoản Zalo).
   const zalo = accounts.filter((a) => a.type === 'zalo_personal' && a.status !== 'archived' && !a.zaloAccount?.archivedAt);
@@ -183,6 +186,7 @@ export async function listChannels(orgId: string, deps: ChannelSettingsDeps = {}
         displayName: a.displayName,
         status: a.status,
         autonomyLevel: a.autonomyLevel,
+        autoIntents: a.autonomyLevel >= 1 ? autoBy.get(a.id) ?? 0 : 0,
         source: a.externalAccountId?.startsWith('chatwoot:') ? 'chatwoot' : 'other',
         inboxId: cw?.inboxId ?? null,
         reauthorizationRequired: cw?.reauthorizationRequired ?? false,

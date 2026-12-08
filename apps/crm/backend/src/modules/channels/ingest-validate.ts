@@ -13,6 +13,7 @@ const MAX_TEXT = 20_000;
 
 export const CHANNEL_LABEL: Record<string, string> = {
   webchat: 'Chat web', messenger: 'Messenger', instagram: 'Instagram', whatsapp: 'WhatsApp', telegram: 'Telegram', email: 'Email',
+  tiktok_shop: 'TikTok Shop', shopee: 'Shopee', lazada: 'Lazada', zalo_oa: 'Zalo OA', zalo_personal: 'Zalo cá nhân',
 };
 
 export interface IngestInput {
