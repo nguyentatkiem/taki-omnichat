@@ -1,5 +1,5 @@
 /**
- * agent-bridge.test.ts — GĐ3 bước 1: cầu nối bộ AI ↔ ZL CRM.
+ * agent-bridge.test.ts — GĐ3 bước 1–2: cầu nối bộ AI ↔ ZL CRM (+ chính sách AI, chuyển người, cột lượt mới).
  * Phần thuần (ngữ cảnh, kiểm dữ liệu) + đọc/ghi với DB giả + route (token, loopback). Không gọi mạng thật.
  */
 import Fastify from 'fastify';
@@ -115,7 +115,12 @@ describe('validateRunInput — thuần', () => {
 
   it('hợp lệ: mặc định mảng rỗng, id về chữ thường', () => {
     const r = validateRunInput({ ...ok, id: ok.id.toUpperCase(), confidence: 0.82, promptTokens: 1200, toolsCalled: [{ name: 'knowledge.search', ok: true }] });
-    expect(r).toEqual({ ok: true, value: { ...ok, confidence: 0.82, promptTokens: 1200, toolsCalled: [{ name: 'knowledge.search', ok: true }], guardrailHits: [] } });
+    expect(r).toEqual({ ok: true, value: { ...ok, confidence: 0.82, promptTokens: 1200, toolsCalled: [{ name: 'knowledge.search', ok: true }], guardrailHits: [], sources: [], shadow: false } });
+  });
+
+  it('bước 2: nguồn trích dẫn, thời gian, chi phí, chạy bóng', () => {
+    const r = validateRunInput({ ...ok, sources: [{ docId: 'd1', chunkId: 'c1', title: 'Bảng giá' }, { docId: 'd2' }], latencyMs: 1830, costUsd: 0.0123, shadow: true });
+    expect(r.ok && r.value).toMatchObject({ sources: [{ docId: 'd1', chunkId: 'c1', title: 'Bảng giá' }, { docId: 'd2' }], latencyMs: 1830, costUsd: 0.0123, shadow: true });
   });
 
   it.each([
@@ -128,6 +133,11 @@ describe('validateRunInput — thuần', () => {
     [{ ...ok, toolsCalled: [{ name: 'x' }] }, 'toolsCalled'],
     [{ ...ok, agent: '' }, 'agent'],
     [{ ...ok, intent: 'x'.repeat(65) }, 'intent'],
+    [{ ...ok, sources: [{ title: 'thiếu docId' }] }, 'sources'],
+    [{ ...ok, sources: Array.from({ length: 21 }, (_, i) => ({ docId: `d${i}` })) }, 'sources'],
+    [{ ...ok, latencyMs: 1.5 }, 'latencyMs'],
+    [{ ...ok, costUsd: -0.01 }, 'costUsd'],
+    [{ ...ok, shadow: 'yes' }, 'shadow'],
     [null, 'Thiếu'],
   ])('từ chối %#', (body, msgPart) => {
     const r = validateRunInput(body);
@@ -162,6 +172,9 @@ describe('đọc/ghi DB', () => {
         findMany: vi.fn(async () => [{ id: 'ct-child' }]),
       },
       contactIdentity: { findMany: vi.fn(async () => [{ channelType: 'messenger', displayName: 'A', verified: false }]) },
+      agentSettings: { findUnique: vi.fn(async () => null) },
+      agentIntentPolicy: { findMany: vi.fn(async () => []) },
+      handoff: { findFirst: vi.fn(async () => null) },
       agentRun: {
         findUnique: vi.fn(async ({ where }: any) => runs.get(where.id) ?? null),
         create: vi.fn(async ({ data }: any) => { runs.set(data.id, data); return data; }),
@@ -178,6 +191,41 @@ describe('đọc/ghi DB', () => {
     await expect(loadAgentContext('nope', NOW)).rejects.toMatchObject({ status: 404 });
   });
 
+  it('loadAgentContext: chưa cài đặt AI → mặc định an toàn (tắt, chạy bóng), không chuyển người đang mở', async () => {
+    const ctx = await loadAgentContext('conv-1', NOW);
+    expect(ctx.policy).toMatchObject({ enabled: false, shadowMode: true, intents: [], activeHours: { from: '08:00', to: '21:00' } });
+    expect(ctx.openHandoff).toBeNull();
+    expect(ctx.conversation.handledBy).toBeNull();
+  });
+
+  it('loadAgentContext: cài đặt + chính sách ý định của TÀI KHOẢN KÊNH này + chuyển người đang mở + handledBy', async () => {
+    db.conversation.findUnique = vi.fn(async () => ({ ...conv(), contactId: null, handledBy: 'human' }));
+    db.agentSettings.findUnique = vi.fn(async () => ({
+      enabled: true, shadowMode: false, activeFrom: '08:00', activeTo: '21:00', humanHoldMinutes: 45, handoffSlaMinutes: 10,
+      handoffOrderVnd: 5_000_000, dailyBudgetUsd: new Prisma.Decimal('5.00'), bannedPhrases: ['cam kết 100%', 7],
+    }));
+    db.agentIntentPolicy.findMany = vi.fn(async () => [{ intent: 'hoi_gia', autoSend: true, minConfidence: 0.85 }]);
+    db.handoff.findFirst = vi.fn(async () => ({ id: 'h1', reason: 'customer_request', createdAt: at('2026-12-08T02:30:00.000Z') }));
+    const ctx = await loadAgentContext('conv-1', NOW); // 10:00 giờ VN
+    expect(db.agentIntentPolicy.findMany.mock.calls[0][0].where).toEqual({ channelAccountId: 'ca-fb' });
+    expect(db.handoff.findFirst.mock.calls[0][0].where).toEqual({ conversationId: 'conv-1', resolvedAt: null });
+    expect(ctx.policy).toMatchObject({
+      enabled: true, shadowMode: false, withinActiveHours: true, humanHoldMinutes: 45, handoffOrderVnd: 5_000_000,
+      dailyBudgetUsd: 5, bannedPhrases: ['cam kết 100%'], intents: [{ intent: 'hoi_gia', autoSend: true, minConfidence: 0.85 }],
+    });
+    expect(ctx.openHandoff).toEqual({ id: 'h1', reason: 'customer_request', createdAt: '2026-12-08T02:30:00.000Z' });
+    expect(ctx.conversation.handledBy).toBe('human');
+    expect(ctx.contact).toBeNull();
+  });
+
+  it('loadAgentContext: Zalo cũ chưa có tài khoản kênh → không đọc chính sách ý định', async () => {
+    db.conversation.findUnique = vi.fn(async () => ({ ...conv({ channelType: null, channelAccount: null }), contactId: null }));
+    const ctx = await loadAgentContext('conv-1', NOW);
+    expect(db.agentIntentPolicy.findMany).not.toHaveBeenCalled();
+    expect(ctx.policy.intents).toEqual([]);
+    expect(ctx.channel.draftOnly).toBe(true);
+  });
+
   it('loadAgentContext: hội thoại dài, khách im lâu → đọc riêng tin khách cuối cho cửa sổ 24h', async () => {
     db.message.findMany = vi.fn(async () => Array.from({ length: 60 }, (_, i) => msg(`s${i}`, { senderType: 'self' })));
     db.message.findFirst = vi.fn(async () => msg('old-in', { sentAt: at('2026-12-07T10:00:00.000Z') }));
@@ -187,7 +235,7 @@ describe('đọc/ghi DB', () => {
     expect(ctx.messages.some((m) => m.id === 'old-in')).toBe(false);
   });
 
-  const input = { id: '0b7f6c1e-3f7a-4c2b-9d1e-2a3b4c5d6e7f', conversationId: 'conv-1', messageId: 'm2', agent: 'sales', status: 'drafted' as const, draftText: 'Dạ', toolsCalled: [], guardrailHits: [] };
+  const input = { id: '0b7f6c1e-3f7a-4c2b-9d1e-2a3b4c5d6e7f', conversationId: 'conv-1', messageId: 'm2', agent: 'sales', status: 'drafted' as const, draftText: 'Dạ', toolsCalled: [], guardrailHits: [], sources: [], shadow: false };
 
   it('createAgentRun: tạo rồi gửi lại cùng id → duplicate; báo socket 1 lần', async () => {
     const emit = vi.fn();
@@ -196,6 +244,14 @@ describe('đọc/ghi DB', () => {
     expect(await createAgentRun(input, { emit })).toEqual({ id: input.id, status: 'duplicate' });
     expect(emit).toHaveBeenCalledTimes(1);
     expect(emit).toHaveBeenCalledWith('org-1', 'agent:run', { conversationId: 'conv-1', runId: input.id, status: 'drafted' });
+  });
+
+  it('createAgentRun: lưu cột bước 2; lượt chạy bóng KHÔNG báo màn chat', async () => {
+    const emit = vi.fn();
+    const shadowRun = { ...input, sources: [{ docId: 'd1', chunkId: 'c1' }], latencyMs: 900, costUsd: 0.004, shadow: true };
+    expect(await createAgentRun(shadowRun, { emit })).toEqual({ id: input.id, status: 'created' });
+    expect(runs.get(input.id)).toMatchObject({ sources: [{ docId: 'd1', chunkId: 'c1' }], latencyMs: 900, costUsd: 0.004, shadow: true });
+    expect(emit).not.toHaveBeenCalled();
   });
 
   it('createAgentRun: id đã dùng cho hội thoại khác → 409; tin không thuộc hội thoại → 422; không có hội thoại → 404', async () => {

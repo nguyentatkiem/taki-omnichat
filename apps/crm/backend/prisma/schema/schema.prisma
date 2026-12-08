@@ -1,4 +1,5 @@
 // Đã sửa bởi TAKI Academy (09/2026): thêm tính năng AI trả lời tự động. Xem NGUON-GOC.md.
+// Đã sửa bởi TAKI Academy — 08/12/2026 — GĐ3 bước 2: Conversation.handledBy, cột AgentRun (sources, latencyMs, costUsd, shadow, reviewedAt), AgentSettings, AgentIntentPolicy, Handoff, KnowledgeDoc/Chunk. Chỉ cộng thêm. Xem opc/docs/plans/GD3.md.
 // Đã sửa bởi TAKI Academy — 07/12/2026 — đa kênh GĐ2: zaloAccountId của Conversation cho phép rỗng (hội thoại kênh ngoài Zalo), ChannelAccountAccess, ContactMergeSuggestion, Message.sendStatus/sendError. Xem opc/docs/plans/GD2.md.
 // Đã sửa bởi TAKI Academy — 07/12/2026 — đa kênh GĐ1 (ChannelAccount, ContactIdentity, AgentRun, cột kênh). Chỉ cộng thêm. Xem opc/docs/plans/GD1.md.
 generator client {
@@ -92,6 +93,12 @@ model Organization {
   contactIdentities    ContactIdentity[]
   contactMergeSuggestions ContactMergeSuggestion[]
   agentRuns            AgentRun[]
+  // Bộ AI chung — TAKI OmniChat GĐ3 (12/2026)
+  agentSettings        AgentSettings?
+  agentIntentPolicies  AgentIntentPolicy[]
+  handoffs             Handoff[]
+  knowledgeDocs        KnowledgeDoc[]
+  knowledgeChunks      KnowledgeChunk[]
 
   @@map("organizations")
 }
@@ -544,11 +551,15 @@ model Conversation {
   // channelAccountId + channelType bắt buộc có. Migration 20261207100000_gd2_channels: chỉ áp sau cổng GĐ1.
   channelAccountId  String?   @map("channel_account_id")
   channelType       String?   @map("channel_type")
+  // GĐ3: ai đang lo hội thoại — 3 tab "AI đang xử lý · Cần người · Xong". ai | human | done; RỖNG = chưa phân
+  // (hội thoại cũ / bộ AI chưa bật) → màn chat cũ hiển thị như trước. Migration 20261208000000_gd3_agent.
+  handledBy         String?   @map("handled_by")
 
   org           Organization         @relation(fields: [orgId], references: [id], onDelete: Cascade)
   zaloAccount   ZaloAccount?         @relation(fields: [zaloAccountId], references: [id], onDelete: Cascade)
   channelAccount ChannelAccount?     @relation(fields: [channelAccountId], references: [id], onDelete: SetNull)
   agentRuns     AgentRun[]
+  handoffs      Handoff[]
   contact       Contact?             @relation(fields: [contactId], references: [id])
   messages      Message[]
   aiSuggestions AiSuggestion[]
@@ -569,6 +580,7 @@ model Conversation {
   @@index([orgId, threadType, zaloAccountId, lastMessageAt(sort: Desc)])
   // Tab Chính/Khác: filter tab + accountId, sort lastMessageAt desc.
   @@index([orgId, tab, zaloAccountId, lastMessageAt(sort: Desc)])
+  @@index([orgId, handledBy, lastMessageAt(sort: Desc)])
   @@map("conversations")
 }
 
@@ -2597,6 +2609,7 @@ model ChannelAccount {
   zaloAccount   ZaloAccount?   @relation(fields: [zaloAccountId], references: [id], onDelete: Cascade)
   conversations Conversation[]
   access        ChannelAccountAccess[]
+  intentPolicies AgentIntentPolicy[]
 
   @@unique([orgId, type, externalAccountId])
   @@index([orgId, type])
@@ -2680,6 +2693,13 @@ model AgentRun {
   guardrailHits    Json     @default("[]") @map("guardrail_hits")
   reviewedBy       String?  @map("reviewed_by")
   createdAt        DateTime @default(now()) @map("created_at")
+  // GĐ3: nguồn trích dẫn [{ kind, id, title }] · thời gian soạn · tiền (USD) · lượt chạy bóng (chỉ ghi, không hiện, không gửi)
+  sources          Json     @default("[]")
+  latencyMs        Int?     @map("latency_ms")
+  costUsd          Decimal? @map("cost_usd") @db.Decimal(10, 6)
+  shadow           Boolean  @default(false)
+  reviewedAt       DateTime? @map("reviewed_at")
+  handoffs         Handoff[]
 
   org          Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
   conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
@@ -2699,4 +2719,131 @@ model ChannelRelayCursor {
   updatedAt     DateTime @updatedAt @map("updated_at")
 
   @@map("channel_relay_cursors")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// TAKI OmniChat GĐ3 (12/2026) — bộ AI chung cho mọi kênh. Xem opc/docs/plans/GD3.md, ADR 0004.
+// Chỉ cộng thêm. Migration 20261208000000_gd3_agent; gỡ: prisma/rollback/20261208_gd3_agent_down.sql
+// ─────────────────────────────────────────────────────────────────────────────
+
+// Cài đặt bộ AI của tổ chức (trang Cài đặt AI). Chưa có dòng = mặc định an toàn: bộ AI TẮT, chạy bóng.
+model AgentSettings {
+  id                String   @id @default(uuid())
+  orgId             String   @unique @map("org_id")
+  // Công tắc tổng: false = bộ AI không làm gì (kể cả nháp)
+  enabled           Boolean  @default(false)
+  // Chạy bóng: AI soạn trên tin thật nhưng CHỈ GHI LẠI (AgentRun.shadow), không hiện nháp, không gửi
+  shadowMode        Boolean  @default(true) @map("shadow_mode")
+  // Giờ AI được tự gửi (giờ VN, "HH:MM"). Ngoài giờ: chỉ nháp. end < start = qua đêm.
+  activeFrom        String   @default("08:00") @map("active_from")
+  activeTo          String   @default("21:00") @map("active_to")
+  // Nhân viên vừa trả lời tay → AI im lặng bấy nhiêu phút
+  humanHoldMinutes  Int      @default(30) @map("human_hold_minutes")
+  // Hạn xử lý một lượt chuyển người (phút) — quá hạn thì báo lên
+  handoffSlaMinutes Int      @default(15) @map("handoff_sla_minutes")
+  // Đơn từ mức này (VND) phải chuyển người. Rỗng = không xét theo giá trị đơn.
+  handoffOrderVnd   Int?     @map("handoff_order_vnd")
+  // Trần chi tiêu Claude API mỗi ngày (USD). Vượt → AI ngừng, chuyển người hết.
+  dailyBudgetUsd    Decimal  @default(5) @map("daily_budget_usd") @db.Decimal(10, 2)
+  // Cụm từ AI không bao giờ được viết (ngoài các luật cứng trong code)
+  bannedPhrases     Json     @default("[]") @map("banned_phrases")
+  updatedBy         String?  @map("updated_by")
+  createdAt         DateTime @default(now()) @map("created_at")
+  updatedAt         DateTime @updatedAt @map("updated_at")
+
+  org Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+  @@map("agent_settings")
+}
+
+// Ý định nào được TỰ GỬI trên kênh nào (chỉ có tác dụng khi ChannelAccount.autonomyLevel ≥ 1 và kênh không
+// phải Zalo cá nhân). Không có dòng = không tự gửi ý định đó. Anh bật từng kênh × ý định (quyết định 5 GĐ3).
+model AgentIntentPolicy {
+  id               String   @id @default(uuid())
+  orgId            String   @map("org_id")
+  channelAccountId String   @map("channel_account_id")
+  intent           String
+  autoSend         Boolean  @default(false) @map("auto_send")
+  minConfidence    Float    @default(0.8) @map("min_confidence")
+  updatedBy        String?  @map("updated_by")
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @updatedAt @map("updated_at")
+
+  org            Organization   @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  channelAccount ChannelAccount @relation(fields: [channelAccountId], references: [id], onDelete: Cascade)
+
+  @@unique([channelAccountId, intent])
+  @@index([orgId])
+  @@map("agent_intent_policies")
+}
+
+// Một lần AI (hoặc nhân viên) chuyển hội thoại cho người — tab "Cần người".
+model Handoff {
+  id             String    @id @default(uuid())
+  orgId          String    @map("org_id")
+  conversationId String    @map("conversation_id")
+  agentRunId     String?   @map("agent_run_id")
+  // customer_request | negative_sentiment | low_confidence | repeated_question | high_value_order |
+  // complaint | guardrail | budget | manual
+  reason         String
+  fromAgent      String    @map("from_agent")
+  // Người nhận (soft FK users.id): người phụ trách khách, không có thì admin
+  toUserId       String?   @map("to_user_id")
+  summary        String    @db.Text
+  slaDueAt       DateTime  @map("sla_due_at")
+  acceptedAt     DateTime? @map("accepted_at")
+  resolvedAt     DateTime? @map("resolved_at")
+  resolvedBy     String?   @map("resolved_by")
+  createdAt      DateTime  @default(now()) @map("created_at")
+
+  org          Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  agentRun     AgentRun?    @relation(fields: [agentRunId], references: [id], onDelete: SetNull)
+
+  @@index([orgId, resolvedAt, slaDueAt])
+  @@index([conversationId, createdAt])
+  @@index([toUserId, resolvedAt])
+  @@map("handoffs")
+}
+
+// Tài liệu trong kho tri thức (bảng giá, câu hỏi thường gặp, tài liệu tải lên…).
+model KnowledgeDoc {
+  id         String   @id @default(uuid())
+  orgId      String   @map("org_id")
+  title      String
+  // price_list | faq | document | dna | manual
+  kind       String
+  // active | archived — chỉ "active" được AI dùng
+  status     String   @default("active")
+  fileName   String?  @map("file_name")
+  chunkCount Int      @default(0) @map("chunk_count")
+  createdBy  String?  @map("created_by")
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  org    Organization     @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  chunks KnowledgeChunk[]
+
+  @@index([orgId, status])
+  @@map("knowledge_docs")
+}
+
+// Một đoạn của tài liệu. Tìm toàn văn trên search_text (chữ thường, BỎ DẤU — làm trong code, không cần
+// extension unaccent): chỉ mục GIN to_tsvector('simple', search_text) tạo bằng SQL trong migration (Prisma
+// không khai được chỉ mục biểu thức). Chưa có cột vector — thêm khi chuyển sang pgvector (quyết định 3 GĐ3).
+model KnowledgeChunk {
+  id         String   @id @default(uuid())
+  orgId      String   @map("org_id")
+  docId      String   @map("doc_id")
+  position   Int
+  content    String   @db.Text
+  searchText String   @map("search_text") @db.Text
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  org Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  doc KnowledgeDoc @relation(fields: [docId], references: [id], onDelete: Cascade)
+
+  @@unique([docId, position])
+  @@index([orgId])
+  @@map("knowledge_chunks")
 }

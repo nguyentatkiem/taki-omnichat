@@ -37,6 +37,37 @@ export const agentContextMessageSchema = z.object({
 });
 export type AgentContextMessage = z.infer<typeof agentContextMessageSchema>;
 
+/** "HH:MM" giờ Việt Nam. */
+const hhmm = z.string().regex(/^([01]\d|2[0-3]):([0-5]\d)$/);
+
+/**
+ * Chưa có dòng agent_settings → mặc định an toàn: enabled=false, shadowMode=true.
+ * Ý định không có trong `intents` = không được tự gửi (chỉ nháp).
+ */
+export const agentPolicySchema = z.object({
+  /** Công tắc tổng. false → bộ AI không làm gì, kể cả nháp. */
+  enabled: z.boolean(),
+  /** Chạy bóng: AI soạn nhưng chỉ ghi lại (AgentRun.shadow = true), không hiện nháp, không gửi. */
+  shadowMode: z.boolean(),
+  activeHours: z.object({ from: hhmm, to: hhmm, timezone: z.literal('Asia/Ho_Chi_Minh') }),
+  /** Lúc dựng ngữ cảnh có nằm trong giờ AI được tự gửi không. Ngoài giờ: chỉ nháp. */
+  withinActiveHours: z.boolean(),
+  /** Nhân viên vừa trả lời tay → AI im lặng bấy nhiêu phút. */
+  humanHoldMinutes: z.number().int().nonnegative(),
+  handoffSlaMinutes: z.number().int().positive(),
+  /** Đơn từ mức này (VND) phải chuyển người. null = không xét. */
+  handoffOrderVnd: z.number().int().nonnegative().nullable(),
+  dailyBudgetUsd: z.number().nonnegative(),
+  /** Cụm từ AI không bao giờ được viết (cộng thêm luật cứng trong code). */
+  bannedPhrases: z.array(z.string().min(1)),
+  intents: z.array(z.object({
+    intent: z.string().min(1),
+    autoSend: z.boolean(),
+    minConfidence: z.number().min(0).max(1),
+  })),
+});
+export type AgentPolicy = z.infer<typeof agentPolicySchema>;
+
 export const agentContextSchema = z.object({
   version: z.literal(AGENT_CONTEXT_VERSION),
   generatedAt: iso,
@@ -93,6 +124,10 @@ export const agentContextSchema = z.object({
   /** Cũ → mới, tối đa AGENT_CONTEXT_MESSAGES, bỏ tin đã thu hồi. */
   messages: z.array(agentContextMessageSchema).max(AGENT_CONTEXT_MESSAGES),
   lastInbound: z.object({ messageId: z.string().min(1), sentAt: iso }).nullable(),
+  /** Cài đặt bộ AI của tổ chức + chính sách theo ý định của tài khoản kênh này (bước 2). */
+  policy: agentPolicySchema,
+  /** Lượt chuyển người chưa xong của hội thoại — có thì AI không trả lời (người đang lo). */
+  openHandoff: z.object({ id: z.string().min(1), reason: z.string().min(1), createdAt: iso }).nullable(),
 });
 export type AgentContext = z.infer<typeof agentContextSchema>;
 
@@ -126,6 +161,17 @@ export const agentRunInputSchema = z.object({
   draftText: z.string().max(20_000).optional(),
   status: z.enum(AGENT_RUN_CREATE_STATUSES),
   guardrailHits: z.array(guardrailHitSchema).max(50).default([]),
+  /** Đoạn tri thức đã dùng để trả lời (bước 8) — để người duyệt xem AI dựa vào đâu. */
+  sources: z.array(z.object({
+    docId: z.string().min(1).max(64),
+    chunkId: z.string().min(1).max(64).optional(),
+    title: z.string().max(200).optional(),
+  })).max(20).default([]),
+  latencyMs: z.number().int().nonnegative().optional(),
+  /** Tiền Claude API của lượt này (USD) — cộng dồn để giữ trần ngân sách ngày. */
+  costUsd: z.number().nonnegative().max(1000).optional(),
+  /** Lượt chạy bóng: chỉ để đo, không hiện cho nhân viên. */
+  shadow: z.boolean().default(false),
 }).refine((r) => r.status !== 'drafted' || (r.draftText !== undefined && r.draftText.trim().length > 0), {
   message: 'Lượt "drafted" phải có draftText',
 });

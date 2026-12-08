@@ -1,5 +1,5 @@
 /**
- * agent-bridge-validate.ts — TAKI OmniChat GĐ3 bước 1. Phần THUẦN của cầu nối bộ AI ↔ ZL CRM
+ * agent-bridge-validate.ts — TAKI OmniChat GĐ3 bước 1 (+ bước 2: chính sách, chuyển người, cột lượt mới). Phần THUẦN của cầu nối bộ AI ↔ ZL CRM
  * (không I/O, không Prisma): dựng ngữ cảnh từ các dòng DB + kiểm dữ liệu một lượt AI gửi về.
  *
  * Hợp đồng gốc (zod) ở opc/packages/channel-sdk/src/agent.ts; ZL CRM không dùng zod nên kiểm tay.
@@ -7,6 +7,7 @@
  * Xem docs/adr/0004-agent-runtime-contract.md.
  */
 import type { ChannelType, MessageOrigin, NormalizedContentType } from '../channels/channel-contract.js';
+import { buildAgentPolicy, type AgentPolicy } from './agent-policy.js';
 
 export const AGENT_CONTEXT_VERSION = 1;
 export const AGENT_CONTEXT_MESSAGES = 30;
@@ -41,7 +42,7 @@ export interface ConvRow {
   threadType: string;
   channelType: string | null;
   lastMessageAt: Date | null;
-  handledBy?: string | null; // cột có từ bước 2
+  handledBy?: string | null;
   channelAccount: { id: string; type: string; status: string; autonomyLevel: number } | null;
 }
 
@@ -116,6 +117,14 @@ export interface AgentContext {
   } | null;
   messages: AgentContextMessage[];
   lastInbound: { messageId: string; sentAt: string } | null;
+  policy: AgentPolicy;
+  openHandoff: { id: string; reason: string; createdAt: string } | null;
+}
+
+export interface ContextExtras {
+  /** Không truyền → mặc định an toàn (AI tắt, chạy bóng). */
+  policy?: AgentPolicy;
+  openHandoff?: { id: string; reason: string; createdAt: Date } | null;
 }
 
 /** Nguồn gốc tin: cột origin (GĐ1+) hoặc suy ra cho tin Zalo cũ. */
@@ -154,6 +163,7 @@ export function buildAgentContext(
   family: FamilyRow | null,
   limits: ChannelLimits,
   now: Date,
+  extras: ContextExtras = {},
 ): AgentContext {
   const channelType = channelOf(conv.channelType, conv.channelAccount?.type);
   const acc = conv.channelAccount;
@@ -235,6 +245,10 @@ export function buildAgentContext(
     contact,
     messages: ctxMessages,
     lastInbound: lastIn ? { messageId: lastIn.id, sentAt: lastIn.sentAt.toISOString() } : null,
+    policy: extras.policy ?? buildAgentPolicy(null, [], now),
+    openHandoff: extras.openHandoff
+      ? { id: extras.openHandoff.id, reason: extras.openHandoff.reason, createdAt: extras.openHandoff.createdAt.toISOString() }
+      : null,
   };
 }
 
@@ -257,6 +271,10 @@ export interface AgentRunInput {
   draftText?: string;
   status: AgentRunCreateStatus;
   guardrailHits: Array<{ rule: string; action: 'allow' | 'rewrite' | 'block'; detail?: string }>;
+  sources: Array<{ docId: string; chunkId?: string; title?: string }>;
+  latencyMs?: number;
+  costUsd?: number;
+  shadow: boolean;
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -314,6 +332,22 @@ export function validateRunInput(body: unknown): { ok: true; value: AgentRunInpu
       return { ok: false, error: 'guardrailHits: mỗi mục cần { rule, action: allow|rewrite|block, detail? }' };
     }
   }
+  const sources = b.sources === undefined ? [] : b.sources;
+  if (!Array.isArray(sources) || sources.length > 20) return { ok: false, error: 'sources phải là mảng (tối đa 20)' };
+  for (const x of sources) {
+    const o = x as Record<string, unknown>;
+    if (!o || typeof o !== 'object' || !isStr(o.docId) || !o.docId || o.docId.length > 64
+      || (o.chunkId !== undefined && (!isStr(o.chunkId) || !o.chunkId || o.chunkId.length > 64))
+      || (o.title !== undefined && (!isStr(o.title) || o.title.length > 200))) {
+      return { ok: false, error: 'sources: mỗi mục cần { docId, chunkId?, title? }' };
+    }
+  }
+  if (b.latencyMs !== undefined && !isNonNegInt(b.latencyMs)) return { ok: false, error: 'latencyMs phải là số nguyên ≥ 0' };
+  if (b.costUsd !== undefined
+    && (typeof b.costUsd !== 'number' || !Number.isFinite(b.costUsd) || b.costUsd < 0 || b.costUsd > 1000)) {
+    return { ok: false, error: 'costUsd phải trong 0–1000' };
+  }
+  if (b.shadow !== undefined && typeof b.shadow !== 'boolean') return { ok: false, error: 'shadow phải là true/false' };
   if (b.status === 'drafted' && (!isStr(draftText) || !draftText.trim())) return { ok: false, error: 'Lượt "drafted" phải có draftText' };
 
   return {
@@ -331,7 +365,13 @@ export function validateRunInput(body: unknown): { ok: true; value: AgentRunInpu
       toolsCalled: (tools as Array<{ name: string; ok: boolean }>).map((t) => ({ name: t.name, ok: t.ok })),
       ...(draftText ? { draftText } : {}),
       status: b.status as AgentRunCreateStatus,
-      guardrailHits: (hits as AgentRunInput['guardrailHits']).map((h) => ({ rule: h.rule, action: h.action, ...(h.detail ? { detail: h.detail } : {}) })),
+      guardrailHits: (hits as AgentRunInput['guardrailHits']).map((h) => ({ rule: h.rule, action: h.action, ...(h.detail !== undefined ? { detail: h.detail } : {}) })),
+      sources: (sources as AgentRunInput['sources']).map((x) => ({
+        docId: x.docId, ...(x.chunkId !== undefined ? { chunkId: x.chunkId } : {}), ...(x.title !== undefined ? { title: x.title } : {}),
+      })),
+      ...(typeof b.latencyMs === 'number' ? { latencyMs: b.latencyMs } : {}),
+      ...(typeof b.costUsd === 'number' ? { costUsd: b.costUsd } : {}),
+      shadow: b.shadow === true,
     },
   };
 }

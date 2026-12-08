@@ -1,5 +1,5 @@
 /**
- * agent-bridge.ts — TAKI OmniChat GĐ3 bước 1: phần đọc/ghi DB của cầu nối bộ AI ↔ ZL CRM.
+ * agent-bridge.ts — TAKI OmniChat GĐ3 bước 1 (+ bước 2: chính sách AI, chuyển người đang mở): phần đọc/ghi DB của cầu nối bộ AI ↔ ZL CRM.
  * Phần thuần (dựng ngữ cảnh, kiểm dữ liệu) ở agent-bridge-validate.ts. Xem docs/adr/0004-agent-runtime-contract.md.
  */
 import { Prisma } from '@prisma/client';
@@ -9,6 +9,7 @@ import {
   AGENT_CONTEXT_MESSAGES, buildAgentContext, channelOf,
   type AgentContext, type AgentRunInput, type ContactRow, type FamilyRow,
 } from './agent-bridge-validate.js';
+import { buildAgentPolicy } from './agent-policy.js';
 
 /** Như channel-send: kênh không khai giới hạn riêng. */
 const DEFAULT_MAX_TEXT = 4000;
@@ -67,7 +68,7 @@ export async function loadAgentContext(conversationId: string, now = new Date())
   const conv = await prisma.conversation.findUnique({
     where: { id: conversationId },
     select: {
-      id: true, orgId: true, threadType: true, channelType: true, lastMessageAt: true, contactId: true,
+      id: true, orgId: true, threadType: true, channelType: true, lastMessageAt: true, contactId: true, handledBy: true,
       channelAccount: { select: { id: true, type: true, status: true, autonomyLevel: true } },
     },
   });
@@ -94,7 +95,26 @@ export async function loadAgentContext(conversationId: string, now = new Date())
     if (lastIn) messages.push(lastIn);
   }
 
-  const family = conv.contactId ? await loadFamily(conv.orgId, conv.contactId, conv.id) : null;
+  const accountId = conv.channelAccount?.id ?? null;
+  const [family, settings, intents, openHandoff] = await Promise.all([
+    conv.contactId ? loadFamily(conv.orgId, conv.contactId, conv.id) : Promise.resolve(null),
+    prisma.agentSettings.findUnique({
+      where: { orgId: conv.orgId },
+      select: {
+        enabled: true, shadowMode: true, activeFrom: true, activeTo: true, humanHoldMinutes: true,
+        handoffSlaMinutes: true, handoffOrderVnd: true, dailyBudgetUsd: true, bannedPhrases: true,
+      },
+    }),
+    // Zalo cũ chưa có tài khoản kênh → không có chính sách ý định → mọi ý định chỉ nháp.
+    accountId
+      ? prisma.agentIntentPolicy.findMany({ where: { channelAccountId: accountId }, select: { intent: true, autoSend: true, minConfidence: true } })
+      : Promise.resolve([]),
+    prisma.handoff.findFirst({
+      where: { conversationId: conv.id, resolvedAt: null },
+      orderBy: { createdAt: 'desc' },
+      select: { id: true, reason: true, createdAt: true },
+    }),
+  ]);
   const ch = channelOf(conv.channelType, conv.channelAccount?.type);
   return buildAgentContext(
     conv,
@@ -102,6 +122,7 @@ export async function loadAgentContext(conversationId: string, now = new Date())
     family,
     { windowHours: WINDOW_HOURS[ch] ?? null, maxTextLength: MAX_TEXT[ch] ?? DEFAULT_MAX_TEXT },
     now,
+    { policy: buildAgentPolicy(settings, intents, now), openHandoff },
   );
 }
 
@@ -141,6 +162,10 @@ export async function createAgentRun(input: AgentRunInput, deps: CreateRunDeps =
         draftText: input.draftText ?? null,
         status: input.status,
         guardrailHits: input.guardrailHits as Prisma.InputJsonValue,
+        sources: input.sources as Prisma.InputJsonValue,
+        latencyMs: input.latencyMs ?? null,
+        costUsd: input.costUsd ?? null,
+        shadow: input.shadow,
       },
     });
   } catch (err) {
@@ -149,6 +174,7 @@ export async function createAgentRun(input: AgentRunInput, deps: CreateRunDeps =
     throw err;
   }
 
-  deps.emit?.(conv.orgId, 'agent:run', { conversationId: conv.id, runId: input.id, status: input.status });
+  // Lượt chạy bóng chỉ để đo — không báo màn chat.
+  if (!input.shadow) deps.emit?.(conv.orgId, 'agent:run', { conversationId: conv.id, runId: input.id, status: input.status });
   return { id: input.id, status: 'created' };
 }

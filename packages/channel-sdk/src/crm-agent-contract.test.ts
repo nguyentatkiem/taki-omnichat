@@ -7,9 +7,10 @@ import {
   AGENT_CONTEXT_MESSAGES as CRM_MAX_MESSAGES, AGENT_CONTEXT_VERSION as CRM_VERSION, AGENT_RUN_CREATE_STATUSES as CRM_STATUSES,
   buildAgentContext, validateRunInput,
 } from '../../../apps/crm/backend/src/modules/agent-bridge/agent-bridge-validate.ts';
+import { buildAgentPolicy, DEFAULT_AGENT_SETTINGS } from '../../../apps/crm/backend/src/modules/agent-bridge/agent-policy.ts';
 import {
   AGENT_CONTEXT_MESSAGES, AGENT_CONTEXT_VERSION, AGENT_RUN_CREATE_STATUSES,
-  agentRunInputSchema, parseAgentContext, parseAgentRunInput,
+  agentPolicySchema, agentRunInputSchema, parseAgentContext, parseAgentRunInput,
 } from './agent.ts';
 import { CHANNEL_TYPES } from './index.ts';
 
@@ -52,6 +53,29 @@ describe('hợp đồng ngữ cảnh: ZL CRM dựng → schema gốc nhận', ()
     expect(r.value.messages.map((m) => m.id)).toEqual(['m1', 'm2', 'm3']);
   });
 
+  it('bước 2: chính sách AI + chuyển người đang mở + handledBy', () => {
+    const policy = buildAgentPolicy(
+      { ...DEFAULT_AGENT_SETTINGS, enabled: true, shadowMode: false, activeFrom: '20:00', activeTo: '02:00', handoffOrderVnd: 5_000_000, dailyBudgetUsd: '3.25', bannedPhrases: ['cam kết'] },
+      [{ intent: 'hoi_gia', autoSend: true, minConfidence: 0.85 }],
+      NOW,
+    );
+    const ctx = buildAgentContext(
+      { id: 'conv-1', orgId: 'org-1', threadType: 'user', channelType: 'messenger', handledBy: 'ai', lastMessageAt: NOW, channelAccount: { id: 'ca', type: 'messenger', status: 'active', autonomyLevel: 1 } },
+      [], null, { windowHours: 24, maxTextLength: 2000 }, NOW,
+      { policy, openHandoff: { id: 'h1', reason: 'complaint', createdAt: NOW } },
+    );
+    const r = parseAgentContext(JSON.parse(JSON.stringify(ctx)));
+    if (!r.ok) throw new Error(r.error);
+    expect(r.value.policy.intents).toEqual([{ intent: 'hoi_gia', autoSend: true, minConfidence: 0.85 }]);
+    expect(r.value.openHandoff?.reason).toBe('complaint');
+    expect(r.value.conversation.handledBy).toBe('ai');
+  });
+
+  it('mặc định an toàn của ZL CRM khớp schema gốc', () => {
+    const p = agentPolicySchema.parse(buildAgentPolicy(null, [], NOW));
+    expect(p).toMatchObject({ enabled: false, shadowMode: true });
+  });
+
   it('mọi kênh trong channel-sdk đều dựng được ngữ cảnh hợp lệ', () => {
     for (const ch of CHANNEL_TYPES) {
       const ctx = buildAgentContext(
@@ -80,6 +104,15 @@ describe('hợp đồng ghi lượt: schema gốc ↔ kiểm tay của ZL CRM nh
     ['SAI: hành động kiểm tra lạ', { ...base, status: 'skipped', guardrailHits: [{ rule: 'x', action: 'nuke' }] }],
     ['SAI: công cụ thiếu ok', { ...base, status: 'skipped', toolsCalled: [{ name: 'x' }] }],
     ['SAI: agent quá dài', { ...base, status: 'skipped', agent: 'a'.repeat(65) }],
+    ['bước 2: nguồn, thời gian, chi phí, chạy bóng', { ...base, status: 'skipped', sources: [{ docId: 'd1', chunkId: 'c1', title: 'Bảng giá' }, { docId: 'd2' }], latencyMs: 0, costUsd: 0.0042, shadow: true }],
+    ['bước 2: shadow false tường minh', { ...base, status: 'skipped', shadow: false }],
+    ['SAI: nguồn thiếu docId', { ...base, status: 'skipped', sources: [{ chunkId: 'c1' }] }],
+    ['SAI: quá 20 nguồn', { ...base, status: 'skipped', sources: Array.from({ length: 21 }, (_, i) => ({ docId: `d${i}` })) }],
+    ['SAI: latencyMs lẻ', { ...base, status: 'skipped', latencyMs: 2.5 }],
+    ['SAI: chi phí âm', { ...base, status: 'skipped', costUsd: -1 }],
+    ['SAI: chi phí quá trần', { ...base, status: 'skipped', costUsd: 1001 }],
+    ['SAI: shadow không phải boolean', { ...base, status: 'skipped', shadow: 1 }],
+    ['kiểm tra có detail rỗng', { ...base, status: 'skipped', guardrailHits: [{ rule: 'x', action: 'allow', detail: '' }] }],
   ];
 
   it.each(cases)('%s', (_name, body) => {
