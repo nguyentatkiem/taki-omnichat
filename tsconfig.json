@@ -12,5 +12,5 @@
     "noEmit": true,
     "types": ["node"]
   },
-  "include": ["packages/*/src", "packages/adapters/*/src", "apps/gateway/src"]
+  "include": ["packages/*/src", "packages/adapters/*/src", "apps/gateway/src", "apps/brain/src", "apps/brain/evals"]
 }

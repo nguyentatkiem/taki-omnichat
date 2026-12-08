@@ -21,7 +21,7 @@ const sh = (cmd) => {
 
 // 1. Công cụ
 const nodeMajor = Number(process.versions.node.split('.')[0]);
-add(nodeMajor >= 24 ? 'ok' : 'loi', 'Node >= 24 (TAKI Agentic AI yêu cầu)', `đang có v${process.versions.node}`);
+add(nodeMajor >= 24 ? 'ok' : 'loi', 'Node >= 24', `đang có v${process.versions.node}`);
 const pnpm = sh('pnpm --version');
 add(pnpm?.startsWith('12.') ? 'ok' : 'loi', 'pnpm 12.x (TAKI khoá 12.8.1)', pnpm ? `đang có ${pnpm}` : 'chưa cài');
 add(sh('docker --version') ? 'ok' : 'loi', 'Docker đã cài', sh('docker --version') ?? 'chưa cài');
@@ -30,8 +30,9 @@ add(sh('pg_ctl --version') ? 'ok' : 'canh-bao', 'PostgreSQL (pg_ctl) cho ZL CRM 
 add(sh('git --version') ? 'ok' : 'loi', 'git', sh('git --version') ?? 'chưa cài');
 
 // 2. Repo nguồn
-for (const [name, dir] of [['ZL CRM (nguồn chuẩn)', join(HOME, 'ZL-CRM')], ['TAKI Agentic AI', join(HOME, 'TAKI-Agentic-AI')]]) {
-  if (!existsSync(dir)) { add('loi', `${name} tồn tại`, `không thấy ${dir}`); continue; }
+// Chỉ để đối chiếu: OmniChat không cần hai repo này để chạy.
+for (const [name, dir] of [['ZL CRM (nguồn gốc)', join(HOME, 'ZL-CRM')], ['TAKI Agentic AI (hệ thống cũ)', join(HOME, 'TAKI-Agentic-AI')]]) {
+  if (!existsSync(dir)) { add('thong-tin', `${name}`, `không thấy ${dir}`); continue; }
   const branch = sh(`git -C "${dir}" branch --show-current`);
   const dirty = sh(`git -C "${dir}" status --porcelain`);
   const n = dirty ? dirty.split('\n').filter(Boolean).length : 0;
@@ -40,7 +41,7 @@ for (const [name, dir] of [['ZL CRM (nguồn chuẩn)', join(HOME, 'ZL-CRM')], [
 
 // 3. Dữ liệu ZL CRM đang chạy thật
 const pgdata = join(HOME, '.taki-zlcrm', 'pgdata');
-add(existsSync(pgdata) ? 'ok' : 'loi', 'Dữ liệu Postgres ZL CRM', existsSync(pgdata) ? pgdata : 'không thấy');
+add(existsSync(pgdata) ? 'ok' : 'thong-tin', 'Dữ liệu Postgres ZL CRM', existsSync(pgdata) ? pgdata : 'không thấy');
 
 // 4. Cổng
 const portOpen = (port) => new Promise((resolve) => {
@@ -50,7 +51,7 @@ const portOpen = (port) => new Promise((resolve) => {
 });
 const ports = [
   [3000, 'ZL CRM backend', 'co-san'], [5174, 'ZL CRM frontend', 'co-san'], [5434, 'Postgres ZL CRM (~/.taki-zlcrm)', 'co-san'], [5433, 'Postgres Docker cũ zalo-crm-db', 'co-san'],
-  [8787, 'TAKI API', 'co-san'], [5173, 'TAKI web', 'co-san'], [8099, 'Caddy opc-auth', 'co-san'],
+  [8099, 'Caddy opc-auth', 'co-san'],
   [3100, 'Chatwoot (mới)', 'moi'], [3210, 'Gateway (mới)', 'moi'], [6380, 'Redis Gateway (mới)', 'moi'],
 ];
 for (const [port, name, kind] of ports) {
@@ -93,18 +94,18 @@ if (crm) {
   add(crm.get('CHATWOOT_PUBLIC_URL')?.startsWith('https://') ? 'ok' : 'thong-tin', 'ZL CRM CHATWOOT_PUBLIC_URL (mã nhúng chat web)', crm.get('CHATWOOT_PUBLIC_URL') ? 'đã đặt' : 'chưa đặt — trang Kênh báo "chưa mở ra internet"');
 }
 
-// 6. GĐ 3 — bộ AI chat khách (pnpm omnichat) + Agentic AI im đúng chỗ (bước 13). Chỉ xem tên biến / so trùng, không in giá trị.
-const ag = envOf('apps/agent/.env');
-if (!ag) add('thong-tin', 'apps/agent/.env', 'chưa có — bộ AI chat khách chưa cấu hình');
+// 6. Não AI (apps/brain). Chỉ xem tên biến / so trùng, không in giá trị.
+const ag = envOf('apps/brain/.env');
+if (!ag) add('thong-tin', 'apps/brain/.env', 'chưa có — não AI chưa cấu hình (chép apps/brain/.env.example)');
 else {
-  // Claude CLI thấy ANTHROPIC_API_KEY sẽ chuyển sang tính tiền API cho MỌI việc của Agentic AI — bộ AI dùng biến riêng.
-  add(ag.get('ANTHROPIC_API_KEY') ? 'loi' : 'ok', 'apps/agent/.env KHÔNG đặt ANTHROPIC_API_KEY (bộ AI dùng TAKI_CLAUDE_API_KEY)', ag.get('ANTHROPIC_API_KEY') ? 'đang đặt — xoá, chuyển sang TAKI_CLAUDE_API_KEY' : 'không đặt');
+  // Não AI dùng biến riêng để không lẫn với Claude CLI trên máy.
+  add(ag.get('ANTHROPIC_API_KEY') ? 'loi' : 'ok', 'apps/brain/.env KHÔNG đặt ANTHROPIC_API_KEY (bộ AI dùng TAKI_CLAUDE_API_KEY)', ag.get('ANTHROPIC_API_KEY') ? 'đang đặt — xoá, chuyển sang TAKI_CLAUDE_API_KEY' : 'không đặt');
   const fake = ag.get('OMNICHAT_FAKE_MODEL') === '1';
   add(ag.get('TAKI_CLAUDE_API_KEY') ? 'ok' : 'thong-tin', 'Bộ AI chat khách có key Claude API (TAKI_CLAUDE_API_KEY)', ag.get('TAKI_CLAUDE_API_KEY') ? 'đã đặt' : 'chưa đặt — bộ AI không gọi được model');
   add(fake ? 'canh-bao' : 'ok', 'Bộ AI KHÔNG dùng model giả (OMNICHAT_FAKE_MODEL)', fake ? 'đang bật model giả — chỉ để thử, không dùng cho khách thật' : 'không bật');
   const tokAg = ag.get('OPC_INTERNAL_TOKEN');
   const tokCrm = crm?.get('OPC_INTERNAL_TOKEN');
-  add(!tokAg ? 'thong-tin' : tokAg === tokCrm ? 'ok' : 'loi', 'OPC_INTERNAL_TOKEN của Agentic AI trùng ZL CRM (bộ AI + "im đúng chỗ" bước 13)', !tokAg ? 'chưa đặt — bộ AI chưa chạy, Agentic AI chạy như trước' : tokAg === tokCrm ? 'trùng' : 'KHÁC NHAU — bộ AI và lịch omnichat.ownership sẽ lỗi 401');
+  add(!tokAg ? 'thong-tin' : tokAg === tokCrm ? 'ok' : 'loi', 'OPC_INTERNAL_TOKEN của não AI trùng ZL CRM', !tokAg ? 'chưa đặt — não AI chưa chạy' : tokAg === tokCrm ? 'trùng' : 'KHÁC NHAU — não AI gọi ZL CRM sẽ lỗi 401');
   const busAg = ag.get('CHANNEL_BUS_REDIS_URL');
   const busGw = gw?.get('CHANNEL_BUS_REDIS_URL');
   if (busAg) add(busAg === busGw ? 'ok' : 'canh-bao', 'CHANNEL_BUS_REDIS_URL của bộ AI trùng Gateway', busAg === busGw ? 'trùng' : 'khác — bộ AI không nhận được tin khách');

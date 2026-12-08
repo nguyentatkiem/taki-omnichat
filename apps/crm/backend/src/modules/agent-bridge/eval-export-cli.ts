@@ -5,8 +5,8 @@
  *
  * CHỈ ĐỌC (findMany), không ghi gì vào DB, không gửi gì cho ai. Bỏ qua: hội thoại nhóm, nick để chế độ Riêng tư (main),
  * nick đã xoá, tin đã thu hồi. Chỉ in số đếm — không in nội dung chat ra màn hình.
- * Ghi:  <out>/cases/lich-su-<ngày>.json   (bộ eval apps/agent tự đọc)   +   <out>/review.md (~20 mẫu cho chủ duyệt).
- * Mặc định <out> = apps/agent/data/omnichat-eval (data/ không vào git — quyết định 6 GĐ3).
+ * Ghi:  <out>/cases/lich-su-<ngày>.json   (bộ eval apps/brain tự đọc)   +   <out>/review.md (~20 mẫu cho chủ duyệt).
+ * Mặc định <out> = apps/brain/data/omnichat-eval (data/ không vào git — quyết định 6 GĐ3).
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -16,7 +16,7 @@ import {
   type EvalChannel, type HistConversation, type HistMessage,
 } from './eval-export.js';
 
-const DEFAULT_OUT = fileURLToPath(new URL('../../../../../agent/data/omnichat-eval/', import.meta.url));
+const DEFAULT_OUT = fileURLToPath(new URL('../../../../../brain/data/omnichat-eval/', import.meta.url));
 
 function arg(name: string): string | undefined {
   const i = process.argv.indexOf(name);

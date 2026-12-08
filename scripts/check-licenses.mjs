@@ -2,13 +2,13 @@
 // Kiểm giấy phép thư viện đã cài (GĐ 3 bước 14): CHẶN mã AGPL / GPL / SSPL / BUSL… trong sản phẩm (luật dự án: không dùng
 // mã AGPL, Chatwoot chỉ dùng image gốc). Gói "A OR B" qua nếu có ít nhất một lựa chọn không chặn (vd jszip: MIT OR GPL-3.0).
 // Chỉ đọc node_modules — chạy SAU khi cài. Không mạng.
-//   node scripts/check-licenses.mjs [thư mục ...]   (mặc định: gốc, apps/agent, apps/crm/backend, apps/crm/frontend)
+//   node scripts/check-licenses.mjs [thư mục ...]   (mặc định: gốc, apps/crm/backend, apps/crm/frontend)
 // Thoát mã 1 nếu có gói bị chặn; in số gói không ghi giấy phép (chỉ thông tin).
 import { existsSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
 const ROOT = resolve(import.meta.dirname, '..');
-const dirs = process.argv.slice(2).length ? process.argv.slice(2) : ['.', 'apps/agent', 'apps/crm/backend', 'apps/crm/frontend'];
+const dirs = process.argv.slice(2).length ? process.argv.slice(2) : ['.', 'apps/crm/backend', 'apps/crm/frontend'];
 // GPL nhưng KHÔNG phải LGPL; AGPL; SSPL; BUSL; Commons Clause; "UNLICENSED" của gói ngoài (không có quyền dùng)
 const BLOCK = /(^|[^L])A?GPL|SSPL|BUSL|Business Source|Commons Clause/i;
 

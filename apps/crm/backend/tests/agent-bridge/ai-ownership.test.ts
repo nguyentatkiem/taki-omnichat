@@ -6,7 +6,7 @@
  * DB giả trong bộ nhớ, không gọi AI thật.
  */
 import Fastify from 'fastify';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const db = vi.hoisted(() => ({}) as Record<string, any>);
 const activity = vi.hoisted(() => [] as any[]);
@@ -135,6 +135,9 @@ describe('hàm thuần', () => {
 });
 
 describe('AI cũ (draft-service) nhường AI mới đúng nick', () => {
+  // Cố định 10:00 giờ VN: AI cũ chỉ soạn trong giờ làm việc, chạy test buổi tối không được đỏ.
+  beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date('2026-12-08T03:00:00Z')); });
+  afterEach(() => { vi.useRealTimers(); });
   const input = (conversationId: string) => ({ orgId: ORG, conversationId, messageId: 'm1', contactId: null, content: 'Khoá học bao nhiêu tiền?', contentType: 'text' });
 
   it('nick đã chuyển + AI mới bật thật → AI cũ không soạn, không gọi AI (kể cả bấm "AI viết lại")', async () => {

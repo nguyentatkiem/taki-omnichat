@@ -3,8 +3,8 @@
  *
  * Ba AI từng cùng đọc tin khách:
  *   1. Nháp 1-1 Zalo của ZL CRM (ai/auto-reply/draft-service.ts) — "AI cũ".
- *   2. Bộ AI chung GĐ3 (apps/agent/packages/omnichat) — "AI mới", đọc bus.
- *   3. Agentic AI (apps/agent orchestrator): `zalo.sync` hỏi ZL CRM 2 phút/lần + bot Messenger riêng (Graph API của Meta).
+ *   2. Bộ AI chung GĐ3 (apps/brain) — "AI mới", đọc bus.
+ *   3. Agentic AI (hệ thống cũ ~/TAKI-Agentic-AI, orchestrator): `zalo.sync` hỏi ZL CRM 2 phút/lần + bot Messenger riêng (Graph API của Meta).
  *
  * Luật (một nơi duy nhất, cả hai phía dùng chung qua hàm thuần + route nội bộ):
  *   - Zalo 1-1, theo TỪNG NICK: cờ `channel_accounts.config.omnichat.zaloDraft`. Nick có cờ VÀ AI mới đang bật thật (enabled,

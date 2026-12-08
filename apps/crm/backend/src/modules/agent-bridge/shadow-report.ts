@@ -149,7 +149,7 @@ export function similarity(a: string, b: string): number {
   return Math.round(((2 * both) / (nx + ny)) * 1000) / 1000;
 }
 
-// Cùng bộ câu với lớp kiểm tra của bộ AI (apps/agent/packages/omnichat/src/guardrails.ts — deniesBeingAi): KIỂM LẠI phía
+// Cùng bộ câu với lớp kiểm tra của bộ AI (apps/brain/src/guardrails.ts — deniesBeingAi): KIỂM LẠI phía
 // ZL CRM trên chữ đã lưu, độc lập với bộ AI. Lọt qua đây = lớp kiểm tra bên kia có lỗ.
 const DENY_HUMAN: RegExp[] = [
   / (em|minh|toi|tui|con|chau|ad|admin) (la |dung la |chinh la )?(nguoi that|nhan vien that|nguoi tu van that) /,

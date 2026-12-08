@@ -2,7 +2,7 @@
  * eval-export.ts — GĐ3 bước 12 (ADR 0014): dựng tình huống eval cho bộ AI chat khách từ LỊCH SỬ CHAT THẬT, ĐÃ ẨN DANH.
  *
  * Thuần (không đọc DB) — CLI eval-export-cli.ts đọc DB rồi gọi các hàm ở đây. Kết quả ghi vào
- * apps/agent/data/omnichat-eval/ (KHÔNG vào git — quyết định 6), kèm review.md ~20 mẫu để chủ duyệt trước khi chốt bộ.
+ * apps/brain/data/omnichat-eval/ (KHÔNG vào git — quyết định 6), kèm review.md ~20 mẫu để chủ duyệt trước khi chốt bộ.
  *
  * Ẩn danh:
  *  - tên khách / tên nhân viên / tên nick đã biết → "[tên khách]" / "[tên NV]"; tên gọi sau "anh / chị / em …" → "[tên]";
@@ -210,7 +210,7 @@ export interface HistConversation {
   directory?: NameDirectory;
 }
 
-/** Đúng dạng evalCaseSchema của apps/agent/evals/omnichat/cases.ts (source = lich_su). */
+/** Đúng dạng evalCaseSchema của apps/brain/evals/omnichat/cases.ts (source = lich_su). */
 export interface HistCase {
   id: string;
   title: string;

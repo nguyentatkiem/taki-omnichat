@@ -1,0 +1,23 @@
+{
+  "name": "@opc/brain",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "description": "Não AI chung của TAKI OmniChat: đọc tin khách mọi kênh từ bus, soạn nháp / tự gửi / chuyển người, Trợ lý AI cho nhân viên.",
+  "exports": {
+    ".": "./src/index.ts",
+    "./guardrails": "./src/guardrails.ts"
+  },
+  "scripts": {
+    "start": "tsx --env-file-if-exists=.env src/main.ts",
+    "dev": "tsx watch --env-file-if-exists=.env src/main.ts",
+    "eval": "tsx --env-file-if-exists=.env evals/omnichat/run.ts"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "~1.17.0",
+    "@opc/channel-sdk": "workspace:*",
+    "bullmq": "5.81.6",
+    "ioredis": "5.11.1",
+    "zod": "^4.6.5"
+  }
+}

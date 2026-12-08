@@ -1,4 +1,0 @@
-# Script chạy trên macOS/Linux phải giữ LF kể cả khi checkout trên Windows (core.autocrlf)
-*.sh text eol=lf
-*.command text eol=lf
-scripts/macos/** text eol=lf
