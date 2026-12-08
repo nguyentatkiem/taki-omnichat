@@ -126,7 +126,7 @@
           <v-list-item :title="authStore.user?.fullName || ''" :subtitle="authStore.user?.email || ''" />
           <v-divider />
           <v-list-item to="/profile" title="Hồ sơ" prepend-icon="mdi-account-circle-outline" />
-          <v-list-item @click="toggleTheme" :title="isDark ? 'Theme sáng' : 'Theme tối (legacy)'" :prepend-icon="isDark ? 'mdi-weather-sunny' : 'mdi-weather-night'" />
+          <v-list-item @click="toggleTheme" :title="isDark ? 'Giao diện sáng' : 'Giao diện tối'" :prepend-icon="isDark ? 'mdi-weather-sunny' : 'mdi-weather-night'" />
           <v-divider />
           <v-list-item @click="logout" title="Đăng xuất" prepend-icon="mdi-logout" />
         </v-list>
@@ -148,7 +148,7 @@
 
 <script setup lang="ts">
 import { ref, computed, onMounted, onBeforeUnmount, nextTick } from 'vue';
-import { useTheme } from 'vuetify';
+import { useOmniTheme } from '@/composables/use-omni-theme';
 import { useRoute, RouterLink } from 'vue-router';
 import { useAuthStore } from '@/stores/auth';
 import { useRouter } from 'vue-router';
@@ -157,18 +157,11 @@ import GlobalSearch from '@/components/GlobalSearch.vue';
 import ToastContainer from '@/components/ui/ToastContainer.vue';
 import ExtensionSlot from '@/components/ExtensionSlot.vue';
 import DailyBriefFab from '@/components/ai/DailyBriefFab.vue';
-const theme = useTheme();
 const route = useRoute();
 const authStore = useAuthStore();
 const router = useRouter();
 
-const isDark = ref((localStorage.getItem('theme') || 'smax-light') === 'legacy-dark');
-
-onMounted(() => {
-  const saved = localStorage.getItem('theme') || 'smax-light';
-  theme.global.name.value = saved;
-  isDark.value = saved === 'legacy-dark';
-});
+const { isDark, toggleTheme } = useOmniTheme();
 
 interface NavTab {
   path: string;
@@ -272,12 +265,6 @@ const initials = computed(() => {
   return name.split(' ').map(p => p[0]).slice(-2).join('').toUpperCase();
 });
 
-function toggleTheme() {
-  const next = isDark.value ? 'smax-light' : 'legacy-dark';
-  isDark.value = !isDark.value;
-  theme.global.name.value = next;
-  localStorage.setItem('theme', next);
-}
 
 function logout() {
   authStore.logout();

@@ -37,8 +37,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted } from 'vue';
-import { useTheme } from 'vuetify';
+import { useOmniTheme } from '@/composables/use-omni-theme';
 import { useAuthStore } from '@/stores/auth';
 import { useRouter } from 'vue-router';
 import NotificationBell from '@/components/NotificationBell.vue';
@@ -46,20 +45,9 @@ import BottomNav from '@/components/BottomNav.vue';
 import DailyBriefFab from '@/components/ai/DailyBriefFab.vue';
 import OfflineIndicator from '@/components/OfflineIndicator.vue';
 
-const theme = useTheme();
 const authStore = useAuthStore();
 const router = useRouter();
-const isDark = ref(localStorage.getItem('theme') !== 'light');
-
-onMounted(() => {
-  theme.global.name.value = isDark.value ? 'dark' : 'light';
-});
-
-function toggleTheme() {
-  isDark.value = !isDark.value;
-  theme.global.name.value = isDark.value ? 'dark' : 'light';
-  localStorage.setItem('theme', isDark.value ? 'dark' : 'light');
-}
+const { isDark, toggleTheme } = useOmniTheme();
 
 function logout() {
   authStore.logout();
