@@ -11,6 +11,7 @@
  *   GET  /api/internal/agent/tools/profile/:conversationId → công cụ "xem hồ sơ khách" (SĐT / email dạng che)
  *   GET  /api/internal/agent/tools/phones/:conversationId  → SĐT khách để tra đơn (không đưa model)
  *   POST /api/internal/agent/actions                    → công cụ ghi: đổi trạng thái, gắn tag, đặt lịch, đơn nháp (ADR 0011)
+ *   POST /api/internal/agent/evals                      → kết quả một lần chạy eval (bước 12 gọi; trang Cài đặt AI đọc, ADR 0013)
  *
  * CHỈ cho bộ AI cùng máy — cùng 3 lớp bảo vệ với route nội bộ GĐ1–2:
  * token nội bộ (OPC_INTERNAL_TOKEN) · chỉ loopback · từ chối request đi qua proxy.
@@ -26,6 +27,7 @@ import { createHandoff } from './agent-handoff.js';
 import { agentKnowledge, searchKnowledge } from '../knowledge/knowledge-service.js';
 import { contactPhones, customerProfile, runAgentAction } from './agent-tools.js';
 import { draftRunToBar, sendAgentRun } from './agent-send.js';
+import { recordEval } from './ai-settings.js';
 
 function guard(request: FastifyRequest, reply: FastifyReply): boolean {
   const token = process.env.OPC_INTERNAL_TOKEN ?? '';
@@ -165,6 +167,17 @@ export async function agentBridgeRoutes(app: FastifyInstance): Promise<void> {
       return reply.status(r.status === 'done' || r.status === 'proposed' || r.status === 'shadow' ? 201 : 200).send(r);
     } catch (err) {
       return fail(reply, err, 'thực hiện việc của AI');
+    }
+  });
+
+  // Bước 11: kết quả eval (bước 12 ghi) — điều kiện để chủ tài khoản bật tự gửi trên trang Cài đặt AI.
+  app.post('/api/internal/agent/evals', async (request, reply) => {
+    if (!guard(request, reply)) return reply;
+    try {
+      const r = await recordEval(request.body);
+      return reply.status(201).send(r);
+    } catch (err) {
+      return fail(reply, err, 'ghi kết quả eval');
     }
   });
 }

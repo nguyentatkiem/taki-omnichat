@@ -1,3 +1,4 @@
+<!-- Đã sửa bởi TAKI Academy — 08/12/2026 — GĐ3 bước 11: tab "✦ Trợ lý AI" (tóm tắt, gợi ý, dịch, chuyển người, đơn / lịch nháp). -->
 <!-- Đã sửa bởi TAKI Academy — 07/12/2026 — GĐ2: thẻ gợi ý gộp khách (MergeSuggestionCard). -->
 <template>
   <aside class="info-panel">
@@ -64,6 +65,15 @@
         <span v-if="(props.contact?.leadScore ?? 0) > 0" class="tab-badge tab-badge-score">
           {{ props.contact?.leadScore }}
         </span>
+      </button>
+      <!-- GĐ3 bước 11: Trợ lý AI cho nhân viên -->
+      <button
+        v-if="showAssistant"
+        class="ip-tab ip-tab-ai"
+        :class="{ active: activeTab === 'assistant' }"
+        @click="activeTab = 'assistant'"
+      >
+        <span class="ic">✦</span> Trợ lý AI
       </button>
     </nav>
 
@@ -357,6 +367,11 @@
           <p>Tab Điểm chỉ áp dụng cho hội thoại 1-1 (có Friend).</p>
         </div>
       </div>
+
+      <!-- ══════ TAB 5: TRỢ LÝ AI (GĐ3 bước 11) ══════ -->
+      <div v-if="showAssistant && activeTab === 'assistant'" class="tab-pane tab-pane-ai">
+        <AiAssistantPanel :conversation-id="props.conversationId!" />
+      </div>
     </div>
 
     <!-- Score history modal (overlay full screen, Teleport to body) -->
@@ -390,6 +405,7 @@ import ScoreBanner from './ScoreBanner.vue';
 import MergeSuggestionCard from './MergeSuggestionCard.vue';
 import ScoreInlinePanel from '@/components/scoring/ScoreInlinePanel.vue';
 import ScoreHistoryModal from '@/components/scoring/ScoreHistoryModal.vue';
+import AiAssistantPanel from '@/components/chat/ai/AiAssistantPanel.vue'; // GĐ3 bước 11
 
 const props = defineProps<{
   contactId: string | null;
@@ -404,7 +420,11 @@ const props = defineProps<{
   aiSummaryLoading: boolean;
   aiSentiment: AiSentiment | null;
   aiSentimentLoading: boolean;
+  // GĐ3 bước 11: hội thoại đang mở + tổ chức đã cài AI → hiện tab "Trợ lý AI".
+  conversationId?: string | null;
+  aiAssistant?: boolean;
 }>();
+const showAssistant = computed(() => !!props.aiAssistant && !!props.conversationId);
 
 const emit = defineEmits<{
   close: [];
@@ -449,7 +469,7 @@ async function saveAlias() {
 }
 
 // ════════ Tab state (persist sang tab khác KH khác) ════════
-const activeTab = ref<'profile' | 'relations' | 'activity' | 'score'>('profile');
+const activeTab = ref<'profile' | 'relations' | 'activity' | 'score' | 'assistant'>('profile');
 
 // ════════════════════════════════════════════════════════════════════════
 // Info section state machine — 3 modes, in-memory only (KHÔNG persist):
@@ -889,6 +909,8 @@ function relativeTime(dateStr: string) {
   background: var(--smax-grey-50);
   flex-shrink: 0;
 }
+/* GĐ3 bước 11 */
+.ip-tab-ai .ic { background: linear-gradient(135deg, #7c3aed, #06b6d4); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .ip-tab {
   flex: 1;
   background: transparent; border: none;

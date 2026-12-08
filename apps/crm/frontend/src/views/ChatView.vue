@@ -1,3 +1,4 @@
+<!-- Đã sửa bởi TAKI Academy — 08/12/2026 — GĐ3 bước 11: bật tab "Trợ lý AI" ở cột phải khi tổ chức đã cài AI. -->
 <!-- Đã sửa bởi TAKI Academy — 08/12/2026 — GĐ3 bước 10: 3 tab AI đang xử lý · Cần người (đếm, ghim việc chuyển người lên đầu) · Xong; làm mới theo sự kiện AI; giữ khung chat khi hội thoại rời tab. -->
 <!-- Đã sửa bởi TAKI Academy — 07/12/2026 — GĐ2: đổi chip kênh thì tải lại danh sách ngay; gửi tin lỗi thì báo (trước đây im lặng). -->
 <template>
@@ -102,6 +103,7 @@
       :active-zalo-account-id="threadConv.zaloAccount?.id ?? null"
       :friend-id="threadConv.friendship?.id ?? null"
       :conversation-id="threadConv.id ?? null"
+      :ai-assistant="!!handlingCounts?.configured"
       :ai-summary="aiSummary"
       :ai-summary-loading="aiSummaryLoading"
       :ai-sentiment="aiSentiment"

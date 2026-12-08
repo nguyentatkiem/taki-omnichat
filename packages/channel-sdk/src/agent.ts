@@ -390,3 +390,85 @@ export function parseAgentCustomerProfile(input: unknown): { ok: true; value: Ag
   const r = agentCustomerProfileSchema.safeParse(input);
   return r.success ? { ok: true, value: r.data } : { ok: false, error: z.prettifyError(r.error) };
 }
+
+/*
+ * ── Bước 11: Trợ lý AI cho nhân viên (cột phải của màn chat) ──
+ * ZL CRM xếp job lên hàng đợi `agent-assist` (bus) rồi chờ kết quả (BullMQ waitUntilFinished). Bộ AI đọc ngữ cảnh như
+ * lượt thường, gọi model, TRẢ kết quả trong job — không ghi gì vào ZL CRM. ZL CRM ghi tiền (agent_runs, agent
+ * 'assistant', status 'assist') để trần chi tiêu ngày tính cả việc này. Kết quả chỉ nhân viên thấy, không gửi khách;
+ * đơn / lịch chỉ là NHÁP để nhân viên sửa rồi tự bấm tạo.
+ */
+export const AGENT_ASSIST_TASKS = ['summary', 'next_step', 'translate', 'draft_order', 'draft_appointment'] as const;
+export type AgentAssistTask = (typeof AGENT_ASSIST_TASKS)[number];
+export const ASSIST_LANGS = ['vi', 'en', 'zh', 'ko', 'ja', 'th'] as const;
+/** Bộ AI tự huỷ lời gọi model sau ngần này; ZL CRM chờ lâu hơn một chút. */
+export const AGENT_ASSIST_TIMEOUT_MS = 60_000;
+
+export const agentAssistJobSchema = z.object({
+  orgId: z.string().min(1).max(100),
+  conversationId: z.string().min(1).max(100),
+  task: z.enum(AGENT_ASSIST_TASKS),
+  /** Dịch sang tiếng nào. Không có: dịch tin khách → tiếng Việt; dịch `text` → tiếng của khách. */
+  targetLang: z.enum(ASSIST_LANGS).optional(),
+  /** Dịch đoạn nhân viên đang soạn. Không có = dịch các tin khách gần nhất. */
+  text: z.string().trim().min(1).max(4000).optional(),
+  /** Id nhân viên bấm (ghi nhật ký) — không đưa cho model. */
+  requestedBy: z.string().min(1).max(100),
+});
+export type AgentAssistJob = z.input<typeof agentAssistJobSchema>;
+
+export const assistOrderSchema = z.object({
+  items: z.array(z.object({
+    name: z.string().trim().min(1).max(200),
+    quantity: z.number().int().min(1).max(100),
+    unitPriceVnd: z.number().int().nonnegative().max(10_000_000_000).nullable(),
+  })).max(20),
+  note: z.string().max(1000),
+});
+export const assistAppointmentSchema = z.object({
+  date: ymd.nullable(),
+  time: hhmm.nullable(),
+  type: z.enum(APPOINTMENT_TYPES),
+  title: z.string().trim().max(200),
+  note: z.string().max(1000),
+});
+
+const assistCost = {
+  model: z.string().nullable(),
+  inputTokens: z.number().int().nonnegative(),
+  outputTokens: z.number().int().nonnegative(),
+  costUsd: z.number().nonnegative(),
+  latencyMs: z.number().int().nonnegative(),
+};
+export const AGENT_ASSIST_FAIL_REASONS = ['budget', 'no_key', 'refusal', 'error', 'bad_output', 'not_found', 'empty'] as const;
+export const agentAssistResultSchema = z.discriminatedUnion('ok', [
+  z.object({
+    ok: z.literal(true),
+    task: z.enum(AGENT_ASSIST_TASKS),
+    /** Chữ cho nhân viên đọc (tóm tắt, gợi ý, bản dịch, hoặc ghi chú kèm đơn / lịch). */
+    text: z.string().max(4000),
+    /** Câu nên nhắn khách (next_step) — nhân viên bấm "Đưa vào ô soạn". */
+    reply: z.string().max(2000).nullable(),
+    order: assistOrderSchema.nullable(),
+    appointment: assistAppointmentSchema.nullable(),
+    ...assistCost,
+  }),
+  z.object({
+    ok: z.literal(false),
+    task: z.enum(AGENT_ASSIST_TASKS),
+    reason: z.enum(AGENT_ASSIST_FAIL_REASONS),
+    /** Lời báo tiếng Việt cho nhân viên — không chứa nội dung tin. */
+    message: z.string().max(300),
+    ...assistCost,
+  }),
+]);
+export type AgentAssistResult = z.infer<typeof agentAssistResultSchema>;
+
+export function parseAgentAssistJob(input: unknown): { ok: true; value: z.output<typeof agentAssistJobSchema> } | { ok: false; error: string } {
+  const r = agentAssistJobSchema.safeParse(input);
+  return r.success ? { ok: true, value: r.data } : { ok: false, error: z.prettifyError(r.error) };
+}
+export function parseAgentAssistResult(input: unknown): { ok: true; value: AgentAssistResult } | { ok: false; error: string } {
+  const r = agentAssistResultSchema.safeParse(input);
+  return r.success ? { ok: true, value: r.data } : { ok: false, error: z.prettifyError(r.error) };
+}

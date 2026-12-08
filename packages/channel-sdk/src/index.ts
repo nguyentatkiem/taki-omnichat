@@ -157,6 +157,8 @@ export const QUEUES = {
   agentInbound: 'agent-inbound',
   /** Sự kiện webhook Chatwoot đã kiểm chữ ký, chờ đưa vào ZL CRM (GĐ 2). */
   chatwootEvents: 'chatwoot-events',
+  /** Trợ lý AI cho nhân viên (GĐ3 bước 11): ZL CRM xếp job, bộ AI trả kết quả trong job. */
+  agentAssist: 'agent-assist',
 } as const;
 
 /** ID job ổn định cho một tin → BullMQ bỏ qua khi phát trùng. */

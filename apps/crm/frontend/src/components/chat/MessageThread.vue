@@ -1,3 +1,4 @@
+<!-- Đã sửa bởi TAKI Academy — 08/12/2026 — GĐ3 bước 11: nối ô soạn với cột "Trợ lý AI" (Đưa vào ô soạn · Dịch câu đang soạn). -->
 <!-- Đã sửa bởi TAKI Academy — 08/12/2026 — GĐ3 bước 10: thanh AI đầu khung (tắt AI / Trả lại cho AI / Xong, thẻ chuyển người), thanh nháp AI có nút Gửi, ngăn "Vì sao AI trả lời vậy". -->
 <!-- Đã sửa bởi TAKI Academy — 07/12/2026 — GĐ2: đầu khung chat ghi kênh, ẩn tính năng riêng Zalo với kênh khác, cảnh báo cửa sổ 24h; bước 7: trả lời kênh mới ngay tại đây (văn bản), khoá ô nhập khi cửa sổ 24h đã đóng. -->
 <!-- Đã sửa bởi TAKI Academy (09/2026): thêm tính năng AI trả lời tự động. Xem NGUON-GOC.md. -->
@@ -700,6 +701,7 @@ import AutoReplyDraftBar from '@/components/chat/AutoReplyDraftBar.vue';
 import GroupAutoReplyToggle from '@/components/chat/GroupAutoReplyToggle.vue';
 import AiConversationBar from '@/components/chat/ai/AiConversationBar.vue'; // GĐ3 bước 10
 import AiRunDrawer from '@/components/chat/ai/AiRunDrawer.vue'; // GĐ3 bước 10
+import { useComposerBridge } from '@/composables/use-composer-bridge'; // GĐ3 bước 11
 import CareStatusBadge from '@/components/ui/CareStatusBadge.vue';
 import Avatar from '@/components/ui/Avatar.vue';
 import { channelMeta, channelOf, isZaloConversation, messagingWindow } from '@/constants/channels';
@@ -2103,6 +2105,14 @@ async function applySuggestion(text?: string) {
   await nextTick();
   setTimeout(() => editorRef.value?.focus('end'), 30);
 }
+
+// GĐ3 bước 11: cột "Trợ lý AI" đọc chữ đang soạn (để dịch) và đặt chữ vào ô soạn — không tự gửi.
+const composerBridge = useComposerBridge();
+watch(inputText, (t) => { composerBridge.text.value = t; }, { immediate: true });
+watch(() => props.conversation?.id ?? null, (id) => { composerBridge.conversationId.value = id; }, { immediate: true });
+watch(() => composerBridge.request.value, (r) => {
+  if (r && r.conversationId === props.conversation?.id) void applySuggestion(r.text);
+});
 
 // ── Helpers ─────────────────────────────────────────────────────────────────
 function formatMessageTime(d: string) {

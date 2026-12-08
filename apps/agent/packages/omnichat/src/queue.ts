@@ -10,11 +10,14 @@
  *   - replace + extend: khách nhắn tiếp trong lúc chờ → thay job, chờ lại từ đầu → gom thành MỘT lượt.
  *   - keepLastIfActive: đang soạn mà khách nhắn tiếp → giữ tin mới nhất, tạo lượt mới KHI lượt cũ xong
  *     → không bao giờ hai lượt cùng hội thoại chạy song song.
+ *
+ *   agent-assist (ZL CRM xếp, GĐ3 bước 11) — Trợ lý AI cho nhân viên: kết quả trả trong job (ZL CRM đang chờ).
  */
 import { Queue, UnrecoverableError, Worker, type JobsOptions } from "bullmq";
 import type { Redis } from "ioredis";
 import { isActionableInbound, parseNormalizedMessage, QUEUES } from "@opc/channel-sdk";
 import { RetryableTurnError, runTurn, type TurnDeps, type TurnJob } from "./pipeline.ts";
+import { runAssist } from "./assist.ts";
 
 export const TURN_QUEUE = "agent-turns";
 export const DEFAULT_DEBOUNCE_MS = 20_000;
@@ -64,6 +67,8 @@ export interface OmnichatRuntimeOptions {
   deps: Omit<TurnDeps, "latestInbound" | "autoSendsThisHour" | "noteAutoSend">;
   debounceMs?: number;
   concurrency?: number;
+  /** Số việc Trợ lý AI chạy cùng lúc (mặc định 2). */
+  assistConcurrency?: number;
   /** Tiền tố khoá BullMQ (mặc định "bull" như Gateway). Chỉ test đổi để tách biệt. */
   prefix?: string;
   log?: (line: string) => void;
@@ -112,6 +117,17 @@ export function startOmnichat(opts: OmnichatRuntimeOptions) {
     },
     { connection: opts.workerConnection(), concurrency: opts.concurrency ?? 4, prefix },
   );
+  // Trợ lý AI cho nhân viên (bước 11). Không thử lại: nhân viên đang chờ, lỗi thì bấm lại.
+  const assist = new Worker(
+    QUEUES.agentAssist,
+    async (job) => {
+      const r = await runAssist(job.data, { crm: opts.deps.crm, claude: opts.deps.claude, budgets: opts.deps.budgets });
+      log(`[omnichat] trợ lý ${r.task} → ${r.ok ? "xong" : r.reason} (${r.costUsd.toFixed(4)} USD)`);
+      return r;
+    },
+    { connection: opts.workerConnection(), concurrency: opts.assistConcurrency ?? 2, prefix },
+  );
+  assist.on("failed", (job, err) => log(`[omnichat] trợ lý ${job?.id} lỗi: ${err.message}`));
   intake.on("failed", (job, err) => log(`[omnichat] intake ${job?.id} lỗi: ${err.message}`));
   worker.on("failed", (job, err) => log(`[omnichat] lượt ${job?.id} lỗi (lần ${job?.attemptsMade}): ${err.message}`));
 
@@ -119,7 +135,9 @@ export function startOmnichat(opts: OmnichatRuntimeOptions) {
     turns,
     intake,
     worker,
+    assist,
     async close() {
+      await assist.close().catch(() => {});
       await intake.close().catch(() => {});
       await worker.close().catch(() => {});
       await turns.close().catch(() => {});

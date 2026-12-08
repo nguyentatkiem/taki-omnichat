@@ -94,7 +94,7 @@ const asResult = (h: { id: string; toUserId: string | null; slaDueAt: Date }, st
 /** Bộ AI chuyển hội thoại cho người (route nội bộ). */
 export async function createHandoff(
   input: AgentHandoffInput,
-  deps: { db?: Db; now?: () => Date; emit?: Emit } = {},
+  deps: { db?: Db; now?: () => Date; emit?: Emit; toUserId?: string } = {},
 ): Promise<AgentHandoffResult> {
   const db = deps.db ?? prisma;
   const now = (deps.now ?? (() => new Date()))();
@@ -110,7 +110,8 @@ export async function createHandoff(
   }
 
   const [toUserId, settings] = await Promise.all([
-    resolveAssignee(db, conv),
+    // Bước 11: nhân viên "Chuyển cho người" chọn sẵn người nhận (đã kiểm người đó xem được hội thoại).
+    deps.toUserId ? Promise.resolve(deps.toUserId) : resolveAssignee(db, conv),
     db.agentSettings.findUnique({ where: { orgId: conv.orgId }, select: { handoffSlaMinutes: true } }),
   ]);
   const slaDueAt = new Date(now.getTime() + slaMinutesOf(settings?.handoffSlaMinutes) * 60_000);

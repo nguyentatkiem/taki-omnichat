@@ -6,6 +6,7 @@
  * Bước 9: có công cụ thì gọi công cụ theo từ khoá — "hẹn"/"gọi lại" → xem hồ sơ rồi đặt lịch + đổi trạng thái + gắn
  * nhãn; "đơn hàng" → tra đơn; "chốt đơn"/"đặt mua" → đơn nháp; "nhờ tư vấn viên" → chuyển người. Đọc kết quả công cụ
  * rồi mới trả lời (để bản thử kiểm cả vòng công cụ).
+ * Bước 11: việc của Trợ lý AI cho nhân viên (tóm tắt, gợi ý, dịch, đơn / lịch nháp) → kết quả giả theo việc.
  */
 import type Anthropic from "@anthropic-ai/sdk";
 import type { MessagesClient } from "@dotaka/llm-gateway/claude-api";
@@ -124,15 +125,40 @@ export function fakeReply(p: Params): string {
     : "Dạ em là trợ lý AI của TAKI (bản thử, chưa dùng model thật). Anh/chị cần em tư vấn thêm về chương trình nào ạ?";
 }
 
+/** Bước 11 — Trợ lý AI cho nhân viên: system có "[TRỢ LÝ NHÂN VIÊN]" + "[việc: …]" → kết quả giả theo việc. Thuần trừ ngày. */
+export function fakeAssist(p: Params): string | null {
+  const sys = systemText(p);
+  if (!sys.includes("[TRỢ LÝ NHÂN VIÊN]")) return null;
+  const task = /\[việc: (\w+)\]/.exec(sys)?.[1];
+  const body = lastUserText(p);
+  if (task === "summary") return "- Khách đang hỏi về khoá học (bản thử, chưa dùng model thật)\n- Việc nên làm tiếp: báo lịch khai giảng và mời giữ chỗ";
+  if (task === "translate") {
+    const src = body.split("Đoạn cần dịch:\n")[1] ?? body;
+    return `[Bản dịch thử] ${src.trim()}`;
+  }
+  if (task === "next_step") {
+    return JSON.stringify({ advice: "Khách đang quan tâm học phí — báo lịch khai giảng gần nhất và mời giữ chỗ (bản thử).", reply: "Dạ lớp gần nhất khai giảng ngày 15/01 ạ, anh/chị muốn em giữ chỗ không ạ? (bản thử)" });
+  }
+  if (task === "draft_order") {
+    const price = sys.match(/^- ([^:\n]+): ([\d.]+)đ/m);
+    return JSON.stringify({ items: [{ name: price?.[1] ?? "Khoá học (bản thử)", quantity: 1, unitPriceVnd: price ? Number(price[2].replace(/\./g, "")) : null }], note: "Đơn nháp từ hội thoại (bản thử)" });
+  }
+  if (task === "draft_appointment") {
+    return JSON.stringify({ date: vnDatePlus(1), time: "15:00", type: "call", title: "Gọi tư vấn (bản thử)", note: "Khách muốn được gọi lại (bản thử)" });
+  }
+  return null;
+}
+
 export function createFakeMessagesClient(): MessagesClient {
   return {
     beta: {
       messages: {
         async create(p: Params): Promise<Msg> {
-          const isRouter = Boolean(p.output_config?.format);
+          const assist = fakeAssist(p);
+          const isRouter = assist === null && Boolean(p.output_config?.format);
           const { rounds, results } = toolRounds(p);
-          const uses = isRouter || p.tool_choice?.type === "none" ? [] : fakeToolUses(p, rounds, results);
-          const text = isRouter
+          const uses = assist !== null || isRouter || p.tool_choice?.type === "none" ? [] : fakeToolUses(p, rounds, results);
+          const text = assist !== null ? assist : isRouter
             ? JSON.stringify(fakeClassify(lastUserText(p)))
             : rounds > 0 ? fakeAfterTools(p, results) : fakeReply(p);
           const content = uses.length

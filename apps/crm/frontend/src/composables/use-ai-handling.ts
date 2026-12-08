@@ -72,7 +72,7 @@ export interface AgentRunDetail {
 }
 
 /** Sự kiện socket liên quan AI — có cái nào là danh sách / số đếm / đầu khung cần làm mới. */
-export const AI_EVENTS = ['conversation:handling', 'handoff:new', 'handoff:updated', 'handoff:overdue', 'agent:run', 'autoreply:draft'] as const;
+export const AI_EVENTS = ['conversation:handling', 'handoff:new', 'handoff:updated', 'handoff:overdue', 'agent:run', 'autoreply:draft', 'agent:action', 'agent:settings'] as const;
 export type AiEvent = (typeof AI_EVENTS)[number];
 type Listener = (event: AiEvent, payload: { conversationId?: string } & Record<string, unknown>) => void;
 

@@ -3,7 +3,7 @@
 
   - Công tắc "✦ AI cho hội thoại này: Bật / Tắt" (tắt = nhân viên tự lo, AI im lặng; bật lại = Trả lại cho AI).
   - Nút "Trả lại cho AI" và "Xong".
-  - Thẻ cam "✦ AI đã chuyển hội thoại này cho bạn" khi có chuyển người đang mở: lý do, hạn xử lý, tóm tắt của AI,
+  - Thẻ cam "✦ AI đã chuyển hội thoại này cho bạn" (người chuyển tay ở bước 11: "Đã chuyển tay…") khi có chuyển người đang mở: lý do, hạn xử lý, tóm tắt của AI,
     "Nhận xử lý" / "Trả lại cho AI" / "Xong", "Xem lượt AI".
   Không nút nào ở đây gửi tin cho khách. Bộ AI chưa bật và hội thoại chưa từng có AI → không hiện gì (màn chat như cũ).
 -->
@@ -38,7 +38,7 @@
     <div v-if="info.handoff" class="acb-card" :class="{ overdue: sla?.overdue, collapsed }">
       <div class="acb-card-head" @click="collapsed = !collapsed">
         <span class="acb-spark" aria-hidden="true">✦</span>
-        <strong>AI đã chuyển hội thoại này cho {{ handoffTarget }}</strong>
+        <strong>{{ info.handoff.reason === 'manual' ? 'Đã chuyển tay' : 'AI đã chuyển' }} hội thoại này cho {{ handoffTarget }}</strong>
         <span class="acb-reason">{{ info.handoff.reasonText }}</span>
         <span v-if="info.handoff.acceptedAt" class="acb-sla ok">Đã nhận{{ info.handoff.toUserName ? ` · ${info.handoff.toUserName}` : '' }}</span>
         <span v-else-if="sla" class="acb-sla" :class="{ bad: sla.overdue }">{{ sla.text }}</span>

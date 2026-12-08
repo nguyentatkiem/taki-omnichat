@@ -155,13 +155,13 @@ export function aiStateOf(row: RowInput, f: RowFacts, now: Date): AiRowState | n
 
 type LatestRun = { id: string; conversationId: string; status: string; confidence: number | null; createdAt: Date };
 
-/** Lượt AI mới nhất (không chạy bóng) của từng hội thoại — DISTINCT ON, một lần quét chỉ mục (conversation_id, created_at). */
+/** Lượt AI mới nhất (không chạy bóng, không phải lượt Trợ lý AI cho nhân viên — bước 11) của từng hội thoại — DISTINCT ON, một lần quét chỉ mục (conversation_id, created_at). */
 async function latestRunsSql(ids: string[]): Promise<LatestRun[]> {
   if (!ids.length) return [];
   return prisma.$queryRaw<LatestRun[]>`
     SELECT DISTINCT ON (conversation_id) id, conversation_id AS "conversationId", status, confidence, created_at AS "createdAt"
     FROM agent_runs
-    WHERE conversation_id = ANY(${ids}::text[]) AND shadow = false
+    WHERE conversation_id = ANY(${ids}::text[]) AND shadow = false AND agent <> 'assistant'
     ORDER BY conversation_id, created_at DESC`;
 }
 
@@ -308,7 +308,7 @@ export async function setHandling(
 
 export const STATUS_VI: Record<string, string> = {
   drafted: 'Nháp chờ duyệt', approved: 'Nhân viên đã dùng nháp', sent: 'AI đã tự gửi', rejected: 'Nhân viên đã bỏ nháp',
-  blocked: 'Bị chặn, không gửi', handoff: 'Đã chuyển người', skipped: 'Bỏ qua',
+  blocked: 'Bị chặn, không gửi', handoff: 'Đã chuyển người', skipped: 'Bỏ qua', assist: 'Trợ lý AI cho nhân viên',
 };
 
 /** Luật của lớp kiểm tra → câu tiếng Việt cho mục "Kiểm duyệt an toàn". */

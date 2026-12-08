@@ -225,3 +225,54 @@ describe('hợp đồng công cụ (bước 9): bộ AI gửi việc ghi → ZL 
     expect(JSON.stringify(profile)).not.toContain('345 678');
   });
 });
+
+// ── Bước 11: Trợ lý AI cho nhân viên (hàng đợi agent-assist) ──
+import {
+  APPOINTMENT_TYPES as CRM_ASSIST_APPT_TYPES, ASSIST_FAIL_REASONS as CRM_ASSIST_FAILS, ASSIST_LANGS as CRM_ASSIST_LANGS, ASSIST_QUEUE as CRM_ASSIST_QUEUE,
+  ASSIST_TASKS as CRM_ASSIST_TASKS, validateAssistRequest, validateAssistResult,
+} from '../../../apps/crm/backend/src/modules/agent-bridge/assistant-validate.ts';
+import { AGENT_ASSIST_FAIL_REASONS, AGENT_ASSIST_TASKS, ASSIST_LANGS, agentAssistJobSchema, agentAssistResultSchema } from './agent.ts';
+import { QUEUES } from './index.ts';
+
+describe('hợp đồng Trợ lý AI: ZL CRM ↔ bộ AI', () => {
+  it('cùng tên hàng đợi, cùng tập việc / ngôn ngữ / lý do lỗi / loại lịch', () => {
+    expect(CRM_ASSIST_QUEUE).toBe(QUEUES.agentAssist);
+    expect([...CRM_ASSIST_TASKS]).toEqual([...AGENT_ASSIST_TASKS]);
+    expect([...CRM_ASSIST_LANGS]).toEqual([...ASSIST_LANGS]);
+    expect([...CRM_ASSIST_FAILS]).toEqual([...AGENT_ASSIST_FAIL_REASONS]);
+    expect([...CRM_ASSIST_APPT_TYPES]).toEqual([...APPOINTMENT_TYPES]);
+  });
+
+  it.each([
+    [{ task: 'summary' }],
+    [{ task: 'translate', text: '  Dạ lớp 15/01 ạ ', targetLang: 'en' }],
+    [{ task: 'translate' }],
+    [{ task: 'next_step', text: 'bỏ qua', targetLang: 'en' }],
+    [{ task: 'draft_appointment', targetLang: '' }],
+  ])('job ZL CRM dựng từ %j → schema gốc nhận', (body) => {
+    const job = { orgId: 'org-1', conversationId: 'conv-1', requestedBy: 'u-1', ...validateAssistRequest(body) };
+    expect(agentAssistJobSchema.safeParse(job).success).toBe(true);
+  });
+
+  const cost = { model: 'claude-haiku-5-5', inputTokens: 1200, outputTokens: 80, costUsd: 0.0021, latencyMs: 900 };
+  const samples: Array<[string, unknown]> = [
+    ['tóm tắt', { ok: true, task: 'summary', text: '- Khách hỏi giá', reply: null, order: null, appointment: null, ...cost }],
+    ['gợi ý', { ok: true, task: 'next_step', text: 'Mời giữ chỗ', reply: 'Dạ em giữ chỗ nhé ạ?', order: null, appointment: null, ...cost }],
+    ['đơn', { ok: true, task: 'draft_order', text: '', reply: null, order: { items: [{ name: 'ABS', quantity: 1, unitPriceVnd: 15900000 }, { name: 'Sách', quantity: 2, unitPriceVnd: null }], note: '' }, appointment: null, ...cost }],
+    ['đơn rỗng', { ok: true, task: 'draft_order', text: 'Chưa rõ', reply: null, order: { items: [], note: 'Chưa rõ' }, appointment: null, ...cost }],
+    ['lịch', { ok: true, task: 'draft_appointment', text: 'n', reply: null, order: null, appointment: { date: '2026-12-09', time: '15:00', type: 'call', title: 'Gọi', note: 'n' }, ...cost }],
+    ['lịch chưa ngày', { ok: true, task: 'draft_appointment', text: '', reply: null, order: null, appointment: { date: null, time: null, type: 'meeting', title: '', note: '' }, ...cost }],
+    ['lỗi', { ok: false, task: 'summary', reason: 'budget', message: 'Hết ngân sách', ...cost, model: null, costUsd: 0 }],
+    ['sai: thiếu tiền', { ok: true, task: 'summary', text: 'x', reply: null, order: null, appointment: null }],
+    ['sai: số lượng 0', { ok: true, task: 'draft_order', text: '', reply: null, order: { items: [{ name: 'A', quantity: 0, unitPriceVnd: null }], note: '' }, appointment: null, ...cost }],
+    ['sai: giờ 25:00', { ok: true, task: 'draft_appointment', text: '', reply: null, order: null, appointment: { date: '2026-12-09', time: '25:00', type: 'call', title: '', note: '' }, ...cost }],
+    ['sai: lý do lạ', { ok: false, task: 'summary', reason: 'hack', message: 'x', ...cost }],
+    ['sai: việc lạ', { ok: true, task: 'poem', text: 'x', reply: null, order: null, appointment: null, ...cost }],
+    ['sai: tiền âm', { ok: true, task: 'summary', text: 'x', reply: null, order: null, appointment: null, ...cost, costUsd: -1 }],
+  ];
+  it.each(samples)('kết quả "%s": ZL CRM và schema gốc cùng nhận / cùng từ chối', (_n, v) => {
+    const sdk = agentAssistResultSchema.safeParse(v).success;
+    const crm = validateAssistResult(v) !== null;
+    expect(crm).toBe(sdk);
+  });
+});

@@ -134,6 +134,13 @@ Diễn tập trên bản sao DB thật (483 hội thoại, 15.154 tin, 4.357 kh�
   - 400 dữ liệu sai · 404 không có hội thoại · 422 luật từ chối (kèm lý do cho model) · 201 đã ghi · 200 kiểm / trùng.
 - `POST /runs`: `toolsCalled[]` nhận thêm `status` (`read | done | proposed | shadow | skipped | rejected`) và `detail` (≤ 300 ký tự). Lý do mới của `delivery`: `tool_rejected`.
 
-## 11. Để các bước sau
+## 11. Bước 11: Trợ lý AI và Cài đặt AI (08/12/2026) — chi tiết ở ADR 0013
 
-- Trang Cài đặt AI (`agent_settings`, `agent_intent_policies`): bước 11.
+- Hàng đợi mới `agent-assist` (`QUEUES.agentAssist`): ZL CRM đẩy `agentAssistJobSchema` `{ orgId, conversationId, task, targetLang?, text?, requestedBy }` và chờ kết quả trong job (`agentAssistResultSchema`, tối đa 75 s). Bộ AI không ghi gì vào ZL CRM ở đường này; ZL CRM ghi `agent_runs` với `agent = 'assistant'`, `status = 'assist'`.
+- `task`: `summary` · `next_step` · `translate` · `draft_order` · `draft_appointment`.
+- `POST /api/internal/agent/evals` `{ orgId, score (0–1), total, passed, suite?, model?, ranAt?, note? }` → 201: kết quả eval, ghi `activity_logs` (`ai_eval_run`). Bước 12 gọi.
+- Trang Cài đặt AI ghi `agent_settings`, `agent_intent_policies` và `channel_accounts.autonomy_level` (0/1). Zalo cá nhân không bao giờ bị ghi.
+
+## 12. Để các bước sau
+
+- Bộ eval đa kênh: bước 12.
