@@ -41,6 +41,7 @@ export function fakeCrm(c: AgentContext | Error) {
     }),
     spentOnDay: vi.fn(async () => 0),
     sendRun: vi.fn(async (runId: string) => ({ runId, status: "sent" as const, messageId: runId })),
+    knowledge: vi.fn(async () => ({ mode: "empty" as const, chunks: [], hits: [], totalChars: 0 })),
     handoff: vi.fn(async () => ({ handoffId: "00000000-0000-4000-8000-0000000000f1", status: "created" as const, toUserId: "u-1", slaDueAt: "2026-12-08T03:15:00.000Z" })),
   };
   return crm;

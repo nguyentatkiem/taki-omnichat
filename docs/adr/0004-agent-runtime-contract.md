@@ -115,6 +115,15 @@ Diễn tập trên bản sao DB thật (483 hội thoại, 15.154 tin, 4.357 kh�
 
 `POST /api/internal/agent/handoff` `{ conversationId, agentRunId?, reason ∈ HANDOFF_REASONS, summary, fromAgent }` → `{ handoffId, status: created | duplicate | already_open, toUserId, slaDueAt }`. Cùng ba lớp bảo vệ. **404** không có hội thoại · **422** lượt không thuộc hội thoại · **409** lượt chạy bóng · 5xx thử lại.
 
-## 9. Để các bước sau
+## 9. Bước 8: kho tri thức (08/12/2026) — chi tiết ở ADR 0010
 
-- Nạp kho tri thức: bước 8. Trang Cài đặt AI (`agent_settings`, `agent_intent_policies`): bước 11.
+`GET /api/internal/agent/knowledge?orgId=&q=` → `AgentKnowledge { mode: empty | full | search, chunks: [{ chunkId, docId, title, kind, content }], hits: chunkId[], totalChars }`.
+- Cùng ba lớp bảo vệ. Thiếu `orgId` → 400; `q` cắt còn 1.000 ký tự.
+- `full`: nguyên kho, thứ tự cố định. `search`: tối đa 8 đoạn tìm thấy.
+- Bộ AI kiểm bằng `parseAgentKnowledge`. Sai hợp đồng → lỗi 502 không thử lại; lượt vẫn soạn, không có kho.
+
+`POST /runs` nhận thêm `sources: [{ docId, chunkId, title }]` (đã có từ bước 2, nay bộ AI điền).
+
+## 10. Để các bước sau
+
+- Trang Cài đặt AI (`agent_settings`, `agent_intent_policies`): bước 11.

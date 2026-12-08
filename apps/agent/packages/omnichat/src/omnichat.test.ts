@@ -10,9 +10,9 @@ import { parseClassification } from "./classify.ts";
 import { CrmError, createCrmClient } from "./crm-client.ts";
 import { ctx, fakeCrm, NOW } from "./test-fixtures.ts";
 import type { AgentContext } from "@opc/channel-sdk/agent";
-import { createFakeMessagesClient, fakeClassify } from "./fake-model.ts";
-import { BudgetBook, orderValueOf, RetryableTurnError, runIdFor, runTurn, type TurnDeps } from "./pipeline.ts";
-import { BASE_RULES, dynamicContext, precheck, toTurns } from "./prompt.ts";
+import { createFakeMessagesClient, fakeClassify, fakeReply } from "./fake-model.ts";
+import { BudgetBook, citeSources, orderValueOf, RetryableTurnError, runIdFor, runTurn, type TurnDeps } from "./pipeline.ts";
+import { BASE_RULES, dynamicContext, knowledgeBlock, knowledgeQuery, precheck, toTurns } from "./prompt.ts";
 import { intakeToTurn } from "./queue.ts";
 import { handoffSummary, routeFor } from "./routes.ts";
 import { SkillLibrary, stripFrontmatter } from "./skills.ts";
@@ -481,5 +481,96 @@ describe("bước 7: chuyển người", () => {
     expect(seen).toEqual([{ url: "http://127.0.0.1:1/api/internal/agent/handoff", body: input }]);
     const bad = createCrmClient({ baseUrl: "http://x", token: "t", fetch: (async () => new Response(JSON.stringify({ status: "created" }), { status: 201 })) as unknown as typeof fetch });
     await expect(bad.handoff(input)).rejects.toMatchObject({ status: 502, retryable: false });
+  });
+});
+
+describe("bước 8: kho tri thức", () => {
+  const PRICE = { chunkId: "k-p1", docId: "d-price", title: "Bảng giá", kind: "price_list", content: "Bảng giá (bảng giá, học phí, chi phí):\n- AI Business System: 15.900.000đ — học 3 ngày\n- Hotline: 0900 000 111" };
+  const FAQ = { chunkId: "k-f1", docId: "d-faq", title: "Câu hỏi thường gặp", kind: "faq", content: "Hỏi: Học ở đâu?\nĐáp: Hà Nội và online." };
+  const DOC = { chunkId: "k-d1", docId: "d-doc", title: "Giới thiệu ABS", kind: "document", content: "Chương trình 3 ngày cho chủ doanh nghiệp." };
+  const full = { mode: "full" as const, chunks: [PRICE, FAQ, DOC], hits: ["k-f1", "k-p1"], totalChars: 300 };
+
+  it("khối prompt: gom theo tài liệu, giữ thứ tự; rỗng → chuỗi rỗng", () => {
+    const t = knowledgeBlock(full.chunks, "full");
+    expect(t.indexOf("## Bảng giá")).toBeLessThan(t.indexOf("## Câu hỏi thường gặp"));
+    expect(t).toContain("15.900.000đ");
+    expect(knowledgeBlock([], "empty")).toBe("");
+    expect(knowledgeBlock([FAQ], "search")).toMatch(/các đoạn liên quan/);
+  });
+
+  it("câu tìm: các tin khách sau tin trả lời cuối + tóm tắt", () => {
+    const m = ctx({ messages: [
+      { id: "a", direction: "inbound", origin: "contact", contentType: "text", text: "cũ", sentAt: "2026-12-08T02:00:00.000Z" },
+      { id: "b", direction: "outbound", origin: "human", contentType: "text", text: "Dạ", sentAt: "2026-12-08T02:01:00.000Z" },
+      { id: "c", direction: "inbound", origin: "contact", contentType: "text", text: "Học phí", sentAt: "2026-12-08T02:02:00.000Z" },
+      { id: "d", direction: "inbound", origin: "contact", contentType: "image", sentAt: "2026-12-08T02:03:00.000Z" },
+      { id: "e", direction: "inbound", origin: "contact", contentType: "text", text: "khoá ABS?", sentAt: "2026-12-08T02:04:00.000Z" },
+    ] }).messages;
+    expect(knowledgeQuery(m, "hỏi giá")).toBe("Học phí khoá ABS? hỏi giá");
+  });
+
+  it("nguồn trích dẫn: đoạn chứa đúng số tiền của nháp trước, rồi hits; không trùng; không kho → rỗng", () => {
+    expect(citeSources(full, "Dạ học phí là 15,9 triệu ạ")).toEqual([
+      { docId: "d-price", chunkId: "k-p1", title: "Bảng giá" },
+      { docId: "d-faq", chunkId: "k-f1", title: "Câu hỏi thường gặp" },
+    ]);
+    expect(citeSources(full, "Dạ học ở Hà Nội ạ").map((x) => x.chunkId)).toEqual(["k-f1", "k-p1"]);
+    expect(citeSources(null, "x")).toEqual([]);
+    expect(citeSources({ ...full, hits: ["mất"] }, "x")).toEqual([]);
+  });
+
+  const priceModel = () => scriptedClient({ cls: { intent: "hoi_gia", summary: "hỏi học phí ABS" }, replyText: "Dạ học phí AI Business System là 15.900.000đ, học 3 ngày ạ. Anh muốn em giữ chỗ không ạ?" });
+
+  it("kho nhỏ: nguyên kho vào phần prompt CACHE dùng chung (sau DNA); giá có trong kho → không bị chặn; ghi nguồn", async () => {
+    const { d, crm, calls } = deps(ctx(), priceModel());
+    crm.knowledge = vi.fn(async () => full);
+    expect(await runTurn(JOB, d)).toMatchObject({ status: "drafted" });
+    expect(crm.knowledge).toHaveBeenCalledWith("org-1", expect.stringContaining("học phí ABS"));
+    const sys = calls[1].system as Array<{ text: string; cache_control?: unknown }>;
+    const kbIdx = sys.findIndex((b) => b.text.startsWith("# Kho tri thức TAKI (nguồn chính thức"));
+    expect(kbIdx).toBeGreaterThan(0);
+    expect(sys[kbIdx].cache_control).toBeTruthy(); // điểm cache sau phần dùng chung (luật + DNA + kho)
+    expect(crm.runs[0].sources).toEqual([{ docId: "d-price", chunkId: "k-p1", title: "Bảng giá" }, { docId: "d-faq", chunkId: "k-f1", title: "Câu hỏi thường gặp" }]);
+    expect(crm.runs[0].guardrailHits).toContainEqual({ rule: "knowledge", action: "allow", detail: "full:3:hits=2" });
+  });
+
+  it("kho lớn: đoạn tìm thấy nằm SAU điểm cache, không bị che số (hotline giữ nguyên)", async () => {
+    const { d, crm, calls } = deps(ctx(), priceModel());
+    crm.knowledge = vi.fn(async () => ({ mode: "search" as const, chunks: [PRICE], hits: ["k-p1"], totalChars: 90_000 }));
+    expect(await runTurn(JOB, d)).toMatchObject({ status: "drafted" });
+    const sys = calls[1].system as Array<{ text: string; cache_control?: unknown }>;
+    const kb = sys.find((b) => b.text.includes("các đoạn liên quan"))!;
+    expect(kb.cache_control).toBeUndefined();
+    expect(kb.text).toContain("0900 000 111");
+    expect(sys.filter((b) => b.cache_control).every((b) => !b.text.includes("Kho tri thức"))).toBe(true);
+  });
+
+  it("không có kho / đọc kho lỗi → vẫn soạn, nhưng giá không có trong tài liệu bị chặn (như trước)", async () => {
+    const a = deps(ctx(), priceModel());
+    expect(await runTurn(JOB, a.d)).toMatchObject({ status: "blocked" });
+    expect(a.crm.runs[0].sources).toEqual([]);
+    const b = deps(ctx(), priceModel());
+    b.crm.knowledge = vi.fn(async () => { throw new CrmError(503, "x", true); });
+    expect(await runTurn(JOB, b.d)).toMatchObject({ status: "blocked" });
+    expect(b.crm.runs[0].guardrailHits).toContainEqual({ rule: "knowledge", action: "allow", detail: "error" });
+  });
+
+  it("crm-client knowledge: đúng đường dẫn (q cắt 1.000 ký tự); sai hợp đồng → lỗi không thử lại", async () => {
+    const urls: string[] = [];
+    const ok = (async (url: string) => { urls.push(url); return new Response(JSON.stringify(full), { status: 200 }); }) as unknown as typeof fetch;
+    const c = createCrmClient({ baseUrl: "http://127.0.0.1:1", token: "t", fetch: ok });
+    expect(await c.knowledge("org 1", "học phí")).toEqual(full);
+    expect(urls[0]).toBe("http://127.0.0.1:1/api/internal/agent/knowledge?orgId=org%201&q=h%E1%BB%8Dc%20ph%C3%AD");
+    const bad = createCrmClient({ baseUrl: "http://x", token: "t", fetch: (async () => new Response(JSON.stringify({ mode: "all" }), { status: 200 })) as unknown as typeof fetch });
+    await expect(bad.knowledge("o", "q")).rejects.toMatchObject({ status: 502, retryable: false });
+  });
+});
+
+describe("model giả (bản thử)", () => {
+  it("hỏi giá + kho có dòng giá → nhắc đúng dòng; không có kho → câu cố định", () => {
+    const p = (system: string, text: string) => ({ model: "m", max_tokens: 1, system: [{ type: "text", text: system }], messages: [{ role: "user", content: text }] }) as never;
+    expect(fakeReply(p("# Kho\n- AI Business System: 15.900.000đ — học 3 ngày", "học phí bao nhiêu"))).toContain("AI Business System là 15.900.000đ");
+    expect(fakeReply(p("# Kho\n- AI Business System: 15.900.000đ", "chào em"))).toMatch(/trợ lý AI/);
+    expect(fakeReply(p("không có kho", "học phí bao nhiêu"))).toMatch(/trợ lý AI/);
   });
 });

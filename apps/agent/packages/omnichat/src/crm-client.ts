@@ -3,8 +3,8 @@
  * Ngữ cảnh được kiểm bằng schema gốc ở channel-sdk: ZL CRM trả sai hợp đồng → lỗi rõ ràng, không đoán.
  */
 import {
-  AGENT_HANDOFF_STATUSES, AGENT_SEND_STATUSES, parseAgentContext,
-  type AgentContext, type AgentHandoffInput, type AgentHandoffResult, type AgentRunInput, type AgentSendResult,
+  AGENT_HANDOFF_STATUSES, AGENT_SEND_STATUSES, parseAgentContext, parseAgentKnowledge,
+  type AgentContext, type AgentHandoffInput, type AgentHandoffResult, type AgentKnowledge, type AgentRunInput, type AgentSendResult,
 } from "@opc/channel-sdk/agent";
 
 export class CrmError extends Error {
@@ -22,6 +22,8 @@ export interface CrmApi {
   sendRun(runId: string): Promise<AgentSendResult>;
   /** Bước 7: chuyển hội thoại cho người (Handoff + giao người + handledBy=human). Gọi lại cùng lượt → duplicate. */
   handoff(input: AgentHandoffInput): Promise<AgentHandoffResult>;
+  /** Bước 8: kho tri thức cho lượt — nguyên kho nếu nhỏ, không thì đoạn tìm thấy theo câu khách. */
+  knowledge(orgId: string, q: string): Promise<AgentKnowledge>;
 }
 
 export interface CrmClientOptions {
@@ -82,6 +84,12 @@ export function createCrmClient(opts: CrmClientOptions): CrmApi {
         throw new CrmError(502, "Kết quả chuyển người sai hợp đồng", false);
       }
       return { handoffId: r.handoffId, status: r.status!, toUserId: r.toUserId ?? null, slaDueAt: String(r.slaDueAt ?? "") };
+    },
+    async knowledge(orgId, q) {
+      const { json } = await call("GET", `/api/internal/agent/knowledge?orgId=${encodeURIComponent(orgId)}&q=${encodeURIComponent(q.slice(0, 1000))}`);
+      const r = parseAgentKnowledge(json);
+      if (!r.ok) throw new CrmError(502, `Kho tri thức sai hợp đồng: ${r.error}`, false);
+      return r.value;
     },
   };
 }

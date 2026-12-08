@@ -1,6 +1,8 @@
 /**
  * fake-model.ts — model GIẢ cho bản thử / test (OMNICHAT_FAKE_MODEL=1): không gọi mạng, không tốn tiền.
  * Phân loại bằng từ khoá đơn giản; câu trả lời là câu cố định có ghi rõ "bản thử". Usage giả để kiểm luồng tính tiền.
+ * Bước 8: khách hỏi giá mà kho tri thức (trong system) có dòng giá "- Tên: 15.900.000đ" → câu trả lời nhắc đúng dòng đó
+ * (để bản thử đầu-cuối kiểm lớp kiểm tra cho qua giá có trong kho và ghi nguồn trích dẫn).
  */
 import type Anthropic from "@anthropic-ai/sdk";
 import type { MessagesClient } from "@dotaka/llm-gateway/claude-api";
@@ -39,6 +41,18 @@ export function fakeClassify(text: string) {
   };
 }
 
+function systemText(p: Params): string {
+  return typeof p.system === "string" ? p.system : (p.system ?? []).map((b) => b.text).join("\n");
+}
+
+/** Câu trả lời giả cho lượt soạn. Thuần. */
+export function fakeReply(p: Params): string {
+  const price = fakeClassify(lastUserText(p)).intent === "hoi_gia" ? systemText(p).match(/^- ([^:\n]+): ([\d.]+đ)/m) : null;
+  return price
+    ? `Dạ học phí ${price[1]} là ${price[2]} ạ (bản thử, chưa dùng model thật). Anh/chị muốn em giữ chỗ không ạ?`
+    : "Dạ em là trợ lý AI của TAKI (bản thử, chưa dùng model thật). Anh/chị cần em tư vấn thêm về chương trình nào ạ?";
+}
+
 export function createFakeMessagesClient(): MessagesClient {
   return {
     beta: {
@@ -47,7 +61,7 @@ export function createFakeMessagesClient(): MessagesClient {
           const isRouter = Boolean(p.output_config?.format);
           const text = isRouter
             ? JSON.stringify(fakeClassify(lastUserText(p)))
-            : "Dạ em là trợ lý AI của TAKI (bản thử, chưa dùng model thật). Anh/chị cần em tư vấn thêm về chương trình nào ạ?";
+            : fakeReply(p);
           return {
             id: `msg_fake_${Date.now()}`, type: "message", role: "assistant", model: p.model,
             content: [{ type: "text", text, citations: null }], stop_reason: "end_turn", stop_sequence: null, stop_details: null,

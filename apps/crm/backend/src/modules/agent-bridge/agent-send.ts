@@ -67,10 +67,11 @@ interface RunRow {
   shadow: boolean;
   guardrailHits: unknown;
   latencyMs: number | null;
+  sources?: unknown;
 }
 const RUN_SELECT = {
   id: true, orgId: true, conversationId: true, messageId: true, agent: true, intent: true, confidence: true, model: true,
-  draftText: true, status: true, shadow: true, guardrailHits: true, latencyMs: true,
+  draftText: true, status: true, shadow: true, guardrailHits: true, latencyMs: true, sources: true,
 } as const;
 
 /** Lý do "nháp" bộ AI đã ghi (guardrailHits rule=delivery, detail "draft:a,b"). */
@@ -82,10 +83,19 @@ export function deliveryReasonsOf(hits: unknown): string[] {
 }
 
 /** Dòng "vì sao" hiện dưới nháp. Thuần. */
-export function draftRationale(run: Pick<RunRow, 'intent' | 'confidence' | 'agent'>, reasons: string[]): string {
+/** Tiêu đề các nguồn tri thức của lượt (bước 8), không trùng, giữ thứ tự. */
+export function sourceTitlesOf(sources: unknown): string[] {
+  if (!Array.isArray(sources)) return [];
+  const t = sources.map((s) => (s && typeof s === 'object' ? (s as { title?: unknown }).title : null)).filter((x): x is string => typeof x === 'string' && x.trim().length > 0);
+  return [...new Set(t)].slice(0, 5);
+}
+
+export function draftRationale(run: Pick<RunRow, 'intent' | 'confidence' | 'agent'> & { sources?: unknown }, reasons: string[]): string {
   const parts = ['Trợ lý AI (OmniChat)'];
   if (run.intent) parts.push(`ý định: ${INTENT_VI[run.intent] ?? run.intent}`);
   if (typeof run.confidence === 'number') parts.push(`tự tin ${Math.round(run.confidence * 100)}%`);
+  const src = sourceTitlesOf(run.sources);
+  if (src.length) parts.push(`nguồn: ${src.join(', ')}`);
   const why = [...new Set(reasons)].map((r) => REASON_VI[r] ?? r);
   if (why.length) parts.push(`để nháp vì: ${why.join(', ')}`);
   return parts.join(' · ');

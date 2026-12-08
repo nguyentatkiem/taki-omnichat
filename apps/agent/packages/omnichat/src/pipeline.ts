@@ -6,12 +6,12 @@
  * Lớp kiểm tra đã quyết định "nháp hay được tự gửi" (ghi ở guardrailHits rule=delivery). Mọi lượt có gọi model đều ghi AgentRun.
  */
 import { createHash } from "node:crypto";
-import type { AgentContext, AgentHandoffResult, AgentRunInput, AgentSendStatus, GuardrailHit } from "@opc/channel-sdk/agent";
+import type { AgentContext, AgentHandoffResult, AgentKnowledge, AgentRunInput, AgentSendStatus, GuardrailHit } from "@opc/channel-sdk/agent";
 import { DailyBudget, type ClaudeCallResult, type ClaudeChatApi } from "@dotaka/llm-gateway/claude-api";
 import { CLASSIFY_JSON_SCHEMA, parseClassification, ROUTER_RULES, type Classification } from "./classify.ts";
 import { CrmError, type CrmApi } from "./crm-client.ts";
 import { amountsIn, guard, type DeliveryMode } from "./guardrails.ts";
-import { BASE_RULES, dynamicContext, precheck, toTurns } from "./prompt.ts";
+import { BASE_RULES, dynamicContext, knowledgeBlock, knowledgeQuery, precheck, toTurns } from "./prompt.ts";
 import { handoffSummary, routeFor, type HandoffReason } from "./routes.ts";
 import { DNA_SKILL, type SkillLibrary } from "./skills.ts";
 
@@ -35,6 +35,25 @@ export interface TurnOutcome {
   send?: AgentSendStatus | "error";
   /** Bước 7: kết quả xin ZL CRM chuyển người (lượt handoff, hoặc blocked). "error" = ZL CRM từ chối yêu cầu. */
   handoff?: AgentHandoffResult["status"] | "error";
+}
+
+/** Số nguồn trích dẫn tối đa ghi vào lượt. */
+export const MAX_SOURCES = 5;
+
+/**
+ * Nguồn trích dẫn của nháp (bước 8): đoạn khớp câu khách nhất (hits) + đoạn chứa đúng số tiền nháp nêu. Thuần.
+ * Ưu tiên đoạn có số tiền (chắc chắn đã dùng), rồi tới hits; không trùng; tối đa MAX_SOURCES.
+ */
+export function citeSources(kb: AgentKnowledge | null, draft: string): NonNullable<AgentRunInput["sources"]> {
+  if (!kb || !kb.chunks.length) return [];
+  const byId = new Map(kb.chunks.map((c) => [c.chunkId, c]));
+  const amounts = new Set(amountsIn(draft).map((a) => a.vnd));
+  const priced = amounts.size ? kb.chunks.filter((c) => amountsIn(c.content).some((a) => amounts.has(a.vnd))).map((c) => c.chunkId) : [];
+  const ids = [...new Set([...priced, ...kb.hits])].filter((id) => byId.has(id)).slice(0, MAX_SOURCES);
+  return ids.map((id) => {
+    const c = byId.get(id)!;
+    return { docId: c.docId.slice(0, 64), chunkId: c.chunkId.slice(0, 64), title: c.title.slice(0, 200) };
+  });
 }
 
 /** Ý định có đơn: số tiền khách tự nêu cũng tính vào giá trị đơn. */
@@ -249,13 +268,27 @@ export async function runTurn(job: TurnJob, deps: TurnDeps): Promise<TurnOutcome
   for (const s of route.skills) if (!skillTexts.some((t) => t.name === s)) log(`[omnichat] thiếu skill ${s}`);
   const agent = [route.agent, ...skillTexts.map((s) => s.name)].join(":");
 
-  // 3. Soạn
-  const shared = dna ? [BASE_RULES, dna.text] : [BASE_RULES];
+  // 3. Kho tri thức (bước 8): kho nhỏ → nguyên kho trong phần prompt được cache (dùng chung mọi lượt); kho lớn → đoạn
+  // tìm thấy trong phần đổi theo lượt. Lỗi → soạn không có kho (giá sẽ bị lớp kiểm tra chặn → chuyển người).
+  let kb: AgentKnowledge | null = null;
+  try {
+    kb = await deps.crm.knowledge(ctx.conversation.orgId, knowledgeQuery(ctx.messages, cls.summary));
+    acc.hits.push({ rule: "knowledge", action: "allow", detail: `${kb.mode}:${kb.chunks.length}:hits=${kb.hits.length}` });
+  } catch (err) {
+    log(`[omnichat] không đọc được kho tri thức: ${(err as Error).message}`);
+    acc.hits.push({ rule: "knowledge", action: "allow", detail: "error" });
+  }
+  const kbText = kb ? knowledgeBlock(kb.chunks, kb.mode) : "";
+
+  // 4. Soạn
+  const shared = [BASE_RULES, ...(dna ? [dna.text] : []), ...(kb?.mode === "full" && kbText ? [kbText] : [])];
+  const dynamic = dynamicContext(ctx, cls, now());
   const replyCall = await deps.claude.call({
     role: "reply",
     cachedSystem: [...shared, ...skillTexts.map((s) => s.text)],
     sharedCachedBlocks: shared.length,
-    dynamicSystem: dynamicContext(ctx, cls, now()),
+    ...(kb?.mode === "search" && kbText ? { referenceSystem: kbText } : {}),
+    dynamicSystem: dynamic,
     messages: toTurns(ctx.messages, 20),
     maxTokens: 4096,
     effort: "low",
@@ -269,14 +302,14 @@ export async function runTurn(job: TurnJob, deps: TurnDeps): Promise<TurnOutcome
   }
   const draft = replyCall.text.trim();
 
-  // 4. Lớp kiểm tra bằng code (guardrails.ts): nội dung (qua / viết lại / chặn) + nháp hay tự gửi.
+  // 5. Lớp kiểm tra bằng code (guardrails.ts): nội dung (qua / viết lại / chặn) + nháp hay tự gửi.
   const accountId = ctx.channel.accountId;
   const sentThisHour = accountId && deps.autoSendsThisHour ? await deps.autoSendsThisHour(accountId).catch(() => Number.POSITIVE_INFINITY) : 0;
   const g = guard({
     draft,
     ctx,
     cls,
-    facts: [dna?.text ?? "", ...skillTexts.map((s) => s.text)].join("\n\n"),
+    facts: [dna?.text ?? "", kbText, ...skillTexts.map((s) => s.text)].join("\n\n"),
     autoSendsThisHour: sentThisHour,
     now: now(),
   });
@@ -284,19 +317,19 @@ export async function runTurn(job: TurnJob, deps: TurnDeps): Promise<TurnOutcome
   if (acc.hits.length > 50) acc.hits.splice(49, acc.hits.length - 49, { rule: "truncated", action: "allow", detail: "quá 50 mục" });
   if (g.verdict === "block") {
     // Khách vẫn chờ câu trả lời → người lo (nháp bị chặn vẫn lưu ở lượt cho người xem).
-    const out = await record("blocked", agent, { draftText: g.text.slice(0, 20_000) }, g.blockedBy, "draft");
+    const out = await record("blocked", agent, { draftText: g.text.slice(0, 20_000), sources: citeSources(kb, g.text) }, g.blockedBy, "draft");
     return escalate(out, agent, "guardrail", g.blockedBy ? { blockedBy: g.blockedBy } : {});
   }
 
-  // 5. Có tin khách mới trong lúc soạn → bỏ bản này; lượt sau (đã xếp hàng) soạn lại với đủ tin.
+  // 6. Có tin khách mới trong lúc soạn → bỏ bản này; lượt sau (đã xếp hàng) soạn lại với đủ tin.
   const latest = await deps.latestInbound?.(ctx.conversation.id).catch(() => null);
   if (latest && latest.messageId !== lastIn!.messageId && Date.parse(latest.sentAt) > Date.parse(lastIn!.sentAt)) {
     acc.hits.push({ rule: "skip", action: "block", detail: "superseded" });
     return record("skipped", agent, { draftText: g.text }, "superseded");
   }
 
-  // 6. Ghi nháp. delivery = draft → ZL CRM đưa lên thanh nháp. auto_send → xin ZL CRM tự gửi (kiểm lại lần nữa).
-  const out = await record("drafted", agent, { draftText: g.text }, g.verdict === "rewrite" ? "rewritten" : undefined, g.delivery.mode);
+  // 7. Ghi nháp. delivery = draft → ZL CRM đưa lên thanh nháp. auto_send → xin ZL CRM tự gửi (kiểm lại lần nữa).
+  const out = await record("drafted", agent, { draftText: g.text, sources: citeSources(kb, g.text) }, g.verdict === "rewrite" ? "rewritten" : undefined, g.delivery.mode);
   if (g.delivery.mode !== "auto_send" || out.recorded === "no") return out;
   try {
     const sent = await deps.crm.sendRun(runId);

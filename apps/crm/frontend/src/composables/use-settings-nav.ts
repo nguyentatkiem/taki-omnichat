@@ -1,3 +1,4 @@
+// Đã sửa bởi TAKI Academy — 08/12/2026 — GĐ3 bước 8: mục Kho tri thức AI (/settings/crm/knowledge).
 // Đã sửa bởi TAKI Academy — 07/12/2026 — GĐ2 bước 10: trang Kênh kết nối (/settings/channels/overview).
 // Đã sửa bởi TAKI Academy (09/2026): thêm tính năng AI trả lời tự động. Xem NGUON-GOC.md.
 /**
@@ -77,6 +78,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
       { id: 'zalo-labels', label: 'Tag Zalo native', icon: '⚑', route: '/settings/crm/zalo-labels', permission: 'admin', aliases: ['zalo label'] },
       { id: 'scoring', label: 'Lead scoring', icon: '📊', route: '/settings/crm/scoring', permission: 'admin', aliases: ['điểm', 'chấm điểm'] },
       { id: 'auto-reply', label: 'Trả lời tự động', icon: '🤖', route: '/settings/crm/auto-reply', permission: 'admin', aliases: ['auto reply', 'trả lời tự động', 'nháp', 'ai reply', 'kịch bản', 'playbook'] },
+      { id: 'knowledge', label: 'Kho tri thức AI', icon: '📚', route: '/settings/crm/knowledge', permission: 'admin', aliases: ['kho tri thức', 'bảng giá', 'học phí', 'faq', 'câu hỏi thường gặp', 'tài liệu', 'knowledge'] },
       { id: 'group-auto-reply', label: 'AI trả lời nhóm', icon: '👥', route: '/settings/crm/group-auto-reply', permission: 'admin', aliases: ['nhóm', 'group', 'ai nhóm', 'trả lời nhóm', 'bot nhóm'] },
     ],
   },

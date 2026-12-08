@@ -135,6 +135,11 @@ export interface ClaudeCallInput {
    * để lượt khác skill vẫn đọc lại được phần chung. Không đặt = chỉ một điểm cache ở khối cuối.
    */
   sharedCachedBlocks?: number;
+  /**
+   * Tài liệu CỦA TAKI đổi theo lượt (đoạn kho tri thức tìm được — GĐ3 bước 8): sau điểm cache, KHÔNG che dữ liệu
+   * (hotline, số tài khoản công ty phải giữ nguyên). Không đưa dữ liệu của khách vào đây.
+   */
+  referenceSystem?: string;
   /** Phần hệ thống đổi theo lượt (giờ hiện tại, chính sách, tóm tắt khách) — sau điểm cache, có che dữ liệu. */
   dynamicSystem?: string;
   /** Lịch sử hội thoại, cũ → mới. Tin cuối phải là của khách (model không nhận tin trợ lý đặt sẵn). Có che dữ liệu. */
@@ -307,6 +312,7 @@ export class ClaudeChatApi {
       text,
       ...(breakAt.has(i) ? { cache_control: { type: "ephemeral", ttl: this.ttl } } : {}),
     }));
+    if (input.referenceSystem?.trim()) system.push({ type: "text", text: input.referenceSystem });
     if (input.dynamicSystem?.trim()) {
       const r = maskPii(input.dynamicSystem);
       masked = addPiiCounts(masked, r.counts);

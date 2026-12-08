@@ -8,9 +8,10 @@ import {
   buildAgentContext, HANDOFF_REASONS as CRM_HANDOFF_REASONS, validateHandoffInput, validateRunInput,
 } from '../../../apps/crm/backend/src/modules/agent-bridge/agent-bridge-validate.ts';
 import { buildAgentPolicy, DEFAULT_AGENT_SETTINGS } from '../../../apps/crm/backend/src/modules/agent-bridge/agent-policy.ts';
+import { assembleKnowledge } from '../../../apps/crm/backend/src/modules/knowledge/knowledge-text.ts';
 import {
   AGENT_CONTEXT_MESSAGES, AGENT_CONTEXT_VERSION, AGENT_RUN_CREATE_STATUSES,
-  agentHandoffInputSchema, agentPolicySchema, agentRunInputSchema, HANDOFF_REASONS, parseAgentContext, parseAgentHandoffInput, parseAgentRunInput,
+  agentHandoffInputSchema, agentPolicySchema, agentRunInputSchema, HANDOFF_REASONS, parseAgentContext, parseAgentHandoffInput, parseAgentKnowledge, parseAgentRunInput,
 } from './agent.ts';
 import { CHANNEL_TYPES } from './index.ts';
 
@@ -150,5 +151,22 @@ describe('hợp đồng chuyển người (bước 7): bộ AI gửi → ZL CRM 
     const crm = validateHandoffInput(body);
     expect(crm.ok).toBe(sdk.ok);
     if (sdk.ok && crm.ok) expect(crm.value).toEqual(JSON.parse(JSON.stringify(agentHandoffInputSchema.parse(body))));
+  });
+});
+
+describe('hợp đồng kho tri thức (bước 8): ZL CRM dựng → schema gốc nhận', () => {
+  const row = (id: string, over: Record<string, unknown> = {}) => ({
+    id, docId: 'd-doc', position: 0, content: 'Nội dung', title: 'Tài liệu', kind: 'document', docCreatedAt: new Date('2026-12-01T00:00:00Z'), ...over,
+  });
+  it.each([
+    ['rỗng', [], []],
+    ['nhỏ → nguyên kho, bảng giá trước', [row('c2', { position: 1 }), row('c1'), row('p1', { docId: 'd-price', kind: 'price_list', title: 'Bảng giá', content: '- A: 15.900.000đ' })], [{ chunkId: 'p1', docId: 'd-price', title: 'Bảng giá', kind: 'price_list', content: '-' }]],
+    ['lớn → chỉ đoạn tìm thấy', Array.from({ length: 50 }, (_, i) => row(`c${i}`, { position: i, content: 'x'.repeat(1000) })), [{ chunkId: 'c7', docId: 'd-doc', title: 'Tài liệu', kind: 'document', content: 'x' }]],
+  ])('%s', (_n, all, found) => {
+    const out = assembleKnowledge(all as never, found as never);
+    const r = parseAgentKnowledge(JSON.parse(JSON.stringify(out)));
+    if (!r.ok) throw new Error(r.error);
+    expect(r.value.mode).toBe(all.length === 0 ? 'empty' : all.length > 40 ? 'search' : 'full');
+    if (r.value.mode === 'full') expect(r.value.chunks.map((c) => c.chunkId)).toEqual(['p1', 'c1', 'c2']);
   });
 });

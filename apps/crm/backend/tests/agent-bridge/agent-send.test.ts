@@ -85,6 +85,9 @@ describe('thuần', () => {
     expect(deliveryReasonsOf(null)).toEqual([]);
     expect(draftRationale({ intent: 'hoi_gia', confidence: 0.86, agent: 'sales:abs-sales-agent' }, ['autonomy_0', 'outside_hours', 'autonomy_0']))
       .toBe('Trợ lý AI (OmniChat) · ý định: hỏi giá · tự tin 86% · để nháp vì: kênh ở mức chỉ soạn nháp, ngoài giờ AI tự gửi');
+    // GĐ3 bước 8: nguồn tri thức (không trùng)
+    expect(draftRationale({ intent: 'hoi_gia', confidence: 0.9, agent: 'sales', sources: [{ docId: 'd1', title: 'Bảng giá' }, { docId: 'd1', chunkId: 'c2', title: 'Bảng giá' }, { docId: 'd2', title: 'FAQ' }, { docId: 'd3' }] }, []))
+      .toBe('Trợ lý AI (OmniChat) · ý định: hỏi giá · tự tin 90% · nguồn: Bảng giá, FAQ');
   });
 
   it('đủ điều kiện → không có lý do chặn', () => {

@@ -71,6 +71,13 @@ describe("buildRequest", () => {
     expect((r.body.system as Array<{ cache_control?: unknown }>).map((b) => Boolean(b.cache_control))).toEqual([false, true, false, true]);
   });
 
+  it("referenceSystem (kho tri thức, GĐ3 bước 8): sau điểm cache, trước phần đổi theo lượt, KHÔNG che số của TAKI; phần đổi theo lượt vẫn che", () => {
+    const r = api.buildRequest(input({ cachedSystem: ["luật"], referenceSystem: "Hotline TAKI 0900 000 111", dynamicSystem: "Khách 0912 345 678" }), "m", false);
+    if ("error" in r) throw new Error(r.error);
+    const sys = r.body.system as Array<{ text: string; cache_control?: unknown }>;
+    expect(sys.map((b) => [b.text.includes("0900 000 111") || b.text, Boolean(b.cache_control)])).toEqual([["luật", true], [true, false], [expect.not.stringContaining("345 678"), false]]);
+  });
+
   it("tin đầu của shop → chèn tin người dùng mở đầu; Opus: mức thấp + fallbacks default; id hội thoại được băm", () => {
     const r = api.buildRequest(input(), "claude-opus-5-5", true);
     if ("error" in r) throw new Error(r.error);

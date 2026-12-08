@@ -6,6 +6,7 @@
  *   GET  /api/internal/agent/spend?orgId=&day=        → { orgId, day, costUsd } tiền đã tiêu trong ngày VN (bước 4)
  *   POST /api/internal/agent/runs/:id/send            → tự gửi lượt AI (bước 6; kiểm lại mọi điều kiện, không đủ → thanh nháp)
  *   POST /api/internal/agent/handoff                  → chuyển người (bước 7): Handoff + giao người + handledBy=human
+ *   GET  /api/internal/agent/knowledge?orgId=&q=      → kho tri thức cho một lượt (bước 8): nguyên kho nếu nhỏ, không thì đoạn tìm thấy
  *
  * CHỈ cho bộ AI cùng máy — cùng 3 lớp bảo vệ với route nội bộ GĐ1–2:
  * token nội bộ (OPC_INTERNAL_TOKEN) · chỉ loopback · từ chối request đi qua proxy.
@@ -18,6 +19,7 @@ import { isDirectLoopback, tokenMatches } from '../channels/internal-send-routes
 import { AgentBridgeError, createAgentRun, loadAgentContext, spentOnDay } from './agent-bridge.js';
 import { validateHandoffInput, validateRunInput } from './agent-bridge-validate.js';
 import { createHandoff } from './agent-handoff.js';
+import { agentKnowledge } from '../knowledge/knowledge-service.js';
 import { draftRunToBar, sendAgentRun } from './agent-send.js';
 
 function guard(request: FastifyRequest, reply: FastifyReply): boolean {
@@ -100,6 +102,17 @@ export async function agentBridgeRoutes(app: FastifyInstance): Promise<void> {
       return reply.status(result.status === 'created' ? 201 : 200).send(result);
     } catch (err) {
       return fail(reply, err, 'chuyển người');
+    }
+  });
+
+  app.get<{ Querystring: { orgId?: string; q?: string } }>('/api/internal/agent/knowledge', async (request, reply) => {
+    if (!guard(request, reply)) return reply;
+    const orgId = String(request.query.orgId ?? '');
+    if (!orgId || orgId.length > 100) return reply.status(400).send({ error: 'Thiếu orgId' });
+    try {
+      return await agentKnowledge(orgId, String(request.query.q ?? '').slice(0, 1000));
+    } catch (err) {
+      return fail(reply, err, 'đọc kho tri thức');
     }
   });
 }

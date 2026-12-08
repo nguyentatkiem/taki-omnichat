@@ -1,3 +1,4 @@
+// Đã sửa bởi TAKI Academy — 08/12/2026 — GĐ3 bước 8: trang Kho tri thức AI (/settings/crm/knowledge).
 // Đã sửa bởi TAKI Academy — 07/12/2026 — GĐ2 bước 10: trang Kênh kết nối (/settings/channels/overview).
 // Đã sửa bởi TAKI Academy (09/2026): thêm tính năng AI trả lời tự động. Xem NGUON-GOC.md.
 import { createRouter, createWebHistory } from 'vue-router';
@@ -110,6 +111,7 @@ const routes = [
       { path: 'crm/scoring',     name: 'Settings.Scoring',     component: () => import('@/views/ScoringSettingsView.vue') },
       { path: 'crm/auto-reply',  name: 'Settings.AutoReply',   component: () => import('@/views/settings/AutoReplySettingsView.vue') },
       { path: 'crm/group-auto-reply', name: 'Settings.GroupAutoReply', component: () => import('@/views/settings/GroupAutoReplySettingsView.vue') },
+      { path: 'crm/knowledge',   name: 'Settings.Knowledge',   component: () => import('@/views/settings/knowledge/KnowledgeView.vue') },
 
       // 🔌 Channels & Integrations
       { path: 'channels/overview',     name: 'Settings.Channels',     component: () => import('@/views/settings/channels/ChannelsView.vue') },

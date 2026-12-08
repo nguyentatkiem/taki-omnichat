@@ -1,6 +1,6 @@
 # Giấy phép bên thứ ba — TAKI OmniChat (monorepo `opc`)
 
-Cập nhật: 07/12/2026 (GĐ 2). Quy tắc: **không dùng mã AGPL**, **không dùng thư mục `enterprise/` của Chatwoot**.
+Cập nhật: 08/12/2026 (GĐ 3 bước 8). Quy tắc: **không dùng mã AGPL**, **không dùng thư mục `enterprise/` của Chatwoot**.
 Mỗi thư viện mới đưa vào phải thêm dòng ở đây trong cùng commit.
 
 ## Mã nguồn đưa vào repo
@@ -54,3 +54,17 @@ Mỗi thư viện mới đưa vào phải thêm dòng ở đây trong cùng comm
 | fastify | 5.8 | MIT |
 
 Danh sách đầy đủ theo cây phụ thuộc: `pnpm licenses list` (gốc), `npx license-checker --summary` (trong `apps/crm/backend`).
+
+## GĐ 3 bước 8 — kho tri thức (08/12/2026, `apps/crm/backend`)
+
+Đọc chữ từ tệp tải lên. Cả hai gói đều đã phát hành hơn một tháng (theo `minimumReleaseAge`).
+
+| Gói | Phiên bản | Giấy phép | Dùng cho |
+|---|---|---|---|
+| mammoth | 1.13.0 | BSD-2-Clause | Lấy chữ từ .docx |
+| pdfjs-dist | 6.4.299 | Apache-2.0 | Lấy lớp chữ từ .pdf (bản `legacy`, chạy Node, không cần trình duyệt) |
+
+Phụ thuộc kéo theo (đều cho phép dùng thương mại):
+- MIT: `@xmldom/xmldom`, `bluebird`, `underscore`, `base64-js`, `argparse`, `xmlbuilder`, `path-is-absolute`, `@napi-rs/canvas` (tuỳ chọn, chỉ dùng khi vẽ trang — ở đây không dùng).
+- BSD: `lop`, `dingbat-to-unicode`, `option`, `duck`.
+- `jszip`: hai giấy phép, MIT hoặc GPL-3.0. TAKI dùng theo **MIT**. Test cũng dùng gói này để dựng tệp .docx mẫu.

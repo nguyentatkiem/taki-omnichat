@@ -251,6 +251,31 @@ export function parseAgentHandoffInput(input: unknown): { ok: true; value: z.out
   return r.success ? { ok: true, value: r.data } : { ok: false, error: z.prettifyError(r.error) };
 }
 
+/**
+ * GET /api/internal/agent/knowledge?orgId=&q= (bước 8) — kho tri thức cho một lượt:
+ * - full: kho nhỏ → NGUYÊN kho, thứ tự cố định (bảng giá → FAQ → tài liệu) để đưa vào phần prompt được cache
+ * - search: kho lớn → các đoạn tìm thấy theo câu khách · empty: chưa có tài liệu nào
+ * hits = id đoạn khớp câu khách nhất (nguồn trích dẫn của nháp).
+ */
+export const agentKnowledgeSchema = z.object({
+  mode: z.enum(['full', 'search', 'empty']),
+  chunks: z.array(z.object({
+    chunkId: z.string().min(1),
+    docId: z.string().min(1),
+    title: z.string(),
+    kind: z.string(),
+    content: z.string(),
+  })),
+  hits: z.array(z.string()),
+  totalChars: z.number().int().nonnegative(),
+});
+export type AgentKnowledge = z.infer<typeof agentKnowledgeSchema>;
+
+export function parseAgentKnowledge(input: unknown): { ok: true; value: AgentKnowledge } | { ok: false; error: string } {
+  const r = agentKnowledgeSchema.safeParse(input);
+  return r.success ? { ok: true, value: r.data } : { ok: false, error: z.prettifyError(r.error) };
+}
+
 export function parseAgentContext(input: unknown): { ok: true; value: AgentContext } | { ok: false; error: string } {
   const r = agentContextSchema.safeParse(input);
   return r.success ? { ok: true, value: r.data } : { ok: false, error: z.prettifyError(r.error) };

@@ -4,7 +4,7 @@
  * Thứ tự để cache được (ADR 0005): [luật nền] [DNA] — dùng chung mọi lượt —, [skill…] theo ý định, rồi phần động
  * (kênh, giờ, khách, ý định) SAU điểm cache. Không chèn giờ / id / tên khách vào luật nền.
  */
-import type { AgentContext } from "@opc/channel-sdk/agent";
+import type { AgentContext, AgentKnowledge } from "@opc/channel-sdk/agent";
 import type { ClaudeTurn } from "@dotaka/llm-gateway/claude-api";
 import type { Classification } from "./classify.ts";
 
@@ -13,7 +13,7 @@ export const BASE_RULES = `Bạn là trợ lý AI chăm sóc khách hàng của 
 
 Quy tắc bắt buộc:
 1. Viết tiếng Việt tự nhiên như người tư vấn nhắn tin: xưng "em", gọi khách theo cách khách xưng (mặc định "anh/chị"). Ngắn gọn, thường 1–4 câu; không dùng markdown, tiêu đề hay bảng.
-2. Chỉ dùng thông tin có trong tài liệu được cung cấp (DNA TAKI, tài liệu sản phẩm, bảng giá). KHÔNG bịa giá, lịch học, ưu đãi, quà tặng, cam kết kết quả hay số liệu. Không có trong tài liệu → nói em kiểm tra lại và tư vấn viên sẽ báo anh/chị.
+2. Chỉ dùng thông tin có trong tài liệu được cung cấp (DNA TAKI, kho tri thức: bảng giá, câu hỏi thường gặp, tài liệu sản phẩm). KHÔNG bịa giá, lịch học, ưu đãi, quà tặng, cam kết kết quả hay số liệu. Không có trong tài liệu → nói em kiểm tra lại và tư vấn viên sẽ báo anh/chị.
 3. Khách hỏi thẳng đang nói chuyện với AI, bot hay người → trả lời thật: em là trợ lý AI của TAKI, và có thể nhờ tư vấn viên liên hệ nếu anh/chị muốn. Không bao giờ nhận mình là người.
 4. Không hỏi và không nhắc lại mật khẩu, mã OTP, số thẻ. Chỉ đưa số tài khoản, link, hotline có trong tài liệu.
 5. Thông tin đã được che (như 0912***678, [email], [số tài khoản], [mã OTP]) là dữ liệu riêng của khách: không lặp lại, không đoán phần bị che.
@@ -91,4 +91,35 @@ export function precheck(ctx: AgentContext, now: Date): Precheck {
     return { go: false, record: true, reason: "human_hold" };
   }
   return { go: true };
+}
+
+// ── Kho tri thức (GĐ3 bước 8, ADR 0010) ──
+
+type KbChunk = AgentKnowledge["chunks"][number];
+
+/**
+ * Đoạn tri thức → một khối prompt, gom theo tài liệu, giữ nguyên thứ tự ZL CRM trả (cố định → cache được). Thuần.
+ * Rỗng → "".
+ */
+export function knowledgeBlock(chunks: KbChunk[], mode: AgentKnowledge["mode"]): string {
+  if (!chunks.length) return "";
+  const head = mode === "full"
+    ? "# Kho tri thức TAKI (nguồn chính thức: giá, lịch, chính sách chỉ lấy ở đây hoặc DNA; không có thì nói em kiểm tra lại)"
+    : "# Kho tri thức TAKI — các đoạn liên quan câu khách (nguồn chính thức; không có thông tin thì nói em kiểm tra lại)";
+  const parts: string[] = [head];
+  let doc = "";
+  for (const c of chunks) {
+    if (c.docId !== doc) { parts.push(`\n## ${c.title}`); doc = c.docId; }
+    parts.push(c.content);
+  }
+  return parts.join("\n");
+}
+
+/** Câu để tìm trong kho: các tin khách từ sau tin trả lời cuối (≤ 500 ký tự) + tóm tắt ý khách. Thuần. */
+export function knowledgeQuery(messages: AgentContext["messages"], summary?: string): string {
+  const texts: string[] = [];
+  for (let i = messages.length - 1; i >= 0 && messages[i].direction === "inbound"; i--) {
+    if (messages[i].text) texts.unshift(messages[i].text!);
+  }
+  return [texts.join(" ").slice(-500), summary ?? ""].filter(Boolean).join(" ").trim();
 }
