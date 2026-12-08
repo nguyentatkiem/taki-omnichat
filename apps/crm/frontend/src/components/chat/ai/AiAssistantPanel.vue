@@ -2,16 +2,16 @@
      Tóm tắt · Gợi ý bước tiếp · Dịch · Chuyển cho người · Tạo đơn nháp / Đặt lịch nháp · Việc AI đề xuất.
      Mọi thứ chỉ nhân viên thấy. Không tự gửi tin cho khách: chữ chỉ được "Đưa vào ô soạn". -->
 <template>
-  <div class="aa">
-    <p class="aa-lead">Trợ lý chỉ giúp bạn — không tự nhắn cho khách. Bấm “Đưa vào ô soạn” rồi tự gửi.</p>
+  <div class="aa" :class="{ compact }">
+    <p v-if="!compact" class="aa-lead">Trợ lý chỉ giúp bạn — không tự nhắn cho khách. Bấm “Đưa vào ô soạn” rồi tự gửi.</p>
 
     <div class="aa-grid" role="group" aria-label="Việc Trợ lý AI làm">
       <button v-for="b in BUTTONS" :key="b.task" class="aa-btn" :class="{ on: shown === b.task }" :disabled="!!busy" @click="run(b.task)">
-        <span class="ic" aria-hidden="true">{{ b.icon }}</span>
+        <component :is="b.icon" class="ic" :size="16" :stroke-width="1.9" aria-hidden="true" />
         <span>{{ busy === b.task ? 'Đang làm…' : b.label }}</span>
       </button>
       <button class="aa-btn" :class="{ on: shown === 'handoff' }" :disabled="!!busy" @click="openHandoff">
-        <span class="ic" aria-hidden="true">🙋</span><span>Chuyển cho người</span>
+        <ArrowLeftRight class="ic" :size="16" :stroke-width="1.9" aria-hidden="true" /><span>Chuyển cho người</span>
       </button>
     </div>
 
@@ -120,7 +120,8 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch, type Component } from 'vue';
+import { ArrowLeftRight, CalendarClock, FileText, Languages, Lightbulb, ShoppingBag } from 'lucide-vue-next';
 import {
   APPOINTMENT_TYPE_VI, ASSIST_LANGS, useAiAssistant,
   type AgentActionRow, type AssistAppointment, type AssistLang, type AssistOrder, type AssistResult, type AssistTask, type HandoffCandidate,
@@ -129,14 +130,15 @@ import { useComposerBridge } from '@/composables/use-composer-bridge';
 import { apiErrorText, onAiEvent } from '@/composables/use-ai-handling';
 import { useToast } from '@/composables/use-toast';
 
-const props = defineProps<{ conversationId: string }>();
+const props = defineProps<{ conversationId: string; compact?: boolean }>();
 
-const BUTTONS: { task: AssistTask; icon: string; label: string }[] = [
-  { task: 'summary', icon: '📝', label: 'Tóm tắt' },
-  { task: 'next_step', icon: '🧭', label: 'Gợi ý bước tiếp' },
-  { task: 'translate', icon: '🌐', label: 'Dịch' },
-  { task: 'draft_order', icon: '🧾', label: 'Tạo đơn nháp' },
-  { task: 'draft_appointment', icon: '📅', label: 'Đặt lịch nháp' },
+// Lô 2c: nhãn + thứ tự theo ảnh B1 (lưới 2 cột 6 nút, nút thứ 6 "Chuyển cho người" nằm riêng bên dưới).
+const BUTTONS: { task: AssistTask; icon: Component; label: string }[] = [
+  { task: 'summary', icon: FileText, label: 'Tóm tắt hội thoại' },
+  { task: 'next_step', icon: Lightbulb, label: 'Gợi ý bước tiếp' },
+  { task: 'draft_order', icon: ShoppingBag, label: 'Tạo đơn hàng' },
+  { task: 'draft_appointment', icon: CalendarClock, label: 'Đặt lịch hẹn' },
+  { task: 'translate', icon: Languages, label: 'Dịch tin nhắn' },
 ];
 const TITLE: Record<string, string> = { summary: 'Tóm tắt', next_step: 'Nên làm gì tiếp', translate: 'Bản dịch' };
 const TOOL_VI: Record<string, string> = {
@@ -302,27 +304,29 @@ onBeforeUnmount(() => off?.());
 </script>
 
 <style scoped>
-.aa { display: flex; flex-direction: column; gap: 10px; padding: 12px; font-size: 13px; color: #1f2937; }
-.aa-lead { margin: 0; color: #6b7280; font-size: 12px; line-height: 1.45; }
+.aa { display: flex; flex-direction: column; gap: 10px; padding: 12px; font-size: 13px; color: var(--omni-text); }
+.aa.compact { padding: 0; }
+.aa-lead { margin: 0; color: var(--omni-text-2); font-size: 12px; line-height: 1.45; }
 .aa-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .aa-btn {
-  display: flex; align-items: center; gap: 6px; padding: 8px 10px; border-radius: 9px; cursor: pointer;
-  border: 1px solid #e5e7eb; background: #fff; font: inherit; font-weight: 600; color: #374151; text-align: left;
+  display: flex; align-items: center; gap: 7px; padding: 0 10px; min-height: 40px; border-radius: var(--omni-radius-btn); cursor: pointer;
+  border: 1px solid var(--omni-border); background: var(--omni-surface); font: inherit; font-size: 12.5px; font-weight: 600; color: var(--omni-text); text-align: left; line-height: 1.25;
 }
-.aa-btn:hover:not(:disabled) { border-color: #c4b5fd; background: #faf5ff; }
-.aa-btn.on { border-color: #7c3aed; background: #f5f3ff; color: #5b21b6; }
+.aa-btn .ic { color: var(--omni-ai-from); flex-shrink: 0; }
+.aa-btn:hover:not(:disabled) { border-color: var(--omni-ai-border); background: var(--omni-ai-soft); }
+.aa-btn.on { border-color: var(--omni-ai-from); background: var(--omni-ai-soft); color: var(--omni-ai-text); }
 .aa-btn:disabled { opacity: 0.6; cursor: default; }
 .aa-btn:focus-visible, .aa-primary:focus-visible, .aa-ghost:focus-visible, .aa-x:focus-visible, .aa-link:focus-visible { outline: 2px solid #4f46e5; outline-offset: 2px; }
-.aa-card { display: flex; flex-direction: column; gap: 7px; border: 1px solid #ede9fe; background: #fff; border-radius: 10px; padding: 10px 11px; }
+.aa-card { display: flex; flex-direction: column; gap: 7px; border: 1px solid var(--omni-ai-border); background: var(--omni-ai-soft); border-radius: var(--omni-radius-card); padding: 11px 12px; }
 .aa-warn { border-color: #fde68a; background: #fffbeb; color: #92400e; }
-.aa-h { margin: 0; font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.3px; color: #6b7280; }
+.aa-h { margin: 0; font-size: 12.5px; font-weight: 700; color: var(--omni-ai-text); }
 .aa-text { margin: 0; white-space: pre-wrap; line-height: 1.5; }
-.aa-reply { border-left: 3px solid #7c3aed; background: #faf5ff; padding: 6px 9px; border-radius: 0 7px 7px 0; }
+.aa-reply { border-left: 3px solid var(--omni-ai-from); background: var(--omni-surface); padding: 6px 9px; border-radius: 0 7px 7px 0; }
 .aa-row { display: grid; grid-template-columns: 40px 1fr; align-items: center; gap: 6px; }
 .aa-row2 { display: grid; grid-template-columns: 1.4fr 1fr; gap: 6px; }
 .aa-row2 > select { grid-column: 1 / -1; }
-.aa-lbl { font-weight: 600; color: #4b5563; }
-.aa-inp { width: 100%; box-sizing: border-box; border: 1px solid #d1d5db; border-radius: 7px; padding: 6px 8px; font: inherit; background: #fff; color: inherit; }
+.aa-lbl { font-weight: 600; color: var(--omni-text-2); }
+.aa-inp { width: 100%; box-sizing: border-box; border: 1px solid var(--omni-border); border-radius: 8px; padding: 6px 8px; font: inherit; background: var(--omni-surface); color: inherit; }
 .aa-inp:focus { outline: none; border-color: #7c3aed; box-shadow: 0 0 0 2px rgba(124, 58, 237, 0.15); }
 .aa-inp.num { text-align: right; }
 textarea.aa-inp { resize: vertical; }
@@ -331,21 +335,21 @@ textarea.aa-inp { resize: vertical; }
 .aa-x { border: none; background: none; color: #9ca3af; cursor: pointer; border-radius: 5px; height: 26px; }
 .aa-x:hover { background: #fef2f2; color: #b91c1c; }
 .aa-link { align-self: flex-start; border: none; background: none; color: #6d28d9; font: inherit; font-weight: 600; cursor: pointer; padding: 0; }
-.aa-hint { margin: 0; font-size: 11.5px; color: #6b7280; }
+.aa-hint { margin: 0; font-size: 11.5px; color: var(--omni-text-2); }
 .aa-primary {
   align-self: flex-start; border: none; border-radius: 8px; padding: 7px 14px; cursor: pointer; font: inherit; font-weight: 700;
-  color: #fff; background: linear-gradient(135deg, #7c3aed, #4f46e5);
+  color: #fff; background: var(--omni-primary);
 }
 .aa-primary:disabled { opacity: 0.55; cursor: default; }
-.aa-ghost { align-self: flex-start; border: 1px solid #d1d5db; background: #fff; border-radius: 8px; padding: 6px 12px; cursor: pointer; font: inherit; font-weight: 600; color: #374151; }
+.aa-ghost { align-self: flex-start; border: 1px solid var(--omni-border); background: var(--omni-surface); border-radius: 8px; padding: 6px 12px; cursor: pointer; font: inherit; font-weight: 600; color: var(--omni-text); }
 .aa-primary.sm, .aa-ghost.sm { padding: 4px 10px; font-size: 12px; }
 .aa-error { color: #b91c1c; background: #fef2f2; border-radius: 8px; padding: 8px 10px; }
 .aa-actions ul { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 6px; }
-.aa-actions li { border: 1px solid #f1f5f9; border-radius: 9px; padding: 7px 9px; background: #fff; }
+.aa-actions li { border: 1px solid var(--omni-border); border-radius: 9px; padding: 7px 9px; background: var(--omni-surface); }
 .aa-actions li.proposed { border-color: #fde68a; background: #fffbeb; }
 .aa-act-top { display: flex; justify-content: space-between; gap: 6px; font-size: 11.5px; }
-.aa-tool { font-weight: 700; color: #4338ca; }
-.aa-st { color: #6b7280; }
+.aa-tool { font-weight: 700; color: var(--omni-primary); }
+.aa-st { color: var(--omni-text-2); }
 .aa-act-sum { margin-top: 2px; line-height: 1.4; }
 .aa-act-btns { display: flex; gap: 6px; margin-top: 6px; }
 </style>

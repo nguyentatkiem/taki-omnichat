@@ -2,6 +2,7 @@
  * conversation-ai-routes.ts — TAKI OmniChat GĐ3 bước 10: API cho giao diện chat (ADR 0012).
  *
  *   GET  /api/v1/conversations/handling-counts?channel=&accountIds=&threadType=  số đếm 3 tab + chuyển người quá hạn
+ *   GET  /api/v1/conversations/:id/customer-360    hồ sơ gọn cột Khách 360 (lô 2c, ảnh B1)
  *   GET  /api/v1/conversations/:id/ai              trạng thái AI của hội thoại đang mở (tab, chuyển người, trạng thái)
  *   POST /api/v1/conversations/:id/handling        body { mode: 'human' | 'ai' | 'done' } — tắt AI · Trả lại cho AI · Xong
  *   GET  /api/v1/agent-runs/:id                    chi tiết lượt AI (ngăn "Vì sao AI trả lời vậy")
@@ -16,6 +17,7 @@ import { logger } from '../../shared/utils/logger.js';
 import { authMiddleware } from '../auth/auth-middleware.js';
 import { AgentBridgeError } from './agent-bridge.js';
 import type { StaffUser } from './agent-handoff.js';
+import { customer360 } from './customer-360.js';
 import { HANDLING_MODES, agentRunDetail, conversationAi, flagAgentRun, handlingCounts, setHandling, type HandlingMode } from './conversation-ai.js';
 
 const ID = /^[0-9a-f-]{36}$/i;
@@ -43,6 +45,15 @@ export async function conversationAiRoutes(app: FastifyInstance): Promise<void> 
       }
     },
   );
+
+  app.get<{ Params: { id: string } }>('/api/v1/conversations/:id/customer-360', guard, async (request, reply) => {
+    if (!ID.test(request.params.id)) return reply.status(400).send({ error: 'id không hợp lệ' });
+    try {
+      return await customer360(request.params.id.toLowerCase(), request.user! as StaffUser);
+    } catch (err) {
+      return fail(reply, err, 'đọc hồ sơ khách');
+    }
+  });
 
   app.get<{ Params: { id: string } }>('/api/v1/conversations/:id/ai', guard, async (request, reply) => {
     if (!ID.test(request.params.id)) return reply.status(400).send({ error: 'id không hợp lệ' });

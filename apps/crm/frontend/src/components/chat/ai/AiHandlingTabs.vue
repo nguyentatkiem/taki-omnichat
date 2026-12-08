@@ -58,7 +58,7 @@ const tabs = computed(() => [
   flex: 1 1 auto;
   flex-basis: auto;
   display: inline-flex; align-items: center; justify-content: center; gap: 5px;
-  min-width: 0;
+  min-width: max-content;
   height: 32px; padding: 0 8px;
   border: none; border-radius: 9px;
   background: transparent;

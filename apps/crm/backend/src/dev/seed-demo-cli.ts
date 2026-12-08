@@ -47,6 +47,7 @@ async function main() {
   await prisma.message.deleteMany({ where: { conversationId: { in: convIds } } });
   await prisma.conversation.deleteMany({ where: { orgId } });
   await prisma.contactIdentity.deleteMany({ where: { orgId } });
+  await prisma.friend.deleteMany({ where: { orgId } });
   await prisma.contact.deleteMany({ where: { orgId } });
   await prisma.agentIntentPolicy.deleteMany({ where: { orgId } });
   await prisma.channelAccount.deleteMany({ where: { orgId } });
@@ -104,6 +105,7 @@ async function main() {
   interface Msg { at: Date; from: 'contact' | 'ai' | 'human'; text: string }
   interface Spec {
     name: string; ch: Ch; phone?: string; source?: string; score?: number; meta?: Record<string, unknown>;
+    firstContactAt?: Date; zaloFriendAt?: Date;
     identities?: Array<{ ch: Ch | 'phone'; name: string }>; assignee?: string | null;
     handledBy?: 'ai' | 'human' | 'done' | null; isReplied: boolean; unread?: number;
     msgs: Msg[];
@@ -113,6 +115,7 @@ async function main() {
   const specs: Spec[] = [
     {
       name: 'Chị Lan', ch: 'messenger', phone: '0900000218', source: 'Quảng cáo Facebook', score: 82, assignee: owner.id,
+      firstContactAt: today('08:50'), zaloFriendAt: today('15:30', -1),
       meta: { industry: 'Mỹ phẩm online', scale: '5 nhân viên', temperature: 'hot' },
       identities: [{ ch: 'messenger', name: 'Lan Nguyễn' }, { ch: 'zalo_personal', name: 'Lan Mỹ Phẩm' }],
       handledBy: 'ai', isReplied: false,
@@ -196,11 +199,16 @@ async function main() {
       data: {
         orgId, fullName: s.name, crmName: s.name, phone: s.phone ?? null, phoneNormalized: s.phone ? `84${s.phone.slice(1)}` : null,
         source: s.source ?? null, leadScore: s.score ?? 0, assignedUserId: s.assignee ?? null,
-        metadata: (s.meta ?? {}) as object, firstContactDate: s.msgs[0].at, lastActivity: s.msgs[s.msgs.length - 1].at,
+        metadata: (s.meta ?? {}) as object, firstContactDate: s.firstContactAt ?? s.msgs[0].at, lastActivity: s.msgs[s.msgs.length - 1].at,
       },
     });
     for (const id of s.identities ?? [{ ch: s.ch, name: s.name }]) {
       await prisma.contactIdentity.create({ data: { orgId, contactId: contact.id, channelType: id.ch, externalId: `demo-${randomUUID().slice(0, 12)}`, displayName: id.name, verified: true } });
+    }
+    if (s.zaloFriendAt) {
+      await prisma.friend.create({
+        data: { orgId, contactId: contact.id, zaloAccountId: zalo.id, zaloUidInNick: `demo-${randomUUID().slice(0, 12)}`, becameFriendAt: s.zaloFriendAt },
+      });
     }
     const last = s.msgs[s.msgs.length - 1];
     const isZalo = s.ch === 'zalo_personal';

@@ -116,26 +116,36 @@
       @view-applied="onFolderViewApplied"
     />
 
-    <!-- COL 4: contact info panel (chỉ hiện khi có contact) -->
-    <ChatContactPanel
-      v-if="showContactPanel && threadConv?.contact"
-      :contact-id="threadConv.contact.id"
-      :contact="threadConv.contact"
-      :friendship="threadConv.friendship ?? null"
-      :active-zalo-account-id="threadConv.zaloAccount?.id ?? null"
-      :friend-id="threadConv.friendship?.id ?? null"
-      :conversation-id="threadConv.id ?? null"
-      :ai-assistant="!!handlingCounts?.configured"
-      :ai-summary="aiSummary"
-      :ai-summary-loading="aiSummaryLoading"
-      :ai-sentiment="aiSentiment"
-      :ai-sentiment-loading="aiSentimentLoading"
-      class="smax-info-col"
-      @refresh-ai-summary="generateAiSummary"
-      @refresh-ai-sentiment="generateAiSentiment"
-      @close="showContactPanel = false"
-      @saved="fetchConversations()"
-    />
+    <!-- COL 3: Khách 360 & Trợ lý AI (ảnh B1). "Hồ sơ đầy đủ" mở lại panel CRM cũ (sửa hồ sơ, tag, ghi chú…). -->
+    <template v-if="showContactPanel && threadConv">
+      <ChatContactPanel
+        v-if="panelMode === 'full' && threadConv.contact"
+        :contact-id="threadConv.contact.id"
+        :contact="threadConv.contact"
+        :friendship="threadConv.friendship ?? null"
+        :active-zalo-account-id="threadConv.zaloAccount?.id ?? null"
+        :friend-id="threadConv.friendship?.id ?? null"
+        :conversation-id="threadConv.id ?? null"
+        :ai-assistant="!!handlingCounts?.configured"
+        :ai-summary="aiSummary"
+        :ai-summary-loading="aiSummaryLoading"
+        :ai-sentiment="aiSentiment"
+        :ai-sentiment-loading="aiSentimentLoading"
+        class="smax-info-col"
+        @refresh-ai-summary="generateAiSummary"
+        @refresh-ai-sentiment="generateAiSentiment"
+        @close="panelMode = '360'"
+        @saved="fetchConversations()"
+      />
+      <Customer360Panel
+        v-else
+        class="smax-info-col"
+        :conversation-id="threadConv.id"
+        :platform="threadConv.threadType === 'user' ? channelOf(threadConv) : null"
+        :ai-assistant="!!handlingCounts?.configured"
+        @open-full="panelMode = 'full'"
+      />
+    </template>
   </div>
 </template>
 
@@ -146,6 +156,8 @@ import { useToast } from '@/composables/use-toast';
 import ConversationList from '@/components/chat/ConversationList.vue';
 import MessageThread from '@/components/chat/MessageThread.vue';
 import ChatContactPanel from '@/components/chat/ChatContactPanel.vue';
+import Customer360Panel from '@/components/chat/Customer360Panel.vue';
+import { channelOf } from '@/constants/channels';
 import ConversationFilterSidebar from '@/components/chat/ConversationFilterSidebar.vue';
 import ConversationFilterBar from '@/components/chat/ConversationFilterBar.vue';
 import FolderManagePopup from '@/components/chat/FolderManagePopup.vue';
@@ -450,6 +462,8 @@ async function onComposeOpened(conversationId: string) {
 
 // Auto-show panel khi chọn conv có contact
 const showContactPanel = ref(true);
+/** Cột 3: '360' = Khách 360 gọn (mặc định, ảnh B1) · 'full' = panel CRM đầy đủ. */
+const panelMode = ref<'360' | 'full'>('360');
 
 // ════════ URL routing: /chat/:convId — deep-link hội thoại ════════
 /** Khi user click 1 conv → push URL /chat/:id (watcher bên dưới sẽ trigger selectConversation) */
