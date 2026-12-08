@@ -18,7 +18,7 @@ agent-turns
        3. Haiku 5.5 phân loại → JSON (ý định, mức gấp, cảm xúc, đòi gặp người, hỏi có phải AI, độ tự tin, tóm tắt)
        4. luật chọn đường (code, không phải model): chuyển người / bỏ qua / soạn với agent + skill
        5. Opus 5.5 (effort low) soạn với [luật nền][DNA][skill…] (cache) + bối cảnh lượt (sau điểm cache)
-       6. kiểm tra (bước này: độ dài; đầy đủ ở bước 5) → POST AgentRun (chạy bóng nếu policy.shadowMode)
+       6. lớp kiểm tra bằng code (ADR 0007: nội dung + nháp hay tự gửi) → POST AgentRun (chạy bóng nếu policy.shadowMode)
 ```
 
 Nhóm Zalo không vào bộ AI: AI nhóm cũ của ZL CRM vẫn lo trong GĐ3.

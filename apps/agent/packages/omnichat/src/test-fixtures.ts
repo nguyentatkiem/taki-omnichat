@@ -5,7 +5,7 @@ import type { CrmApi } from "./crm-client.ts";
 
 export const NOW = new Date("2026-12-08T03:00:00.000Z"); // 10:00 giờ VN
 
-export function ctx(over: { policy?: Partial<AgentContext["policy"]>; conversation?: Partial<AgentContext["conversation"]>; messages?: AgentContext["messages"]; openHandoff?: AgentContext["openHandoff"]; contact?: AgentContext["contact"] } = {}): AgentContext {
+export function ctx(over: { policy?: Partial<AgentContext["policy"]>; conversation?: Partial<AgentContext["conversation"]>; messages?: AgentContext["messages"]; openHandoff?: AgentContext["openHandoff"]; contact?: AgentContext["contact"]; channel?: Partial<AgentContext["channel"]> } = {}): AgentContext {
   const messages = over.messages ?? [
     { id: "m1", direction: "outbound", origin: "human", contentType: "text", text: "Chào anh, TAKI xin nghe", sentAt: "2026-12-07T09:00:00.000Z" },
     { id: "m2", direction: "inbound", origin: "contact", contentType: "text", text: "Khoá AI học phí bao nhiêu em? SĐT anh 0912 345 678", sentAt: "2026-12-08T02:59:00.000Z" },
@@ -15,7 +15,7 @@ export function ctx(over: { policy?: Partial<AgentContext["policy"]>; conversati
     version: 1,
     generatedAt: NOW.toISOString(),
     conversation: { id: "conv-1", orgId: "org-1", channelType: "messenger", threadType: "direct", handledBy: null, lastMessageAt: NOW.toISOString(), ...over.conversation },
-    channel: { accountId: "ca-1", label: "Messenger", status: "active", autonomyLevel: 0, draftOnly: false, windowHours: 24, windowOpen: true, windowExpiresAt: null, maxTextLength: 2000 },
+    channel: { accountId: "ca-1", label: "Messenger", status: "active", autonomyLevel: 0, draftOnly: false, windowHours: 24, windowOpen: true, windowExpiresAt: null, maxTextLength: 2000, ...over.channel },
     contact: over.contact === undefined
       ? { id: "ct-1", rootId: "ct-1", displayName: "Anh Minh", status: "Quan tâm", tags: ["vip"], leadScore: 10, assignedUserId: null, consentRevoked: false, identities: [], otherConversations: [{ id: "c-z", channelType: "zalo_personal", lastMessageAt: null }] }
       : over.contact,

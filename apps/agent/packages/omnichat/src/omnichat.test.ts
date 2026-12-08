@@ -261,6 +261,39 @@ describe("một lượt đầy đủ (ZL CRM giả + model giả)", () => {
     expect(await runTurn(JOB, older.d)).toMatchObject({ status: "drafted" });
   });
 
+  it("lớp kiểm tra: giá bịa → ghi 'blocked' (lý do luật), giữ nháp cho người xem, không tự gửi", async () => {
+    const { d, crm } = deps(ctx(), scriptedClient({ replyText: "Dạ học phí khoá AI chỉ 123.456đ thôi anh" }));
+    expect(await runTurn(JOB, d)).toMatchObject({ status: "blocked", reason: "price_mismatch", delivery: "draft" });
+    expect(crm.runs[0]).toMatchObject({ status: "blocked", draftText: "Dạ học phí khoá AI chỉ 123.456đ thôi anh" });
+    expect(crm.runs[0].guardrailHits).toContainEqual(expect.objectContaining({ rule: "price_mismatch", action: "block" }));
+    expect(crm.runs[0].guardrailHits).toContainEqual({ rule: "delivery", action: "block", detail: "draft:content_blocked,shadow,autonomy_0,intent_not_enabled" });
+  });
+
+  it("lớp kiểm tra: khách hỏi 'em là bot à' mà nháp không nhận → viết lại, ghi nháp đã viết lại", async () => {
+    const c = ctx({ messages: [{ id: "m2", direction: "inbound", origin: "contact", contentType: "text", text: "em là bot à?", sentAt: "2026-12-08T02:59:00.000Z" }] });
+    const { d, crm } = deps(c, scriptedClient({ cls: { intent: "chao_hoi", asksIfBot: false }, replyText: "Dạ, em hỗ trợ anh ạ." }));
+    expect(await runTurn(JOB, d)).toMatchObject({ status: "drafted", reason: "rewritten" });
+    expect(crm.runs[0].draftText).toBe("Dạ em là trợ lý AI của TAKI ạ. Em hỗ trợ anh ạ.");
+    expect(crm.runs[0].guardrailHits).toContainEqual(expect.objectContaining({ rule: "ai_identity", action: "rewrite" }));
+  });
+
+  it("lớp kiểm tra: đủ điều kiện → delivery auto_send (bước 6 mới gửi); không đọc được bộ đếm tốc độ → nháp (an toàn)", async () => {
+    const open = ctx({ channel: { autonomyLevel: 1 }, policy: { shadowMode: false, intents: [{ intent: "chao_hoi", autoSend: true, minConfidence: 0.5 }] } });
+    const model = () => scriptedClient({ cls: { intent: "chao_hoi", confidence: 0.9 }, replyText: "Dạ em chào anh, anh cần em hỗ trợ gì ạ?" });
+    const a = deps(open, model(), { autoSendsThisHour: async () => 3 });
+    expect(await runTurn(JOB, a.d)).toMatchObject({ status: "drafted", delivery: "auto_send" });
+    expect(a.crm.runs[0]).toMatchObject({ shadow: false });
+    const b = deps(open, model(), { autoSendsThisHour: async () => { throw new Error("redis down"); } });
+    expect(await runTurn(JOB, b.d)).toMatchObject({ status: "drafted", delivery: "draft" });
+    expect(b.crm.runs[0].guardrailHits).toContainEqual({ rule: "delivery", action: "block", detail: "draft:rate_limit_account" });
+  });
+
+  it("Zalo cá nhân cấu hình sai (mức 2, không draftOnly, ý định bật) → vẫn chỉ nháp", async () => {
+    const z = ctx({ conversation: { channelType: "zalo_personal" }, channel: { autonomyLevel: 2, draftOnly: false }, policy: { shadowMode: false, intents: [{ intent: "chao_hoi", autoSend: true, minConfidence: 0 }] } });
+    const { d } = deps(z, scriptedClient({ cls: { intent: "chao_hoi", confidence: 1 }, replyText: "Dạ em chào anh ạ" }));
+    expect(await runTurn(JOB, d)).toMatchObject({ status: "drafted", delivery: "draft" });
+  });
+
   it("ZL CRM: 404 → bỏ; 503 → thử lại cả lượt; ghi lượt 503 → thử lại; ghi lượt 422 → bỏ (không ném)", async () => {
     expect(await runTurn(JOB, deps(new CrmError(404, "x", false)).d)).toMatchObject({ status: "off", reason: "not_found" });
     await expect(runTurn(JOB, deps(new CrmError(503, "x", true)).d)).rejects.toBeInstanceOf(RetryableTurnError);

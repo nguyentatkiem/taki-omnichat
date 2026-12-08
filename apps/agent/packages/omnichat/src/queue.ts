@@ -20,6 +20,18 @@ export const TURN_QUEUE = "agent-turns";
 export const DEFAULT_DEBOUNCE_MS = 20_000;
 const LATEST_TTL_S = 2 * 86_400;
 export const latestKey = (conversationId: string) => `omnichat:latest:${conversationId}`;
+/** Bộ đếm tin AI tự gửi theo tài khoản kênh, theo giờ VN (giới hạn tốc độ — lớp kiểm tra bước 5). */
+export function autoSendKey(channelAccountId: string, now = new Date()): string {
+  const vn = new Date(now.getTime() + 7 * 3_600_000).toISOString().slice(0, 13).replace(/[-T]/g, "");
+  return `omnichat:sent:${channelAccountId}:${vn}`;
+}
+/** Bước 6 gọi sau mỗi lần tự gửi thành công. */
+export async function noteAutoSend(redis: Redis, channelAccountId: string, now = new Date()): Promise<number> {
+  const key = autoSendKey(channelAccountId, now);
+  const n = await redis.incr(key);
+  if (n === 1) await redis.expire(key, 2 * 3_600);
+  return n;
+}
 
 export function turnJobOptions(conversationId: string, debounceMs: number): JobsOptions {
   return {
@@ -49,7 +61,7 @@ export interface OmnichatRuntimeOptions {
   redis: Redis;
   /** Kết nối riêng cho Worker (BullMQ bắt buộc maxRetriesPerRequest: null). Mỗi Worker một kết nối. */
   workerConnection: () => Redis;
-  deps: Omit<TurnDeps, "latestInbound">;
+  deps: Omit<TurnDeps, "latestInbound" | "autoSendsThisHour">;
   debounceMs?: number;
   concurrency?: number;
   /** Tiền tố khoá BullMQ (mặc định "bull" như Gateway). Chỉ test đổi để tách biệt. */
@@ -68,6 +80,8 @@ export function startOmnichat(opts: OmnichatRuntimeOptions) {
     if (!v) return null;
     try { return JSON.parse(v) as { messageId: string; sentAt: string }; } catch { return null; }
   };
+
+  const autoSendsThisHour = async (channelAccountId: string) => Number((await opts.redis.get(autoSendKey(channelAccountId))) ?? 0);
 
   const intake = new Worker(
     QUEUES.agentInbound,
@@ -90,7 +104,7 @@ export function startOmnichat(opts: OmnichatRuntimeOptions) {
     TURN_QUEUE,
     async (job) => {
       try {
-        return await runTurn(job.data as TurnJob, { ...opts.deps, latestInbound, log });
+        return await runTurn(job.data as TurnJob, { ...opts.deps, latestInbound, autoSendsThisHour, log });
       } catch (err) {
         if (err instanceof RetryableTurnError) throw err; // BullMQ thử lại (3 lần, giãn dần)
         throw new UnrecoverableError((err as Error).message);

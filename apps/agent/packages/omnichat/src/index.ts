@@ -2,6 +2,7 @@
 export * from "./classify.ts";
 export * from "./crm-client.ts";
 export * from "./fake-model.ts";
+export * from "./guardrails.ts";
 export * from "./pipeline.ts";
 export * from "./prompt.ts";
 export * from "./queue.ts";

@@ -1,15 +1,16 @@
 /**
  * pipeline.ts — MỘT lượt của bộ AI cho một hội thoại (GĐ3 bước 4):
- *   ngữ cảnh ZL CRM → kiểm trước → phân loại (Haiku) → chọn agent + skill → soạn (Opus) → kiểm cơ bản → ghi AgentRun.
+ *   ngữ cảnh ZL CRM → kiểm trước → phân loại (Haiku) → chọn agent + skill → soạn (Opus) → lớp kiểm tra (bước 5) → ghi AgentRun.
  *
- * Bước 4 chỉ SOẠN NHÁP: không gửi gì ra kênh, không tạo Handoff. Lớp kiểm tra đầy đủ (bước 5), tự gửi (bước 6),
- * chuyển người thật sự (bước 7) cắm vào các chỗ đánh dấu. Mọi lượt có gọi model đều ghi một dòng AgentRun.
+ * Chưa gửi gì ra kênh, chưa tạo Handoff: tự gửi (bước 6) và chuyển người thật sự (bước 7) cắm vào các chỗ đánh dấu.
+ * Lớp kiểm tra đã quyết định "nháp hay được tự gửi" (ghi ở guardrailHits rule=delivery). Mọi lượt có gọi model đều ghi AgentRun.
  */
 import { createHash } from "node:crypto";
 import type { AgentContext, AgentRunInput, GuardrailHit } from "@opc/channel-sdk/agent";
 import { DailyBudget, type ClaudeCallResult, type ClaudeChatApi } from "@dotaka/llm-gateway/claude-api";
 import { CLASSIFY_JSON_SCHEMA, parseClassification, ROUTER_RULES, type Classification } from "./classify.ts";
 import { CrmError, type CrmApi } from "./crm-client.ts";
+import { guard, type DeliveryMode } from "./guardrails.ts";
 import { BASE_RULES, dynamicContext, precheck, toTurns } from "./prompt.ts";
 import { routeFor, type HandoffReason } from "./routes.ts";
 import { DNA_SKILL, type SkillLibrary } from "./skills.ts";
@@ -28,6 +29,8 @@ export interface TurnOutcome {
   runId?: string;
   recorded: "created" | "duplicate" | "no";
   costUsd: number;
+  /** Lớp kiểm tra cho phép tự gửi hay chỉ nháp (chỉ có khi đã soạn). Bước 6 mới gửi thật. */
+  delivery?: DeliveryMode;
 }
 
 /** Một trần chi tiêu cho mỗi tổ chức; trần đọc lại từ ngữ cảnh mỗi lượt. */
@@ -57,6 +60,8 @@ export interface TurnDeps {
    * bản này. So theo giờ gửi, không so id: ngữ cảnh có thể đã chứa tin mà hàng đợi chưa kịp nhận.
    */
   latestInbound?: (conversationId: string) => Promise<{ messageId: string; sentAt: string } | null>;
+  /** Số tin AI đã tự gửi qua tài khoản kênh trong giờ này (giới hạn tốc độ). Không có → 0. */
+  autoSendsThisHour?: (channelAccountId: string) => Promise<number>;
   now?: () => Date;
   log?: (line: string) => void;
 }
@@ -119,7 +124,7 @@ export async function runTurn(job: TurnJob, deps: TurnDeps): Promise<TurnOutcome
   const acc: Acc = { costUsd: 0, promptTokens: 0, completionTokens: 0, hits: [] };
   let cls: Classification | null = null;
 
-  const record = async (status: Exclude<TurnStatus, "off">, agent: string, extra: Partial<AgentRunInput> = {}, reason?: string): Promise<TurnOutcome> => {
+  const record = async (status: Exclude<TurnStatus, "off">, agent: string, extra: Partial<AgentRunInput> = {}, reason?: string, delivery?: DeliveryMode): Promise<TurnOutcome> => {
     const input: AgentRunInput = {
       id: runId,
       conversationId: ctx.conversation.id,
@@ -143,10 +148,10 @@ export async function runTurn(job: TurnJob, deps: TurnDeps): Promise<TurnOutcome
       if (err instanceof CrmError && err.retryable) throw new RetryableTurnError(err.message);
       // Dữ liệu sai / hội thoại đã xoá: ghi log, không thử lại (đã tốn tiền model — tiền vẫn tính trong trần ngày).
       log(`[omnichat] không ghi được lượt ${runId}: ${(err as Error).message}`);
-      return { status, ...(reason ? { reason } : {}), runId, recorded: "no", costUsd: acc.costUsd };
+      return { status, ...(reason ? { reason } : {}), runId, recorded: "no", costUsd: acc.costUsd, ...(delivery ? { delivery } : {}) };
     }
     log(`[omnichat] ${ctx.conversation.channelType} ${ctx.conversation.id.slice(0, 8)} → ${status}${reason ? ` (${reason})` : ""} · ${acc.costUsd.toFixed(4)} USD${ctx.policy.shadowMode ? " · bóng" : ""}`);
-    return { status, ...(reason ? { reason } : {}), runId, recorded, costUsd: acc.costUsd };
+    return { status, ...(reason ? { reason } : {}), runId, recorded, costUsd: acc.costUsd, ...(delivery ? { delivery } : {}) };
   };
 
   if (!pre.go) {
@@ -218,19 +223,28 @@ export async function runTurn(job: TurnJob, deps: TurnDeps): Promise<TurnOutcome
   }
   const draft = replyCall.text.trim();
 
-  // 4. Kiểm cơ bản (bước 5 thay bằng lớp kiểm tra đầy đủ: nhận là AI, giá, link, OTP…)
-  if (draft.length > ctx.channel.maxTextLength) {
-    acc.hits.push({ rule: "length", action: "block", detail: `${draft.length}>${ctx.channel.maxTextLength}` });
-    return record("blocked", agent, { draftText: draft.slice(0, 20_000) }, "length");
-  }
+  // 4. Lớp kiểm tra bằng code (guardrails.ts): nội dung (qua / viết lại / chặn) + nháp hay tự gửi.
+  const accountId = ctx.channel.accountId;
+  const sentThisHour = accountId && deps.autoSendsThisHour ? await deps.autoSendsThisHour(accountId).catch(() => Number.POSITIVE_INFINITY) : 0;
+  const g = guard({
+    draft,
+    ctx,
+    cls,
+    facts: [dna?.text ?? "", ...skillTexts.map((s) => s.text)].join("\n\n"),
+    autoSendsThisHour: sentThisHour,
+    now: now(),
+  });
+  acc.hits.push(...g.hits);
+  if (acc.hits.length > 50) acc.hits.splice(49, acc.hits.length - 49, { rule: "truncated", action: "allow", detail: "quá 50 mục" });
+  if (g.verdict === "block") return record("blocked", agent, { draftText: g.text.slice(0, 20_000) }, g.blockedBy, "draft");
 
   // 5. Có tin khách mới trong lúc soạn → bỏ bản này; lượt sau (đã xếp hàng) soạn lại với đủ tin.
   const latest = await deps.latestInbound?.(ctx.conversation.id).catch(() => null);
   if (latest && latest.messageId !== lastIn!.messageId && Date.parse(latest.sentAt) > Date.parse(lastIn!.sentAt)) {
     acc.hits.push({ rule: "skip", action: "block", detail: "superseded" });
-    return record("skipped", agent, { draftText: draft }, "superseded");
+    return record("skipped", agent, { draftText: g.text }, "superseded");
   }
 
-  // 6. Bước 4: luôn là nháp (bước 6 quyết định tự gửi theo mức tự chủ × ý định × giờ).
-  return record("drafted", agent, { draftText: draft });
+  // 6. Ghi nháp. Bước 6: delivery = auto_send → gửi qua Gateway (origin=ai, agentRunId); còn lại hiện thanh nháp.
+  return record("drafted", agent, { draftText: g.text }, g.verdict === "rewrite" ? "rewritten" : undefined, g.delivery.mode);
 }
