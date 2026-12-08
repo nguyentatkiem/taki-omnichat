@@ -210,6 +210,24 @@ export async function acceptHandoff(id: string, user: StaffUser, deps: { db?: Db
   return { id, acceptedAt: (h.acceptedAt ?? now).toISOString(), toUserId: user.id };
 }
 
+/**
+ * Giao cho người khác (ảnh B3 "Giao cho Hùng (CSKH)"): đổi người nhận, xoá giờ nhận để người mới bấm Nhận
+ * (hạn SLA giữ nguyên, không reset). Ai đang được xem việc này (loadForStaff) thì được giao. Người nhận phải
+ * cùng tổ chức và còn hoạt động. Giao cho chính mình = Nhận xử lý.
+ */
+export async function assignHandoff(id: string, toUserId: string, user: StaffUser, deps: { db?: Db; emit?: Emit; now?: () => Date } = {}) {
+  const db = deps.db ?? prisma;
+  const h = await loadForStaff(db, id, user);
+  if (h.resolvedAt) throw new AgentBridgeError(409, 'Việc này đã xong');
+  if (toUserId === user.id) return acceptHandoff(id, user, deps);
+  const [target] = await db.user.findMany({ where: { id: toUserId, orgId: user.orgId, isActive: true }, select: { id: true } });
+  if (!target) throw new AgentBridgeError(400, 'Người nhận không thuộc tổ chức hoặc đã nghỉ');
+  const r = await db.handoff.updateMany({ where: { id, resolvedAt: null }, data: { toUserId, acceptedAt: null } });
+  if (r.count === 0) throw new AgentBridgeError(409, 'Việc này đã xong');
+  deps.emit?.(user.orgId, 'handoff:updated', { handoffId: id, conversationId: h.conversationId, state: 'assigned', toUserId, byUserId: user.id });
+  return { id, toUserId, acceptedAt: null };
+}
+
 /** Xong: next = 'ai' (trả lại cho AI) | 'done' (đóng hội thoại). */
 export async function resolveHandoff(id: string, next: 'ai' | 'done', user: StaffUser, deps: { db?: Db; now?: () => Date; emit?: Emit } = {}) {
   const db = deps.db ?? prisma;

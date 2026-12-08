@@ -156,7 +156,23 @@ export function useAiHandling() {
     return data;
   }
 
-  return { counts, now, fetchCounts, fetchConversationAi, setHandling, acceptHandoff, fetchRun, flagRun };
+  async function assignHandoff(id: string, userId: string) {
+    const { data } = await api.post(`/handoffs/${id}/assign`, { userId });
+    return data;
+  }
+
+  return { counts, now, fetchCounts, fetchConversationAi, setHandling, acceptHandoff, assignHandoff, fetchRun, flagRun };
+}
+
+/** Tóm tắt chuyển người → { summary, tip }: các dòng bắt đầu bằng "Gợi ý" (có hoặc không dấu hai chấm) là gợi ý xử lý. Thuần. */
+export function splitHandoffSummary(text: string): { summary: string; tip: string } {
+  const sum: string[] = [];
+  const tip: string[] = [];
+  for (const line of text.split(/\r?\n/)) {
+    const m = /^\s*(?:[-•*]\s*)?gợi ý(?:\s+xử lý)?\s*[:：-]?\s*(.*)$/iu.exec(line);
+    if (m) { if (m[1].trim()) tip.push(m[1].trim()); } else sum.push(line);
+  }
+  return { summary: sum.join('\n').trim(), tip: tip.join('\n').trim() };
 }
 
 /** Lỗi API → câu tiếng Việt. */

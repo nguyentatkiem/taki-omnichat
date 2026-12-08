@@ -48,8 +48,14 @@
         <button type="button" class="acb-ghost" :aria-label="collapsed ? 'Mở thẻ' : 'Thu gọn thẻ'">{{ collapsed ? '▾' : '▴' }}</button>
       </div>
       <template v-if="!collapsed">
-        <div class="acb-label">Tóm tắt</div>
-        <div class="acb-summary">{{ info.handoff.summary }}</div>
+        <div v-if="summaryParts.summary" class="acb-sec">
+          <div class="acb-label">Tóm tắt</div>
+          <div class="acb-summary">{{ summaryParts.summary }}</div>
+        </div>
+        <div v-if="summaryParts.tip" class="acb-sec acb-tip">
+          <div class="acb-label"><span class="acb-spark" aria-hidden="true">✦</span> Gợi ý xử lý</div>
+          <div class="acb-summary">{{ summaryParts.tip }}</div>
+        </div>
         <div class="acb-actions">
           <button
             v-if="!info.handoff.acceptedAt || !info.handoff.mine"
@@ -58,10 +64,23 @@
             :disabled="busy"
             @click="accept"
           >Nhận xử lý</button>
-          <button type="button" class="acb-btn" :disabled="busy" @click="setMode('ai')">
-            <span class="acb-spark" aria-hidden="true">✦</span> Trả lại cho AI
-          </button>
-          <button type="button" class="acb-btn acb-done" :disabled="busy" @click="setMode('done')">✓ Xong</button>
+          <button
+            v-if="assignable.length === 1"
+            type="button"
+            class="acb-btn"
+            :disabled="busy"
+            @click="assign(assignable[0].id, assignable[0].fullName)"
+          >Giao cho {{ assignable[0].fullName }}</button>
+          <v-menu v-else-if="assignable.length > 1" location="bottom start" :offset="6">
+            <template #activator="{ props: mp }">
+              <button v-bind="mp" type="button" class="acb-btn" :disabled="busy">
+                Giao cho người khác ▾
+              </button>
+            </template>
+            <div class="acb-menu">
+              <button v-for="u in assignable" :key="u.id" type="button" @click="assign(u.id, u.fullName)">{{ u.fullName }}</button>
+            </div>
+          </v-menu>
           <span class="acb-spacer" />
           <button v-if="info.handoff.agentRunId" type="button" class="acb-link" @click="drawer.open(info.handoff.agentRunId)">
             Vì sao AI chuyển?
@@ -74,16 +93,19 @@
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
-import { apiErrorText, onAiEvent, slaText, useAiHandling, type ConversationAi, type HandlingMode } from '@/composables/use-ai-handling';
+import { apiErrorText, onAiEvent, slaText, splitHandoffSummary, useAiHandling, type ConversationAi, type HandlingMode } from '@/composables/use-ai-handling';
 import { useAiRunDrawer } from '@/composables/use-ai-run-drawer';
 import { useToast } from '@/composables/use-toast';
+import { api } from '@/api';
+import { useAuthStore } from '@/stores/auth';
 
 const props = withDefaults(
   defineProps<{ conversationId: string; channelType?: string | null; zaloPersonal?: boolean; part?: 'all' | 'controls' | 'card' }>(),
   { part: 'all' },
 );
 
-const { now, fetchConversationAi, setHandling, acceptHandoff } = useAiHandling();
+const { now, fetchConversationAi, setHandling, acceptHandoff, assignHandoff } = useAiHandling();
+const auth = useAuthStore();
 const drawer = useAiRunDrawer();
 const toast = useToast();
 const info = ref<ConversationAi | null>(null);
@@ -101,10 +123,47 @@ const handoffTarget = computed(() => {
   return h.toUserName ?? 'người phụ trách';
 });
 
+/** Tóm tắt của AI: dòng bắt đầu bằng "Gợi ý" tách sang mục Gợi ý xử lý (ảnh B3). */
+const summaryParts = computed(() => splitHandoffSummary(info.value?.handoff?.summary ?? ''));
+
+// Danh sách người có thể giao (còn hoạt động, trừ mình và người đang nhận) — tải một lần cho cả phiên.
+interface StaffLite { id: string; fullName: string; isActive: boolean }
+const staff = ref<StaffLite[]>([]);
+let staffLoaded = false;
+async function loadStaff() {
+  if (staffLoaded) return;
+  staffLoaded = true;
+  try {
+    const { data } = await api.get<{ users?: StaffLite[] }>('/users');
+    staff.value = (data.users ?? []).filter((u) => u.isActive);
+  } catch { staffLoaded = false; }
+}
+const assignable = computed(() => {
+  const h = info.value?.handoff;
+  if (!h) return [];
+  return staff.value.filter((u) => u.id !== auth.user?.id && u.id !== h.toUserId);
+});
+
+async function assign(userId: string, name: string) {
+  const h = info.value?.handoff;
+  if (!h || busy.value) return;
+  busy.value = true;
+  try {
+    await assignHandoff(h.id, userId);
+    toast.push(`Đã giao cho ${name}`, 'success');
+    await load();
+  } catch (err) {
+    toast.push(apiErrorText(err, 'Chưa giao được, thử lại'), 'error', 4500);
+  } finally {
+    busy.value = false;
+  }
+}
+
 async function load() {
   const id = props.conversationId;
   const r = await fetchConversationAi(id);
   if (id === props.conversationId) info.value = r;
+  if (r?.handoff) void loadStaff();
   collapsed.value = !!r?.handoff?.acceptedAt;
 }
 
@@ -181,14 +240,14 @@ onBeforeUnmount(off);
 .acb-switch.on { border-color: transparent; background: var(--omni-success-soft); color: var(--omni-success); }
 .acb-switch.on strong { color: var(--omni-success); }
 .acb-knob {
-  width: 26px; height: 15px; border-radius: 8px; background: #d1d5db; position: relative; transition: background 0.15s;
+  width: 26px; height: 15px; border-radius: 8px; background: var(--omni-border); position: relative; transition: background 0.15s;
 }
 .acb-knob span {
   position: absolute; top: 2px; left: 2px; width: 11px; height: 11px; border-radius: 50%; background: #fff; transition: left 0.15s;
 }
 .acb-switch.on .acb-knob { background: linear-gradient(90deg, #7c3aed, #06b6d4); }
 .acb-switch.on .acb-knob span { left: 13px; }
-.acb-note { font-size: 11px; color: #92400e; background: #fef3c7; border-radius: 6px; padding: 1px 7px; }
+.acb-note { font-size: 11px; color: var(--omni-warning); background: var(--omni-warning-soft); border-radius: 6px; padding: 1px 7px; }
 .acb-btn, .acb-primary {
   display: inline-flex; align-items: center; gap: 4px;
   height: 32px; padding: 0 12px; border-radius: var(--omni-radius-btn); font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer;
@@ -200,25 +259,43 @@ onBeforeUnmount(off);
 .acb-primary { border: none; background: var(--omni-primary); color: var(--omni-on-primary); }
 .acb-primary:hover:not(:disabled) { background: var(--omni-primary-hover); }
 .acb-btn:disabled, .acb-primary:disabled, .acb-switch:disabled { opacity: 0.55; cursor: default; }
-.acb-btn:focus-visible, .acb-primary:focus-visible, .acb-switch:focus-visible, .acb-link:focus-visible { outline: 2px solid #4f46e5; outline-offset: 2px; }
+.acb-btn:focus-visible, .acb-primary:focus-visible, .acb-switch:focus-visible, .acb-link:focus-visible { outline: 2px solid var(--omni-primary); outline-offset: 2px; }
 
+/* Thẻ chuyển người (ảnh B3): viền cam, nền cam rất nhạt; quá hạn chuyển đỏ. Dùng biến omni để có bản tối. */
 .acb-card {
-  margin-top: 7px;
-  border: 1px solid #fdba74; border-left: 4px solid #f97316;
-  background: #fff7ed; border-radius: 10px;
-  padding: 8px 11px;
+  --acb-tone: var(--omni-warning);
+  --acb-ink: #9A3412;
+  border: 1.5px solid color-mix(in srgb, var(--acb-tone) 55%, transparent);
+  background: color-mix(in srgb, var(--acb-tone) 7%, var(--omni-surface));
+  border-radius: 14px;
+  padding: 12px 16px;
+  box-shadow: var(--omni-shadow-1);
 }
-.acb-card.overdue { border-color: #fca5a5; border-left-color: #dc2626; background: #fef2f2; }
-.acb-card-head { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; cursor: pointer; }
-.acb-card-head strong { color: #9a3412; }
-.acb-card.overdue .acb-card-head strong { color: #991b1b; }
-.acb-reason { font-size: 11px; font-weight: 600; color: #c2410c; background: #ffedd5; border-radius: 6px; padding: 1px 7px; }
-.acb-sla { font-size: 11px; color: #9a3412; }
-.acb-sla.bad { color: #b91c1c; font-weight: 700; }
-.acb-sla.ok { color: #047857; }
-.acb-ghost { border: none; background: transparent; cursor: pointer; color: #9a3412; font-size: 12px; }
-.acb-label { margin-top: 6px; font-size: 11px; font-weight: 700; color: #7c2d12; text-transform: uppercase; letter-spacing: 0.3px; }
-.acb-summary { white-space: pre-wrap; line-height: 1.5; color: #431407; margin-top: 2px; max-height: 120px; overflow: auto; }
-.acb-actions { display: flex; align-items: center; gap: 7px; margin-top: 8px; flex-wrap: wrap; }
-.acb-link { border: none; background: none; color: #4f46e5; font-size: 12px; cursor: pointer; text-decoration: underline; }
+html[data-theme="dark"] .acb-card { --acb-ink: #FDBA74; }
+.acb-card.overdue { --acb-tone: var(--omni-danger); --acb-ink: #991B1B; }
+html[data-theme="dark"] .acb-card.overdue { --acb-ink: #FCA5A5; }
+.acb-card-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; cursor: pointer; font-size: 13.5px; }
+.acb-card-head strong { color: var(--acb-ink); }
+.acb-reason { font-size: 11.5px; font-weight: 600; color: var(--acb-ink); background: color-mix(in srgb, var(--acb-tone) 16%, transparent); border-radius: 6px; padding: 1px 8px; }
+.acb-sla { font-size: 12px; color: var(--acb-ink); }
+.acb-sla.bad { font-weight: 700; }
+.acb-sla.ok { color: var(--omni-success); }
+.acb-ghost { border: none; background: transparent; cursor: pointer; color: var(--acb-ink); font-size: 12px; }
+.acb-sec { margin-top: 10px; }
+.acb-tip { padding: 8px 10px; border-radius: 10px; background: var(--omni-ai-soft); border: 1px solid var(--omni-ai-border); }
+.acb-label { font-size: 11px; font-weight: 700; color: var(--omni-text-2); text-transform: uppercase; letter-spacing: 0.4px; }
+.acb-tip .acb-label { color: var(--omni-ai-text); }
+.acb-summary { white-space: pre-wrap; line-height: 1.55; color: var(--omni-text); margin-top: 3px; max-height: 130px; overflow: auto; font-size: 13px; }
+.acb-actions { display: flex; align-items: center; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+.acb-link { border: none; background: none; color: var(--omni-primary); font-size: 12.5px; cursor: pointer; }
+.acb-link:hover { text-decoration: underline; }
+.acb-menu {
+  background: var(--omni-surface); border: 1px solid var(--omni-border); border-radius: 12px;
+  box-shadow: var(--omni-shadow-2); padding: 6px; min-width: 200px; display: flex; flex-direction: column;
+}
+.acb-menu button {
+  text-align: left; padding: 8px 10px; border: none; background: none; border-radius: 8px;
+  font: inherit; font-size: 13.5px; color: var(--omni-text); cursor: pointer;
+}
+.acb-menu button:hover { background: var(--omni-surface-2); }
 </style>

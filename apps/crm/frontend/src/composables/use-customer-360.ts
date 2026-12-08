@@ -15,6 +15,8 @@ export interface Customer360 {
   } | null;
   channels: Array<{ channelType: string; label: string; displayName: string | null; verified: boolean }>;
   timeline: Array<{ at: string; kind: string; text: string }>;
+  /** Tài liệu AI đã trích trong hội thoại này (mục "Chính sách liên quan"). */
+  docs?: Array<{ id: string; title: string; kind: string }>;
 }
 
 const cache = new Map<string, Customer360>();

@@ -17,7 +17,7 @@ vi.mock('../../src/modules/auth/auth-middleware.js', () => ({
 }));
 
 const {
-  createHandoff, acceptHandoff, resolveHandoff, listOpenHandoffs, handoffCounts, pickAssignee, slaMinutesOf, startHandoffOverdueSweep,
+  createHandoff, acceptHandoff, assignHandoff, resolveHandoff, listOpenHandoffs, handoffCounts, pickAssignee, slaMinutesOf, startHandoffOverdueSweep,
 } = await import('../../src/modules/agent-bridge/agent-handoff.js');
 const { agentBridgeRoutes } = await import('../../src/modules/agent-bridge/agent-bridge-routes.js');
 const { handoffRoutes } = await import('../../src/modules/agent-bridge/handoff-routes.js');
@@ -193,6 +193,25 @@ describe('nhân viên: danh sách, Nhận, Xong, đếm', () => {
     expect(await acceptHandoff('h-1', admin, { now: () => NOW, emit })).toMatchObject({ toUserId: 'u-admin' });
     await expect(acceptHandoff('h-9', admin, { now: () => NOW })).rejects.toMatchObject({ status: 404 });
     expect(emit).toHaveBeenCalledWith(ORG, 'handoff:updated', expect.objectContaining({ handoffId: 'h-2', state: 'accepted' }));
+  });
+
+  it('Giao cho người khác: đổi người nhận, xoá giờ nhận, giữ hạn; người nghỉ / tổ chức khác → 400; việc người khác → 403', async () => {
+    const w = world();
+    seed(w);
+    w.handoffs[0].acceptedAt = NOW;
+    const emit = vi.fn();
+    const due = w.handoffs[0].slaDueAt;
+    expect(await assignHandoff('h-1', 'u-admin', sale, { emit })).toEqual({ id: 'h-1', toUserId: 'u-admin', acceptedAt: null });
+    expect(w.handoffs[0]).toMatchObject({ toUserId: 'u-admin', acceptedAt: null, slaDueAt: due });
+    expect(emit).toHaveBeenCalledWith(ORG, 'handoff:updated', expect.objectContaining({ handoffId: 'h-1', state: 'assigned', toUserId: 'u-admin' }));
+    await expect(assignHandoff('h-2', 'u-off', sale, { emit })).rejects.toMatchObject({ status: 400 });
+    await expect(assignHandoff('h-2', 'u-nope', sale, { emit })).rejects.toMatchObject({ status: 400 });
+    await expect(assignHandoff('h-3', 'u-sale', sale, { emit })).rejects.toMatchObject({ status: 403 });
+    // giao cho chính mình = Nhận
+    expect(await assignHandoff('h-2', 'u-sale', sale, { now: () => NOW, emit })).toMatchObject({ toUserId: 'u-sale' });
+    expect(w.handoffs[1]).toMatchObject({ toUserId: 'u-sale', acceptedAt: NOW });
+    w.handoffs[2].resolvedAt = NOW;
+    await expect(assignHandoff('h-3', 'u-sale', admin, { emit })).rejects.toMatchObject({ status: 409 });
   });
 
   it('Xong → trả lại cho AI (handledBy ai) hoặc đóng (done); bấm lần hai → duplicate; đã xong không Nhận được', async () => {

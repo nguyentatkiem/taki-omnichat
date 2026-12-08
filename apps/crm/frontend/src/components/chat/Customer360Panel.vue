@@ -53,7 +53,21 @@
           <div class="c360-row"><span class="c360-k">Phụ trách</span><span class="c360-v">{{ c.assignee?.name || 'Chưa giao' }}</span></div>
         </section>
 
-        <!-- Chèn thêm theo ngữ cảnh (vd "Chính sách liên quan" khi AI chuyển người — ảnh B3) -->
+        <!-- Ảnh B3: tài liệu AI đã dựa vào trong hội thoại này -->
+        <section v-if="data!.docs?.length" class="c360-sec">
+          <h4>Chính sách liên quan</h4>
+          <router-link
+            v-for="d in data!.docs"
+            :key="d.id"
+            class="c360-doc"
+            :to="{ name: 'Settings.Knowledge' }"
+            :title="`Mở Kho tri thức: ${d.title}`"
+          >
+            <FileTextIcon :size="15" class="c360-doc-ic" />
+            <span class="c360-doc-t">{{ d.title }}</span>
+          </router-link>
+        </section>
+
         <slot name="extra" />
       </template>
 
@@ -81,7 +95,7 @@
 
 <script setup lang="ts">
 import { computed, toRef } from 'vue';
-import { Phone as PhoneIcon, UserRoundCog } from 'lucide-vue-next';
+import { FileText as FileTextIcon, Phone as PhoneIcon, UserRoundCog } from 'lucide-vue-next';
 import Avatar from '@/components/ui/Avatar.vue';
 import AiAssistantPanel from '@/components/chat/ai/AiAssistantPanel.vue';
 import { channelMeta } from '@/constants/channels';
@@ -142,6 +156,16 @@ html[data-theme="dark"] .c360-temp.warm { color: #FCD34D; }
 .c360-dot { width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; }
 .c360-ic { color: var(--omni-text-3); }
 .c360-empty { margin: 0; font-size: 12.5px; color: var(--omni-text-3); }
+
+.c360-doc {
+  display: flex; align-items: center; gap: 8px;
+  padding: 8px 10px; margin-bottom: 6px;
+  border: 1px solid var(--omni-border); border-radius: 10px;
+  color: var(--omni-text); text-decoration: none; font-size: 13px;
+}
+.c360-doc:hover { border-color: var(--omni-primary); color: var(--omni-primary); }
+.c360-doc-ic { color: var(--omni-primary); flex-shrink: 0; }
+.c360-doc-t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 
 .c360-ai-h { display: flex; align-items: center; gap: 6px; color: var(--omni-ai-text) !important; }
 .c360-ai-h .spark { background: var(--omni-ai-gradient); -webkit-background-clip: text; background-clip: text; color: transparent; }

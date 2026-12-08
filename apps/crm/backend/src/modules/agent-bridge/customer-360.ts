@@ -59,6 +59,34 @@ export function buildTimeline(items: Array<{ at: Date | null | undefined; kind: 
   return out.slice(-8);
 }
 
+/** docId các tài liệu AI đã dựa vào, lượt mới trước, không trùng, tối đa `max`. Thuần. */
+export function recentDocIds(runs: Array<{ sources: unknown }>, max = 3): string[] {
+  const out: string[] = [];
+  for (const r of runs) {
+    if (!Array.isArray(r.sources)) continue;
+    for (const x of r.sources) {
+      const id = x && typeof x === 'object' ? (x as { docId?: unknown }).docId : null;
+      if (typeof id === 'string' && id && !out.includes(id)) out.push(id);
+      if (out.length >= max) return out;
+    }
+  }
+  return out;
+}
+
+/** Mục "Chính sách liên quan" (cột Khách 360): tài liệu đang dùng mà AI đã trích trong hội thoại này. */
+async function relatedDocs(orgId: string, conversationId: string) {
+  const runs = await prisma.agentRun.findMany({
+    where: { orgId, conversationId },
+    select: { sources: true },
+    orderBy: { createdAt: 'desc' },
+    take: 10,
+  });
+  const ids = recentDocIds(runs);
+  if (!ids.length) return [];
+  const docs = await prisma.knowledgeDoc.findMany({ where: { orgId, id: { in: ids }, status: 'active' }, select: { id: true, title: true, kind: true } });
+  return ids.map((id) => docs.find((d) => d.id === id)).filter((d): d is { id: string; title: string; kind: string } => !!d);
+}
+
 export async function customer360(conversationId: string, user: StaffUser) {
   const scope = await conversationScope(user);
   const conv = await prisma.conversation.findFirst({
@@ -66,7 +94,7 @@ export async function customer360(conversationId: string, user: StaffUser) {
     select: { id: true, orgId: true, contactId: true, threadType: true, channelType: true, zaloAccountId: true },
   });
   if (!conv) throw new AgentBridgeError(404, 'Không tìm thấy hội thoại');
-  if (!conv.contactId || conv.threadType !== 'user') return { contact: null, channels: [], timeline: [] };
+  if (!conv.contactId || conv.threadType !== 'user') return { contact: null, channels: [], timeline: [], docs: [] };
 
   const own = await prisma.contact.findFirst({
     where: { id: conv.contactId, orgId: conv.orgId },
@@ -75,12 +103,12 @@ export async function customer360(conversationId: string, user: StaffUser) {
       metadata: true, firstContactDate: true, parentContactId: true, assignedUserId: true,
     },
   });
-  if (!own) return { contact: null, channels: [], timeline: [] };
+  if (!own) return { contact: null, channels: [], timeline: [], docs: [] };
   const rootId = own.parentContactId ?? own.id;
   const children = await prisma.contact.findMany({ where: { orgId: conv.orgId, parentContactId: rootId }, select: { id: true }, take: 50 });
   const familyIds = [...new Set([rootId, own.id, ...children.map((c) => c.id)])];
 
-  const [identities, convs, friends, appts, assignee] = await Promise.all([
+  const [identities, convs, friends, appts, assignee, docs] = await Promise.all([
     prisma.contactIdentity.findMany({
       where: { orgId: conv.orgId, contactId: { in: familyIds } },
       select: { channelType: true, displayName: true, verified: true },
@@ -107,6 +135,7 @@ export async function customer360(conversationId: string, user: StaffUser) {
     own.assignedUserId
       ? prisma.user.findFirst({ where: { id: own.assignedUserId, orgId: conv.orgId }, select: { id: true, fullName: true } })
       : Promise.resolve(null),
+    relatedDocs(conv.orgId, conv.id),
   ]);
 
   // Tin đầu tiên của khách trên từng kênh
@@ -147,5 +176,6 @@ export async function customer360(conversationId: string, user: StaffUser) {
     },
     channels,
     timeline,
+    docs,
   };
 }

@@ -7,7 +7,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const db = vi.hoisted(() => ({}) as Record<string, any>);
 vi.mock('../../src/shared/database/prisma-client.js', () => ({ prisma: db }));
 
-const { temperatureOf, buildTimeline, customer360, channelLabel } = await import('../../src/modules/agent-bridge/customer-360.js');
+const { temperatureOf, buildTimeline, customer360, channelLabel, recentDocIds } = await import('../../src/modules/agent-bridge/customer-360.js');
 
 describe('temperatureOf', () => {
   it('ưu tiên nhãn trong metadata', () => {
@@ -69,6 +69,8 @@ describe('customer360', () => {
     ] };
     db.friend = { findMany: async () => [{ becameFriendAt: new Date('2026-12-07T03:00:00Z') }] };
     db.appointment = { findMany: async () => [] };
+    db.agentRun = { findMany: async () => [{ sources: [{ docId: 'd2', title: 'x' }] }, { sources: [{ docId: 'd1' }, { docId: 'd2' }, { docId: 'd-old' }] }] };
+    db.knowledgeDoc = { findMany: async (q: any) => [{ id: 'd1', title: 'Bảng học phí 2026', kind: 'price_list' }, { id: 'd2', title: 'Lịch khai giảng Q1', kind: 'document' }].filter((d) => q.where.id.in.includes(d.id)) };
     db.user = { findFirst: async () => ({ id: 'u1', fullName: 'Mai Anh' }) };
     db.message = { findFirst: async (q: any) => (q.where.conversationId === 'c1' ? { sentAt: new Date('2026-12-08T02:12:00Z') } : { sentAt: new Date('2026-12-07T02:00:00Z') }) };
   });
@@ -82,6 +84,12 @@ describe('customer360', () => {
     expect(r.channels.map((c: any) => c.label)).toEqual(['Messenger', 'Zalo']);
     expect(JSON.stringify(r)).not.toContain('0900000218');
     expect(r.timeline.map((t: any) => t.text)).toEqual(['Nhắn Zalo', 'Kết bạn Zalo', 'Đến từ Quảng cáo Facebook', 'Nhắn Messenger']);
+  });
+
+  it('chính sách liên quan: tài liệu AI đã trích, lượt mới trước, bỏ tài liệu đã lưu trữ / không còn', async () => {
+    const r = await customer360('c1', owner);
+    expect(r.docs.map((d: any) => d.title)).toEqual(['Lịch khai giảng Q1', 'Bảng học phí 2026']);
+    expect(recentDocIds([{ sources: null }, { sources: [{ docId: 'a' }, { title: 'thiếu id' }, { docId: 'b' }, { docId: 'c' }, { docId: 'd' }] }])).toEqual(['a', 'b', 'c']);
   });
 
   it('nhân viên (member): truy vấn hội thoại kèm phạm vi nick / kênh được cấp', async () => {
