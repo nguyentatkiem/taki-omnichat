@@ -1,0 +1,82 @@
+# ADR 0004 — Hợp đồng bộ AI (Agent Runtime) ↔ ZL CRM
+
+- Trạng thái: **Chấp nhận** (GĐ 3 bước 1, 08/12/2026). Theo kế hoạch `docs/plans/GD3.md` (anh đã duyệt cả 6 quyết định).
+- Hợp đồng gốc (zod): `packages/channel-sdk/src/agent.ts` (import `@opc/channel-sdk/agent`).
+- ZL CRM kiểm tay (không dùng zod): `apps/crm/backend/src/modules/agent-bridge/agent-bridge-validate.ts`.
+- Test hợp đồng: `packages/channel-sdk/src/crm-agent-contract.test.ts`. Nó chạy hàm thật của ZL CRM qua schema gốc; hai bên lệch nhau thì CI đỏ.
+- Đổi hợp đồng: sửa cả hai file + test hợp đồng trong **cùng một commit**. Đổi hình dạng ngữ cảnh mà bên cũ không đọc được thì tăng `AGENT_CONTEXT_VERSION`.
+
+## 1. Bối cảnh và quyết định
+
+Bộ AI là **process riêng** trong `apps/agent`, đọc hàng đợi `agent-inbound` trên bus (quyết định 1 của GĐ3).
+- **Không giữ dữ liệu chat.** Mọi thứ về hội thoại, khách và lượt AI nằm ở DB ZL CRM.
+- Bộ AI đọc và ghi qua **API nội bộ của ZL CRM**, không đọc thẳng Postgres. Lý do:
+  - ZL CRM giữ quyền và luật dữ liệu ở một chỗ: hồ sơ gộp nào được dùng, trường nào không lộ cho model.
+  - Bộ AI hỏng hay bị lừa (chèn lệnh) cũng không chạm được bảng nào ngoài các route này.
+  - Đổi schema DB không làm vỡ bộ AI, miễn hợp đồng giữ nguyên.
+
+```
+Gateway ──agent-inbound──► bộ AI ──GET  /api/internal/agent/context/:conversationId──► ZL CRM
+   (tin khách, mọi kênh)          ──POST /api/internal/agent/runs───────────────────► ZL CRM (AgentRun)
+                                  ──POST Gateway /send  origin=ai, agentRunId─────────► kênh  (bước 6, chỉ mức ≥ 1)
+```
+
+## 2. Bảo vệ (giống route nội bộ GĐ 1–2)
+
+Có đủ ba lớp, thiếu một lớp là từ chối:
+1. Header `x-opc-internal-token` = `OPC_INTERNAL_TOKEN` (so sánh thời gian hằng).
+2. Chỉ nhận kết nối từ loopback.
+3. Từ chối yêu cầu có header proxy (`x-forwarded-for`…).
+
+Chưa đặt `OPC_INTERNAL_TOKEN` → **503**: tính năng chưa bật, ZL CRM chạy như cũ.
+
+Caddy/tunnel không mở `/api/internal/*` ra ngoài (đã có từ GĐ 1). Đây là lớp chặn thứ tư.
+
+## 3. `GET /api/internal/agent/context/:conversationId`
+
+Trả `AgentContext` (`agentContextSchema`, `version: 1`):
+
+| Phần | Nội dung | Ghi chú |
+|---|---|---|
+| `conversation` | id, orgId, `channelType`, `threadType` (direct/group), `handledBy`, `lastMessageAt` | Hội thoại Zalo cũ chưa có `channel_type` → `zalo_personal`. `handledBy` luôn `null` cho tới bước 2 (cột mới) |
+| `channel` | tài khoản kênh, nhãn, trạng thái, `autonomyLevel` (kẹp 0–2), **`draftOnly`**, cửa sổ trả lời (`windowHours`, `windowOpen`, `windowExpiresAt`), `maxTextLength` | **`draftOnly = true` với mọi hội thoại Zalo cá nhân**, bất kể mức tự chủ (luật cứng 1.5). Cửa sổ 24h tính từ tin khách cuối chưa thu hồi, cùng hằng số với đường gửi của nhân viên (`channel-send.ts`) |
+| `contact` | id hồ sơ của hội thoại, `rootId` (hồ sơ gốc), tên hiển thị (tên CRM ưu tiên), trạng thái, tag, điểm, người phụ trách, `consentRevoked`, danh tính các kênh, hội thoại khác của cùng khách | Gồm hồ sơ gốc + hồ sơ con. Cha–con chỉ có khi **nhân viên bấm Gộp** hoặc danh tính **đã xác thực** (luật GĐ2), nên dùng chung lịch sử được |
+| `messages` | tối đa **30 tin**, cũ → mới, **bỏ tin đã thu hồi**; mỗi tin: hướng, `origin`, tên người gửi, loại, chữ, giờ, `agentRunId` | Tin ảnh/tệp chỉ có tên/chú thích, **không có đường dẫn tệp** |
+| `lastInbound` | id + giờ tin khách cuối | Hội thoại dài mà khách im lâu: đọc riêng, không chen vào 30 tin |
+
+**Cố ý không có** SĐT, email, địa chỉ, ghi chú nội bộ của nhân viên.
+- Bộ AI cần những thông tin này thì gọi công cụ (bước 9). Mỗi lần gọi đều ghi nhật ký.
+- Bộ AI vẫn phải che SĐT, số tài khoản có trong **nội dung tin** trước khi gửi model (bước 3), vì khách có thể tự gõ ra.
+
+`origin` của tin Zalo cũ (cột trống) được suy ra như sau:
+- khách gửi → `contact`;
+- `sentVia = automation` → `automation`;
+- còn lại → `human`.
+
+Mã lỗi: **404** không có hội thoại (không thử lại), **5xx** thử lại.
+
+## 4. `POST /api/internal/agent/runs`
+
+Mỗi lượt AI ghi **một dòng `AgentRun`**: kể cả khi bị chặn, chuyển người hay bỏ qua (đặc tả mục 7.8).
+
+| Trường | Bắt buộc | Ghi chú |
+|---|---|---|
+| `id` | ✔ uuid | **Do bộ AI sinh, là khoá chống trùng.** Gửi lại cùng id → `200 { status: "duplicate" }`, không ghi lần hai. Id đã dùng cho hội thoại khác → **409** |
+| `conversationId` | ✔ | Không có → **404** |
+| `messageId` | | Tin khách kích hoạt lượt (tin cuối của lô đã gom). Phải thuộc hội thoại, sai → **422** |
+| `agent` | ✔ | Tên agent / skill đã chọn (≤ 64 ký tự) |
+| `status` | ✔ | `drafted` (có nháp chờ người duyệt) · `blocked` (lớp kiểm tra chặn) · `handoff` (chuyển người) · `skipped` (không cần trả lời: spam, nhân viên đang lo…) |
+| `draftText` | khi `drafted` | ≤ 20.000 ký tự |
+| `intent`, `confidence` (0–1), `model`, `promptTokens`, `completionTokens` | | Để đo và tính tiền |
+| `toolsCalled` | | `[{ name, ok }]`, tối đa 50 |
+| `guardrailHits` | | `[{ rule, action: allow / rewrite / block, detail? }]`, tối đa 50 |
+
+- Trạng thái **`approved` / `sent` / `rejected` do ZL CRM chuyển**: khi người duyệt bấm, hoặc khi tin AI đã ra kênh (bước 6). Bộ AI không tự ghi các trạng thái này.
+- Ghi xong, ZL CRM phát Socket.IO `agent:run` `{ conversationId, runId, status }` vào phòng tổ chức, để màn chat cập nhật (bước 10).
+- Mã lỗi: **400 / 409 / 422** = dữ liệu sai, bộ AI ghi log rồi bỏ; **404 / 5xx** = thử lại.
+
+## 5. Để các bước sau
+
+- `POST /api/internal/agent/handoff` (bước 7): cần bảng `Handoff` của bước 2.
+- `handledBy` thật, cột thêm cho `AgentRun` (nguồn trích dẫn, thời gian, chi phí), `AiPolicy`: bước 2. Ngữ cảnh sẽ có thêm chính sách theo ý định / giờ hoạt động mà không đổi phiên bản, vì chỉ **cộng thêm** trường.
+- Gửi tin AI (`origin=ai`, `agentRunId`): bước 6. Chốt chặn thứ hai (`autonomyLevel < 1` thì từ chối) đã có ở route gửi nội bộ từ GĐ 1.

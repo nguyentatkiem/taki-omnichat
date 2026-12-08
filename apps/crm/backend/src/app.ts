@@ -1,4 +1,5 @@
 // Đã sửa bởi TAKI Academy (09/2026): thêm tính năng AI trả lời tự động. Xem NGUON-GOC.md.
+// Đã sửa bởi TAKI Academy — 08/12/2026 — GĐ3 bước 1: đăng ký API nội bộ cho bộ AI (agent-bridge-routes).
 // Đã sửa bởi TAKI Academy — 07/12/2026 — GĐ2 bước 10: đăng ký route trang Kênh kết nối (channel-settings-routes).
 // Đã sửa bởi TAKI Academy — 07/12/2026 — GĐ2: đăng ký route nhận tin kênh ngoài Zalo (internal-ingest-routes) + gợi ý gộp khách (merge-suggestion-routes).
 // Đã sửa bởi TAKI Academy — 07/12/2026 — đăng ký module đa kênh GĐ1 (modules/channels; tắt khi không đặt CHANNEL_BUS_REDIS_URL).
@@ -87,6 +88,7 @@ import { channelInternalRoutes } from './modules/channels/internal-send-routes.j
 import { channelIngestRoutes } from './modules/channels/internal-ingest-routes.js';
 import { mergeSuggestionRoutes } from './modules/channels/merge-suggestion-routes.js';
 import { channelSettingsRoutes } from './modules/channels/channel-settings-routes.js';
+import { agentBridgeRoutes } from './modules/agent-bridge/agent-bridge-routes.js';
 import { eventBuffer } from './shared/event-buffer.js';
 // Plugin architecture — xem core/plugin-host.ts
 import { buildContext } from './core/build-context.js';
@@ -256,6 +258,7 @@ async function bootstrap() {
   await app.register(channelIngestRoutes);
   await app.register(mergeSuggestionRoutes); // GĐ2: Gộp / Không phải cho gợi ý gộp khách
   await app.register(channelSettingsRoutes); // GĐ2 bước 10: trang Kênh kết nối (owner/admin)
+  await app.register(agentBridgeRoutes); // GĐ3 bước 1: ngữ cảnh + ghi lượt cho bộ AI (503 khi chưa đặt OPC_INTERNAL_TOKEN)
 
   // Liveness/readiness probe — also checks DB connectivity
   app.get('/health', async () => {

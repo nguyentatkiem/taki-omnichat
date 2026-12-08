@@ -1,0 +1,147 @@
+/**
+ * Hợp đồng bộ AI (Agent Runtime) ↔ ZL CRM — TAKI OmniChat GĐ3. Xem docs/adr/0004-agent-runtime-contract.md.
+ *
+ * Bộ AI là process riêng, đọc hàng đợi `agent-inbound`, KHÔNG giữ dữ liệu chat: lấy ngữ cảnh và ghi
+ * từng lượt AI qua API nội bộ của ZL CRM (token nội bộ, chỉ 127.0.0.1).
+ *
+ *   GET  /api/internal/agent/context/:conversationId  → AgentContext
+ *   POST /api/internal/agent/runs   body: AgentRunInput → AgentRunResult
+ *
+ * ZL CRM không dùng zod: nó kiểm tay (modules/agent-bridge/agent-bridge-validate.ts). Test hợp đồng
+ * (crm-agent-contract.test.ts) chạy dữ liệu qua hàm THẬT của ZL CRM rồi kiểm bằng schema ở đây.
+ */
+import { z } from 'zod';
+import { CHANNEL_TYPES, CONTENT_TYPES, MESSAGE_ORIGINS } from './index.ts';
+
+export const AGENT_CONTEXT_VERSION = 1;
+/** Số tin gần nhất trong ngữ cảnh (đặc tả mục 7.3). */
+export const AGENT_CONTEXT_MESSAGES = 30;
+
+/** Ai đang lo hội thoại (3 tab). null = chưa phân (hội thoại cũ / trước GĐ3). Cột có từ bước 2. */
+export const HANDLED_BY = ['ai', 'human', 'done'] as const;
+export type HandledBy = (typeof HANDLED_BY)[number];
+
+const iso = z.iso.datetime({ offset: true });
+
+export const agentContextMessageSchema = z.object({
+  id: z.string().min(1),
+  direction: z.enum(['inbound', 'outbound']),
+  origin: z.enum(MESSAGE_ORIGINS),
+  senderName: z.string().optional(),
+  contentType: z.enum(CONTENT_TYPES),
+  /** Văn bản (tin chữ) hoặc tên tệp/chú thích (ảnh, tệp). Không có = tin không chữ (sticker…). */
+  text: z.string().optional(),
+  sentAt: iso,
+  /** Tin do AI gửi: lượt AI đã sinh ra nó. */
+  agentRunId: z.string().optional(),
+});
+export type AgentContextMessage = z.infer<typeof agentContextMessageSchema>;
+
+export const agentContextSchema = z.object({
+  version: z.literal(AGENT_CONTEXT_VERSION),
+  generatedAt: iso,
+  conversation: z.object({
+    id: z.string().min(1),
+    orgId: z.string().min(1),
+    /** Hội thoại Zalo cũ chưa có channel_type → zalo_personal. */
+    channelType: z.enum(CHANNEL_TYPES),
+    threadType: z.enum(['direct', 'group']),
+    handledBy: z.enum(HANDLED_BY).nullable(),
+    lastMessageAt: iso.nullable(),
+  }),
+  channel: z.object({
+    accountId: z.string().nullable(),
+    label: z.string(),
+    /** active | paused | disconnected | archived · null = chưa có tài khoản kênh (Zalo trước đồng bộ). */
+    status: z.string().nullable(),
+    /** 0 chỉ nháp · 1 tự gửi có điều kiện · 2 tự gửi. Không có tài khoản kênh → 0. */
+    autonomyLevel: z.number().int().min(0).max(2),
+    /** Zalo cá nhân 1-1: LUÔN true — AI không bao giờ được tự gửi (luật cứng 1.5). */
+    draftOnly: z.boolean(),
+    /** Cửa sổ trả lời của nền tảng (Messenger/IG: 24h). null = kênh không giới hạn. */
+    windowHours: z.number().int().positive().nullable(),
+    windowOpen: z.boolean().nullable(),
+    windowExpiresAt: iso.nullable(),
+    maxTextLength: z.number().int().positive(),
+  }),
+  /**
+   * Hồ sơ khách đã GỘP (gốc + hồ sơ con do nhân viên gộp hoặc danh tính đã xác thực — luật GĐ2).
+   * Cố ý KHÔNG có SĐT, email, địa chỉ, ghi chú nội bộ: bộ AI cần thì gọi công cụ (bước 9), có ghi nhật ký.
+   */
+  contact: z.object({
+    id: z.string().min(1),
+    rootId: z.string().min(1),
+    displayName: z.string().nullable(),
+    status: z.string().nullable(),
+    tags: z.array(z.string()),
+    leadScore: z.number().int(),
+    assignedUserId: z.string().nullable(),
+    /** Khách đã rút đồng ý nhận tin → AI không chủ động nhắn. */
+    consentRevoked: z.boolean(),
+    identities: z.array(z.object({
+      channelType: z.string(),
+      displayName: z.string().nullable(),
+      verified: z.boolean(),
+    })),
+    /** Hội thoại khác của cùng khách (mọi kênh) — để AI biết khách đã nói chuyện ở đâu. */
+    otherConversations: z.array(z.object({
+      id: z.string().min(1),
+      channelType: z.enum(CHANNEL_TYPES),
+      lastMessageAt: iso.nullable(),
+    })),
+  }).nullable(),
+  /** Cũ → mới, tối đa AGENT_CONTEXT_MESSAGES, bỏ tin đã thu hồi. */
+  messages: z.array(agentContextMessageSchema).max(AGENT_CONTEXT_MESSAGES),
+  lastInbound: z.object({ messageId: z.string().min(1), sentAt: iso }).nullable(),
+});
+export type AgentContext = z.infer<typeof agentContextSchema>;
+
+/**
+ * Trạng thái bộ AI được ghi khi tạo lượt. Các trạng thái sau (approved / sent / rejected) do ZL CRM
+ * chuyển khi người duyệt bấm hoặc khi tin đã ra kênh — bộ AI không tự ghi.
+ */
+export const AGENT_RUN_CREATE_STATUSES = ['drafted', 'blocked', 'handoff', 'skipped'] as const;
+export type AgentRunCreateStatus = (typeof AGENT_RUN_CREATE_STATUSES)[number];
+
+export const guardrailHitSchema = z.object({
+  rule: z.string().min(1).max(64),
+  action: z.enum(['allow', 'rewrite', 'block']),
+  detail: z.string().max(500).optional(),
+});
+export type GuardrailHit = z.infer<typeof guardrailHitSchema>;
+
+export const agentRunInputSchema = z.object({
+  /** uuid do bộ AI sinh — KHOÁ CHỐNG TRÙNG: gửi lại cùng id → không tạo lượt thứ hai. */
+  id: z.uuid(),
+  conversationId: z.string().min(1),
+  /** Tin khách đã kích hoạt lượt này (tin cuối trong lô đã gom). */
+  messageId: z.string().min(1).optional(),
+  agent: z.string().min(1).max(64),
+  intent: z.string().max(64).optional(),
+  confidence: z.number().min(0).max(1).optional(),
+  model: z.string().max(100).optional(),
+  promptTokens: z.number().int().nonnegative().optional(),
+  completionTokens: z.number().int().nonnegative().optional(),
+  toolsCalled: z.array(z.object({ name: z.string().min(1).max(64), ok: z.boolean() })).max(50).default([]),
+  draftText: z.string().max(20_000).optional(),
+  status: z.enum(AGENT_RUN_CREATE_STATUSES),
+  guardrailHits: z.array(guardrailHitSchema).max(50).default([]),
+}).refine((r) => r.status !== 'drafted' || (r.draftText !== undefined && r.draftText.trim().length > 0), {
+  message: 'Lượt "drafted" phải có draftText',
+});
+export type AgentRunInput = z.input<typeof agentRunInputSchema>;
+
+export interface AgentRunResult {
+  id: string;
+  status: 'created' | 'duplicate';
+}
+
+export function parseAgentContext(input: unknown): { ok: true; value: AgentContext } | { ok: false; error: string } {
+  const r = agentContextSchema.safeParse(input);
+  return r.success ? { ok: true, value: r.data } : { ok: false, error: z.prettifyError(r.error) };
+}
+
+export function parseAgentRunInput(input: unknown): { ok: true; value: z.output<typeof agentRunInputSchema> } | { ok: false; error: string } {
+  const r = agentRunInputSchema.safeParse(input);
+  return r.success ? { ok: true, value: r.data } : { ok: false, error: z.prettifyError(r.error) };
+}
