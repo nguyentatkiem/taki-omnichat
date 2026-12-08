@@ -148,6 +148,12 @@ Diễn tập trên bản sao DB thật (483 hội thoại, 15.154 tin, 4.357 kh�
 - `@dotaka/omnichat` xuất thêm `ROUTE_SKILLS` (mọi skill bộ AI có thể nạp) để tính dấu vân tay.
 - Tình huống lịch sử: ZL CRM xuất bằng script chỉ đọc (`modules/agent-bridge/eval-export-cli.ts`), đúng dạng `evalCaseSchema` của `apps/agent/evals/omnichat/cases.ts` (`source = 'lich_su'`).
 
-## 13. Để các bước sau
+## 13. Bước 13: Gộp AI cũ (08/12/2026) — chi tiết ở ADR 0015
 
-- Gộp AI cũ, tránh hai AI cùng trả lời: bước 13.
+- `GET /api/internal/agent/ownership` → `{ generatedAt, zaloAccountIds, messengerPageIds }`: nick Zalo do bộ AI mới soạn nháp + Fanpage đã nối qua Chatwoot. Agentic AI (orchestrator) hỏi 2 phút/lần để im lặng đúng chỗ.
+- `GET /context`: hội thoại Zalo cá nhân mà nick chưa chuyển sang bộ AI mới (cờ `channel_accounts.config.omnichat.zaloDraft`, hoặc AI chưa bật thật) → `policy.shadowMode = true`: bộ AI chỉ chạy bóng, AI cũ của ZL CRM soạn nháp. Hợp đồng không đổi dạng.
+- Gateway `/chatwoot/inboxes`: inbox Messenger có thêm `pageId`.
+
+## 14. Để các bước sau
+
+- Bước 14 trở đi theo `docs/plans/GD3.md`.

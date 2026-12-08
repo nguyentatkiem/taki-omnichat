@@ -12,6 +12,7 @@
  *   GET  /api/internal/agent/tools/phones/:conversationId  → SĐT khách để tra đơn (không đưa model)
  *   POST /api/internal/agent/actions                    → công cụ ghi: đổi trạng thái, gắn tag, đặt lịch, đơn nháp (ADR 0011)
  *   POST /api/internal/agent/evals                      → kết quả một lần chạy eval (bước 12 gọi; trang Cài đặt AI đọc, ADR 0013)
+ *   GET  /api/internal/agent/ownership                  → kênh nào bộ AI mới đang lo (bước 13; Agentic AI hỏi để im lặng đúng chỗ, ADR 0015)
  *
  * CHỈ cho bộ AI cùng máy — cùng 3 lớp bảo vệ với route nội bộ GĐ1–2:
  * token nội bộ (OPC_INTERNAL_TOKEN) · chỉ loopback · từ chối request đi qua proxy.
@@ -28,6 +29,7 @@ import { agentKnowledge, searchKnowledge } from '../knowledge/knowledge-service.
 import { contactPhones, customerProfile, runAgentAction } from './agent-tools.js';
 import { draftRunToBar, sendAgentRun } from './agent-send.js';
 import { recordEval } from './ai-settings.js';
+import { loadOwnership } from './ai-ownership.js';
 
 function guard(request: FastifyRequest, reply: FastifyReply): boolean {
   const token = process.env.OPC_INTERNAL_TOKEN ?? '';
@@ -178,6 +180,16 @@ export async function agentBridgeRoutes(app: FastifyInstance): Promise<void> {
       return reply.status(201).send(r);
     } catch (err) {
       return fail(reply, err, 'ghi kết quả eval');
+    }
+  });
+
+  // Bước 13: Agentic AI hỏi 2 phút/lần — nick Zalo do AI mới soạn nháp + Fanpage đã nối qua Chatwoot → Agentic AI im ở đó.
+  app.get('/api/internal/agent/ownership', async (request, reply) => {
+    if (!guard(request, reply)) return reply;
+    try {
+      return await loadOwnership();
+    } catch (err) {
+      return fail(reply, err, 'đọc kênh bộ AI đang lo');
     }
   });
 }

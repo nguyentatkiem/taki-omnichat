@@ -10,6 +10,7 @@ import {
   type AgentContext, type AgentRunInput, type ContactRow, type FamilyRow,
 } from './agent-bridge-validate.js';
 import { buildAgentPolicy } from './agent-policy.js';
+import { policyForOwner, readZaloDraftFlag, zaloDraftOwner } from './ai-ownership.js';
 
 /** Như channel-send: kênh không khai giới hạn riêng. */
 const DEFAULT_MAX_TEXT = 4000;
@@ -69,7 +70,7 @@ export async function loadAgentContext(conversationId: string, now = new Date())
     where: { id: conversationId },
     select: {
       id: true, orgId: true, threadType: true, channelType: true, lastMessageAt: true, contactId: true, handledBy: true,
-      channelAccount: { select: { id: true, type: true, status: true, autonomyLevel: true } },
+      channelAccount: { select: { id: true, type: true, status: true, autonomyLevel: true, config: true } },
     },
   });
   if (!conv) throw new AgentBridgeError(404, 'Không tìm thấy hội thoại');
@@ -116,13 +117,16 @@ export async function loadAgentContext(conversationId: string, now = new Date())
     }),
   ]);
   const ch = channelOf(conv.channelType, conv.channelAccount?.type);
+  // Bước 13 (ADR 0015): Zalo cá nhân 1-1 mà nick chưa chuyển nháp sang AI mới → AI cũ soạn; AI mới chỉ chạy bóng.
+  const policy = buildAgentPolicy(settings, intents, now);
+  const owned = ch === 'zalo_personal' ? policyForOwner(policy, zaloDraftOwner(settings, readZaloDraftFlag(conv.channelAccount?.config))) : policy;
   return buildAgentContext(
     conv,
     messages,
     family,
     { windowHours: WINDOW_HOURS[ch] ?? null, maxTextLength: MAX_TEXT[ch] ?? DEFAULT_MAX_TEXT },
     now,
-    { policy: buildAgentPolicy(settings, intents, now), openHandoff },
+    { policy: owned, openHandoff },
   );
 }
 

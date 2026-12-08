@@ -12,6 +12,7 @@
  *   GET  /api/v1/ai-settings
  *   PUT  /api/v1/ai-settings              cài đặt chung (bật, chạy bóng, giờ, trần chi tiêu, danh sách cấm…)
  *   PUT  /api/v1/ai-settings/autonomy     { threshold?, cells?: [{ channelAccountId, intent, autoSend }] }
+ *   PUT  /api/v1/ai-settings/zalo-draft   { channelAccountId, omnichat } — nháp Zalo 1-1 của nick do AI mới / AI cũ soạn (bước 13)
  */
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import type { Server } from 'socket.io';
@@ -21,6 +22,7 @@ import { requireRole } from '../auth/role-middleware.js';
 import { AgentBridgeError } from './agent-bridge.js';
 import type { StaffUser } from './agent-handoff.js';
 import { getAiSettings, updateAiSettings, updateAutonomy } from './ai-settings.js';
+import { setZaloDraftOwner } from './ai-ownership.js';
 import { handoffCandidates, requestAssist, saveAppointmentDraft, saveOrderDraft, staffHandoff } from './assistant.js';
 
 const ID = /^[0-9a-f-]{36}$/i;
@@ -83,6 +85,15 @@ export async function assistantRoutes(app: FastifyInstance): Promise<void> {
       return await updateAutonomy(request.user! as StaffUser, request.body, { emit });
     } catch (err) {
       return fail(reply, err, 'lưu mức tự chủ');
+    }
+  });
+  app.put('/api/v1/ai-settings/zalo-draft', admin, async (request, reply) => {
+    try {
+      const user = request.user! as StaffUser;
+      await setZaloDraftOwner(user, request.body, { emit });
+      return await getAiSettings(user);
+    } catch (err) {
+      return fail(reply, err, 'đổi AI soạn nháp Zalo');
     }
   });
 }

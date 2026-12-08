@@ -2,7 +2,8 @@ import { activeBizIds, audit, emit, insert, q, update, type Row } from "@dotaka/
 import { autoApproveSweep } from "./auto-approve.ts";
 import { dailyReportSweep } from "./daily-report.ts";
 import { sendTelegram } from "@dotaka/connectors";
-import { handleIncoming, runFollowUps, setConversationConnector } from "@dotaka/chat-engine";
+import { configureOmnichatOwner, handleIncoming, runFollowUps, setConversationConnector } from "@dotaka/chat-engine";
+import { ownedByOmnichat, refreshOwnership } from "./omnichat-ownership.ts";
 import { AppError, formatVnd, logger, nowIso } from "@dotaka/shared";
 import { runAllRules, executeAction, publishCandidate, startAdsReport, syncAdMetrics, scheduledAdSync, latestDaily, sumMetrics, today } from "./ads.ts";
 import { expireApprovals } from "./approvals.ts";
@@ -151,6 +152,8 @@ export const HANDLERS: Record<string, Handler> = {
   "rules.evaluate": async (p) => runAllRules(p.bizId),
   "chat.followup": async (p) => { await runFollowUps(p.bizId); await runZaloFollowUps(p.bizId); },
   "zalo.sync": async (p) => void (await syncZalo(p.bizId)),
+  // GĐ3 bước 13: hỏi ZL CRM kênh nào bộ AI OmniChat đang lo (không ném lỗi; lỗi → giữ bản cũ).
+  "omnichat.ownership": async () => void (await refreshOwnership()),
   ...MESSENGER_HANDLERS,
   ...CHAT_MEDIA_HANDLERS, // Tải ảnh khách gửi qua Messenger về máy (chat.media)
   ...CHAT_INSIGHT_HANDLERS, // chat.insight: hằng tuần học từ hội thoại → đề xuất sửa kịch bản chốt đơn
@@ -195,6 +198,8 @@ export function startOrchestrator() {
   registerBrainHooks();
   registerZaloProxy();
   setConversationConnector(liveMessengerConnector);
+  configureOmnichatOwner(ownedByOmnichat); // bước 13: bot im trên kênh bộ AI OmniChat đang lo
+  void refreshOwnership();
   registerEmailHooks(); // email khách gõ trong chat → liên hệ; đơn → đã mua + doanh thu; trigger chuỗi email
   // Mọi doanh nghiệp đang hoạt động: trợ lý, bộ não, bộ lịch nền đầy đủ (business.ts ensureBizSchedules).
   for (const id of activeBizIds()) {

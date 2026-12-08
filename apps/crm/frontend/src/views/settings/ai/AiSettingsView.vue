@@ -2,7 +2,8 @@
      Mức tự chủ theo kênh × ý định (chỉ mức 0 "Gợi ý" và mức 1 "Tự gửi có điều kiện" — GĐ3 không có mức 2),
      ngưỡng tự tin, giờ hoạt động & chuyển người, danh sách cấm, chất lượng (eval gần nhất) và chi tiêu hôm nay / tháng này.
      Bật tự gửi: chỉ chủ tài khoản, kênh phải qua eval ≥ 85% (≤ 30 ngày) + chạy bóng ≥ 7 ngày / 10 lượt. Zalo cá nhân luôn chỉ nháp.
-     Backend: agent-bridge/ai-settings.ts. ADR 0013. -->
+     Backend: agent-bridge/ai-settings.ts. ADR 0013.
+     Bước 13 (ADR 0015): mỗi nick Zalo chọn AI soạn nháp 1-1 (AI cũ / bộ AI mới); "Chất lượng" có số lần hai AI cùng soạn. -->
 <template>
   <div class="ais">
     <header class="ais-head">
@@ -112,6 +113,35 @@
             </div>
           </div>
 
+          <div v-if="a.zaloPersonal.accounts.length" class="card">
+            <div class="card-head">
+              <h3>Nháp Zalo 1-1: AI nào soạn</h3>
+              <span class="muted sm">
+                Mỗi tin khách chỉ một AI soạn nháp. Chọn “AI mới” thì AI cũ của ZL CRM ngừng soạn cho nick đó, và Agentic AI thôi đọc nick đó.
+                AI mới chỉ nhận khi đã bật AI và tắt chạy bóng; trước đó AI cũ vẫn soạn, AI mới chạy bóng để đo. Zalo cá nhân luôn chỉ nháp.
+              </span>
+            </div>
+            <table class="grid zalo-own">
+              <thead><tr><th class="ch-col">Nick Zalo</th><th>Chọn</th><th>Đang soạn nháp</th></tr></thead>
+              <tbody>
+                <tr v-for="z in a.zaloPersonal.accounts" :key="z.id">
+                  <th class="ch-col" scope="row"><div class="ch-name">{{ z.displayName || 'Nick Zalo' }}</div><div v-if="z.status !== 'active'" class="ch-sub">Nick đang không hoạt động</div></th>
+                  <td>
+                    <select class="cell" :class="{ auto: z.omnichat }" :value="z.omnichat ? 'omnichat' : 'legacy'" :disabled="!a.canEdit || savingZalo === z.id"
+                      :aria-label="`AI soạn nháp cho ${z.displayName || 'nick Zalo'}`" @change="setZaloOwner(z, ($event.target as HTMLSelectElement))">
+                      <option value="legacy">AI cũ (ZL CRM)</option>
+                      <option value="omnichat">AI mới</option>
+                    </select>
+                  </td>
+                  <td>
+                    <span class="own" :class="z.owner">{{ z.owner === 'omnichat' ? 'AI mới' : 'AI cũ' }}</span>
+                    <span v-if="z.omnichat && z.owner === 'legacy'" class="muted sm"> · chờ bật AI và tắt chạy bóng</span>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
           <div class="card">
             <div class="card-head">
               <h3>Ngưỡng độ tự tin: <span class="big">{{ pct(threshold) }}</span></h3>
@@ -190,6 +220,7 @@
             <div><b>{{ q.week.handoff }}</b><span>chuyển người</span></div>
             <div><b>{{ q.week.blocked }}</b><span>bị chặn</span></div>
             <div><b>{{ q.flagged7d }}</b><span>bị báo sai</span></div>
+            <div :class="{ bad: q.doubleDrafts7d > 0 }" title="Tin khách được cả AI cũ và AI mới cùng soạn nháp. Phải bằng 0."><b>{{ q.doubleDrafts7d }}</b><span>hai AI cùng soạn</span></div>
           </div>
           <h3 class="mt">Chi tiêu</h3>
           <p>Hôm nay <b>{{ usd(sp.todayUsd) }}</b> / trần {{ usd(sp.capUsd) }} <span class="muted">(Trợ lý cho nhân viên: {{ usd(sp.assistantTodayUsd) }})</span> · Tháng này <b>{{ usd(sp.monthUsd) }}</b></p>
@@ -232,6 +263,7 @@ interface Channel {
   shadow: { runs: number; days: number; firstAt: string | null; lastAt: string | null; blocked: number; handoff: number };
   cells: Record<string, boolean>; canEnable: boolean; blockers: string[];
 }
+interface ZaloNick { id: string; displayName: string | null; status: string; omnichat: boolean; owner: 'omnichat' | 'legacy' }
 interface Settings {
   enabled: boolean; shadowMode: boolean; activeFrom: string; activeTo: string; humanHoldMinutes: number;
   handoffSlaMinutes: number; handoffOrderVnd: number | null; dailyBudgetUsd: number; bannedPhrases: string[];
@@ -242,7 +274,8 @@ interface AiSettingsData {
   autonomy: {
     threshold: number; thresholdMin: number; thresholdMax: number;
     intents: { intent: string; label: string }[]; locked: { intent: string; reason: string; label: string }[];
-    channels: Channel[]; zaloPersonal: { count: number; note: string };
+    channels: Channel[];
+    zaloPersonal: { count: number; note: string; accounts: ZaloNick[] };
     gates: { evalPass: number; evalMaxAgeDays: number; shadowMinDays: number; shadowMinRuns: number };
     canEnable: boolean; canEdit: boolean;
   };
@@ -250,6 +283,7 @@ interface AiSettingsData {
     eval: { score: number; total: number; passed: number; ranAt: string; pass: boolean } | null;
     week: { runs: number; sent: number; approved: number; rejected: number; drafted: number; handoff: number; blocked: number };
     flagged7d: number;
+    doubleDrafts7d: number;
   };
   spend: { day: string; todayUsd: number; assistantTodayUsd: number; monthUsd: number; capUsd: number };
 }
@@ -270,6 +304,7 @@ const error = ref('');
 const section = ref<SectionId>('autonomy');
 const savingAuto = ref(false);
 const savingGeneral = ref(false);
+const savingZalo = ref<string | null>(null);
 
 const cells = ref<Record<string, Record<string, boolean>>>({});
 const threshold = ref(0.85);
@@ -352,6 +387,24 @@ async function saveAutonomy() {
   } catch (err) {
     toast.push(apiErrorText(err, 'Chưa lưu được mức tự chủ.'), 'error', 4000);
   } finally { savingAuto.value = false; }
+}
+
+async function setZaloOwner(z: ZaloNick, box: HTMLSelectElement) {
+  const omnichat = box.value === 'omnichat';
+  const name = z.displayName || 'nick Zalo';
+  const ask = omnichat
+    ? `Chuyển nháp 1-1 của ${name} sang AI mới? AI cũ của ZL CRM sẽ ngừng soạn nháp cho nick này. Vẫn chỉ nháp, không tự gửi.`
+    : `Trả nháp 1-1 của ${name} về AI cũ? AI mới sẽ chỉ chạy bóng trên nick này.`;
+  if (!window.confirm(ask)) { box.value = z.omnichat ? 'omnichat' : 'legacy'; return; }
+  savingZalo.value = z.id;
+  try {
+    const { data: d } = await api.put('/ai-settings/zalo-draft', { channelAccountId: z.id, omnichat });
+    apply(d as AiSettingsData);
+    toast.push('Đã đổi AI soạn nháp', 'success');
+  } catch (err) {
+    toast.push(apiErrorText(err, 'Chưa đổi được.'), 'error', 4000);
+    box.value = z.omnichat ? 'omnichat' : 'legacy';
+  } finally { savingZalo.value = null; }
 }
 
 async function saveGeneral(keys: (keyof typeof general | 'bannedPhrases')[]) {
@@ -471,6 +524,10 @@ tr.zalo th, tr.zalo td { background: #fffbeb; }
 .stats div { background: #f9fafb; border-radius: 9px; padding: 8px 10px; display: flex; flex-direction: column; }
 .stats b { font-size: 18px; }
 .stats span { font-size: 11.5px; color: #6b7280; }
+.stats div.bad { background: #fef2f2; color: #b91c1c; }
+.zalo-own .cell { width: 130px; }
+.own { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 600; background: #f3f4f6; color: #374151; }
+.own.omnichat { background: #ede9fe; color: #5b21b6; }
 .ais-side { display: flex; flex-direction: column; gap: 14px; position: sticky; top: 12px; }
 .ring-card { text-align: center; }
 .ring {

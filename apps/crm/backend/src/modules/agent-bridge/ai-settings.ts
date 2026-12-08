@@ -13,12 +13,16 @@
  *   3. kênh đã chạy bóng ≥ 7 ngày, ≥ 10 lượt;
  *   4. CHỦ TÀI KHOẢN (owner) tự bấm. Admin chỉ được tắt.
  * Không có mức 2 trong GĐ3. Khiếu nại luôn chuyển người (không có ô bật).
+ *
+ * Bước 13 (ADR 0015): mỗi nick Zalo cá nhân chọn AI soạn nháp 1-1 (AI cũ của ZL CRM / bộ AI mới) — ai-ownership.ts;
+ * "Chất lượng" có thêm số lần hai AI cùng soạn cho một tin (đối soát, phải bằng 0).
  */
 import { prisma } from '../../shared/database/prisma-client.js';
 import { logActivity } from '../activity/activity-logger.js';
 import { CHANNEL_LABEL } from '../channels/ingest-validate.js';
 import { AgentBridgeError } from './agent-bridge.js';
 import { DEFAULT_AGENT_SETTINGS } from './agent-policy.js';
+import { countDoubleDrafts, readZaloDraftFlag, zaloDraftOwner } from './ai-ownership.js';
 import type { StaffUser } from './agent-handoff.js';
 
 type Db = typeof prisma;
@@ -143,12 +147,12 @@ export async function getAiSettings(user: StaffUser, deps: AiSettingsDeps = {}) 
   const { day, dayStart, monthStart } = vnBounds(now);
   const weekAgo = new Date(now.getTime() - 7 * DAY);
 
-  const [row, accounts, policies, evalLast, shadow, today, month, assistToday, week, flagged] = await Promise.all([
+  const [row, accounts, policies, evalLast, shadow, today, month, assistToday, week, flagged, doubleDrafts] = await Promise.all([
     db.agentSettings.findUnique({ where: { orgId } }),
     db.channelAccount.findMany({
       where: { orgId, status: { not: 'archived' } },
       orderBy: [{ type: 'asc' }, { createdAt: 'asc' }],
-      select: { id: true, type: true, displayName: true, status: true, autonomyLevel: true },
+      select: { id: true, type: true, displayName: true, status: true, autonomyLevel: true, config: true },
     }),
     db.agentIntentPolicy.findMany({ where: { orgId }, select: { channelAccountId: true, intent: true, autoSend: true, minConfidence: true } }),
     latestEval(db, orgId),
@@ -158,6 +162,7 @@ export async function getAiSettings(user: StaffUser, deps: AiSettingsDeps = {}) 
     db.agentRun.aggregate({ where: { orgId, createdAt: { gte: dayStart }, agent: 'assistant' }, _sum: { costUsd: true } }),
     db.agentRun.groupBy({ by: ['status'], where: { orgId, createdAt: { gte: weekAgo }, shadow: false, NOT: { agent: 'assistant' } }, _count: { _all: true } }),
     db.activityLog.count({ where: { orgId, action: 'ai_reply_flagged', createdAt: { gte: weekAgo } } }),
+    countDoubleDrafts(orgId, weekAgo, db),
   ]);
 
   const settings = settingsView(row ?? DEFAULT_AGENT_SETTINGS);
@@ -195,7 +200,15 @@ export async function getAiSettings(user: StaffUser, deps: AiSettingsDeps = {}) 
       intents: AUTO_SEND_INTENTS.map((i) => ({ intent: i, label: INTENT_LABEL[i] })),
       locked: LOCKED_INTENTS.map((l) => ({ ...l, label: INTENT_LABEL[l.intent] })),
       channels,
-      zaloPersonal: { count: zalo.length, note: 'Zalo cá nhân luôn chỉ soạn nháp, không bao giờ tự gửi' },
+      zaloPersonal: {
+        count: zalo.length,
+        note: 'Zalo cá nhân luôn chỉ soạn nháp, không bao giờ tự gửi',
+        // Bước 13: AI nào soạn nháp 1-1 cho từng nick. `owner` = đang có hiệu lực (AI mới chỉ nhận khi bật thật, không chạy bóng).
+        accounts: zalo.map((z) => {
+          const omnichat = readZaloDraftFlag(z.config);
+          return { id: z.id, displayName: z.displayName, status: z.status, omnichat, owner: zaloDraftOwner(row, omnichat) };
+        }),
+      },
       gates: { evalPass: EVAL_PASS, evalMaxAgeDays: EVAL_MAX_AGE_DAYS, shadowMinDays: SHADOW_MIN_DAYS, shadowMinRuns: SHADOW_MIN_RUNS },
       canEnable: isOwner(user),
       canEdit: isAdmin(user),
@@ -207,6 +220,7 @@ export async function getAiSettings(user: StaffUser, deps: AiSettingsDeps = {}) 
         drafted: count('drafted'), handoff: count('handoff'), blocked: count('blocked'),
       },
       flagged7d: flagged,
+      doubleDrafts7d: doubleDrafts,
     },
     spend: {
       day,

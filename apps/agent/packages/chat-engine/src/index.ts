@@ -54,6 +54,20 @@ function senderFor(conv: Row, now = Date.now()): Connector {
  * Chăm khách từ bình luận (orchestrator nurture.ts tiêm vào, tránh vòng phụ thuộc): mỗi tin khách vào được hỏi trước.
  * Trả `reply` = câu bot gửi thay cho lượt trả lời thường (vd xác nhận đã nhận SĐT); null = xử lý như mọi tin.
  */
+/**
+ * GĐ3 bước 13 (ADR 0015): kênh do bộ AI OmniChat (ZL CRM) lo — nick Zalo đã chuyển nháp sang AI mới, Fanpage đã nối qua
+ * Chatwoot. Orchestrator tiêm vào (omnichat-ownership.ts). true → bot KHÔNG tự nhắn khách ở hội thoại này (trả lời, chăm khách,
+ * follow-up, gợi ý); tin vẫn lưu + chấm như kênh tắt bot. Nhân viên trả lời tay vẫn được.
+ */
+export type OmnichatOwner = (conv: Row) => boolean;
+let omnichatOwner: OmnichatOwner = () => false;
+export function configureOmnichatOwner(fn: OmnichatOwner) { omnichatOwner = fn; }
+export const OMNICHAT_OWNED_MESSAGE = "Kênh này do bộ AI OmniChat (ZL CRM) lo — Agentic AI không tự nhắn khách ở đây";
+/** Chặn TRƯỚC khi gọi kênh: AppError = chắc chắn chưa gửi. */
+function assertNotOmnichat(conv: Row) {
+  if (omnichatOwner(conv)) throw new AppError("OMNICHAT_OWNED", OMNICHAT_OWNED_MESSAGE, 409);
+}
+
 export type NurtureHook = (bizId: string, conv: Row, text: string) => Promise<{ reply?: string; meta?: Row } | null>;
 let nurtureHook: NurtureHook = async () => null;
 export function configureNurtureHook(fn: NurtureHook) { nurtureHook = fn; }
@@ -122,6 +136,7 @@ export async function sendBotMessage(bizId: string, conversationId: string, text
   if (!conv || conv.biz_id !== bizId) throw new Error("Không tìm thấy hội thoại");
   assertReplyWindow(conv);
   if (conversationOptedOut(conv)) throw new AppError("OPTED_OUT", "Khách đã báo không muốn nhận tin — hệ không tự nhắn (nhân viên vẫn trả lời tay được)", 409);
+  assertNotOmnichat(conv);
   const body = applyBannedChars(text, activeDna(bizId));
   const r = await senderFor(conv).sendMessage!({ conversationExternalId: conv.external_id, text: body }, key);
   insert("message", { biz_id: bizId, conversation_id: conv.id, direction: "out", sender: "bot", body: { text: body }, external_id: r.externalId, meta, sent_at: nowIso() });
@@ -297,6 +312,9 @@ export async function handleIncoming(bizId: string, msg: IncomingMessage): Promi
       ext: msg.pageExternalId ? { pageId: msg.pageExternalId } : {}, // Fanpage sở hữu thread Messenger (để gửi live)
     });
   }
+  // GĐ3 bước 13: kênh do bộ AI OmniChat lo → như kênh tắt bot: lưu + chấm lead, không trả lời / gợi ý / chăm khách.
+  const omnichat = omnichatOwner(conv);
+  if (omnichat) msg = { ...msg, noReply: true, suggestOnly: false };
   const seen = msg.messageId ? q.get<Row>("SELECT id, created_at FROM message WHERE conversation_id = ? AND external_id = ?", conv.id, msg.messageId) : undefined;
   if (seen && !retryUnanswered(conv.id, seen)) return { conversationId: conv.id, replied: false, state: conv.state };
   let inMsgId: string | undefined = seen?.id;
@@ -329,7 +347,7 @@ export async function handleIncoming(bizId: string, msg: IncomingMessage): Promi
 
   // 2b) chăm khách từ bình luận: đang xin SĐT/Zalo → bắt SĐT, xác nhận (thay lượt trả lời thường).
   // Messenger: chạy cả khi bot trả lời chung đang tắt (noReply) — Chăm khách là công tắc riêng Sếp đã bật.
-  if ((!msg.noReply || conv.channel === "messenger") && !saysStop && !msg.attachmentOnly) {
+  if ((!msg.noReply || conv.channel === "messenger") && !omnichat && !saysStop && !msg.attachmentOnly) {
     const nr = await nurtureHook(bizId, conv, msg.text).catch(() => null);
     // Đang chờ người (handoff_pending): vẫn xác nhận đã nhận SĐT nhưng giữ nguyên trạng thái chờ nhân viên.
     const botMayTalk = !["human_active", "opted_out"].includes(conv.state) && !isKilled(bizId, "chat") && !humanRecentlyOnPage(conv.id);
@@ -864,6 +882,7 @@ function makeSend(bizId: string, conv: Row, msg: IncomingMessage, dna: Row | und
     const idx = typeof meta.bubbleIndex === "number" ? meta.bubbleIndex : bubbleSeq++;
     const text = applyBannedChars(raw, dna);
     assertReplyWindow(conv); // job chạy lại quá muộn (Messenger thật) → không gọi Facebook vô ích
+    assertNotOmnichat(conv); // bước 13: kênh vừa chuyển sang bộ AI OmniChat trong lúc lượt đang chạy
     const baseKey = `reply:${conv.id}:${msg.messageId ?? baseTs}`;
     const key = idx > 0 ? `${baseKey}:${idx}` : baseKey;
     const r = await senderFor(conv).sendMessage!({ conversationExternalId: conv.external_id, text }, key);
@@ -1023,6 +1042,7 @@ export async function runFollowUps(bizId: string, now = new Date()) {
     // Khách không nhận tin → dừng hẳn, kiểm tra TRƯỚC mọi bước dời lịch.
     const convRow = byId<Row>("conversation", f.conversation_id)!;
     if (conversationOptedOut(convRow)) { update("follow_up_plan", f.id, { status: "stopped", template: `${f.template}:opted_out` }); continue; }
+    if (omnichatOwner(convRow)) { update("follow_up_plan", f.id, { status: "stopped", template: `${f.template}:omnichat` }); continue; } // bước 13
     // Kịch bản đang ở chế độ Gợi ý = bot không tự nhắn khách (kể cả tin nhắc lại): nhân viên chăm tay.
     if (activeFlow(bizId, convRow.ext?.flow?.productKey)?.flow.mode === "suggest") { update("follow_up_plan", f.id, { status: "stopped", template: `${f.template}:suggest_mode` }); continue; }
     const lastCustomer = q.get<Row>("SELECT sent_at FROM message WHERE conversation_id = ? AND sender = 'customer' ORDER BY sent_at DESC LIMIT 1", f.conversation_id);

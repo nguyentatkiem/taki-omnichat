@@ -6,6 +6,7 @@ import { generate, optActive, optComputes, optLog } from "@dotaka/llm-gateway";
 import { agentPlaybook } from "@dotaka/skills";
 import { AppError, logger, maskPhonesInText, nowIso, untrusted } from "@dotaka/shared";
 import { credsOf } from "./connections.ts";
+import { zaloOwnedByOmnichat } from "./omnichat-ownership.ts";
 
 /**
  * Follow-up Zalo via ZL-CRM (github.com/nguyentatkiem/ZL-CRM).
@@ -18,6 +19,8 @@ import { credsOf } from "./connections.ts";
  *
  * ZL-CRM webhooks only allow public HTTPS targets, so this local build polls instead.
  * Only messages after the connection's cursor are processed — old history never triggers sends.
+ * GĐ3 bước 13 (ADR 0015): nick mà ZL CRM báo "bộ AI OmniChat đang lo" bị bỏ qua hẳn (không đọc tin, không follow-up,
+ * không tự trả lời); mọi nick đều do OmniChat lo → không hỏi danh sách hội thoại nữa.
  */
 export const ZALO_DEFAULTS = {
   enabled: true,
@@ -105,6 +108,12 @@ export async function syncZalo(bizId: string, actor = "scheduler") {
     .then((list) => list.map((a) => ({ id: a.id, name: a.displayName, status: a.status })))
     .catch(() => cfg.accounts ?? []);
   cfg.accounts = accounts;
+  // Bước 13: mọi nick đều do bộ AI OmniChat lo → không đọc tin nữa; dời con trỏ để khi trả nick về thì không xử lý tin cũ.
+  if (accounts.length && accounts.every((a) => zaloOwnedByOmnichat(a.id))) {
+    const result = { conversations: 0, inbound: 0, staff: 0, planned: 0, noAccount: 0, omnichat: accounts.length, text: `Bộ AI OmniChat đang lo cả ${accounts.length} nick Zalo — Agentic AI không đọc tin Zalo` };
+    update("connection", conn.id, { config: { ...cfg, cursor: nowIso(), lastSyncAt: nowIso(), lastSync: result }, last_error: null, last_health_at: nowIso(), status: "active" });
+    return result;
+  }
   let convs: live.ZlConversation[];
   try {
     convs = (await live.zlcrmConversations(creds, { since: cursor, limit: 100 }))
@@ -115,9 +124,14 @@ export async function syncZalo(bizId: string, actor = "scheduler") {
     update("connection", conn.id, { last_error: msg, last_health_at: nowIso(), status: (e as any)?.kind === "AuthError" ? "expired" : conn.status });
     throw e;
   }
-  let maxSeen = cursor, inbound = 0, staff = 0, planned = 0, noAccount = 0;
+  let maxSeen = cursor, inbound = 0, staff = 0, planned = 0, noAccount = 0, omnichat = 0;
   for (const c of convs) {
     const zaloAccountId = c.zaloAccountId ?? (accounts.length === 1 ? accounts[0].id : null);
+    if (zaloOwnedByOmnichat(zaloAccountId)) { // bước 13: nick do bộ AI OmniChat lo — không đọc tin của hội thoại này
+      omnichat++;
+      if (c.lastMessageAt && c.lastMessageAt > maxSeen) maxSeen = c.lastMessageAt;
+      continue;
+    }
     // Khách đến từ "chăm khách từ bình luận" (đã kết bạn qua nick này) → nối vào đúng hội thoại đã tạo (zlu:<nick>:<uid>).
     const nurtured = zaloAccountId && c.externalThreadId ? q.get<Row>("SELECT external_id FROM conversation WHERE biz_id = ? AND channel = 'zalo' AND external_id = ?", bizId, `zlu:${zaloAccountId}:${c.externalThreadId}`) : undefined;
     const extId = (nurtured?.external_id as string | undefined) ?? `zl:${c.id}`;
@@ -158,7 +172,7 @@ export async function syncZalo(bizId: string, actor = "scheduler") {
     if (local && planFollowUp(bizId, local, s)) planned++;
     if (c.lastMessageAt && c.lastMessageAt > maxSeen) maxSeen = c.lastMessageAt;
   }
-  const result = { conversations: convs.length, inbound, staff, planned, noAccount, text: `${convs.length} hội thoại mới · ${inbound} tin khách · ${staff} tin nhân viên · ${planned} follow-up lên lịch${noAccount ? ` · ${noAccount} hội thoại thiếu nick (cần cập nhật ZL-CRM)` : ""}` };
+  const result = { conversations: convs.length, inbound, staff, planned, noAccount, omnichat, text: `${convs.length} hội thoại mới · ${inbound} tin khách · ${staff} tin nhân viên · ${planned} follow-up lên lịch${noAccount ? ` · ${noAccount} hội thoại thiếu nick (cần cập nhật ZL-CRM)` : ""}${omnichat ? ` · ${omnichat} hội thoại bỏ qua (nick do bộ AI OmniChat lo)` : ""}` };
   update("connection", conn.id, { config: { ...cfg, cursor: maxSeen, lastSyncAt: nowIso(), lastSync: result }, last_error: null, last_health_at: nowIso(), status: "active" });
   if (inbound || staff) emit(bizId, "conversation.message_in", { source: "zlcrm", ...result });
   if (actor !== "scheduler") audit(bizId, actor, "zalo.synced", { type: "connection", id: conn.id }, result);
@@ -288,6 +302,7 @@ export async function runZaloFollowUps(bizId: string, now = new Date(), opts: { 
     if (!conv || conv.state !== "awaiting_customer") { update("follow_up_plan", f.id, { status: "stopped", meta: { ...f.meta, reason: "Khách đã nhắn lại hoặc hội thoại đổi trạng thái" } }); stopped++; continue; }
     if (conversationOptedOut(conv)) { update("follow_up_plan", f.id, { status: "stopped", meta: { ...f.meta, reason: "Khách đã báo không muốn nhận tin" } }); stopped++; continue; }
     if (conn.mode === "live" && !conv.ext?.zaloAccountId) { update("follow_up_plan", f.id, { status: "stopped", meta: { ...f.meta, reason: "Thiếu nick Zalo của hội thoại (cập nhật ZL-CRM)" } }); stopped++; continue; }
+    if (zaloOwnedByOmnichat(conv.ext?.zaloAccountId)) { update("follow_up_plan", f.id, { status: "stopped", meta: { ...f.meta, reason: "Nick này do bộ AI OmniChat lo" } }); stopped++; continue; }
     const c = await composeFollowUp(bizId, conv, f.step, s.maxSteps).catch((e) => ({ text: null, reason: `Lỗi soạn: ${e instanceof Error ? e.message : e}`, model: "" }));
     if (!c.text) { update("follow_up_plan", f.id, { status: "stopped", meta: { ...f.meta, reason: c.reason } }); stopped++; continue; }
     used++;
@@ -315,6 +330,10 @@ export async function sendZaloFollowUp(bizId: string, planId: string, text: stri
     throw new AppError("CUSTOMER_REPLIED", "Khách đã nhắn lại — không gửi follow-up nữa");
   }
   if (isKilled(bizId, "chat")) throw new AppError("KILLED", "Đang bật dừng khẩn cấp chat");
+  if (zaloOwnedByOmnichat(conv.ext?.zaloAccountId)) { // bước 13: kể cả Sếp đã duyệt — nick giờ do bộ AI OmniChat lo
+    update("follow_up_plan", f.id, { status: "stopped", meta: { ...f.meta, reason: "Nick này do bộ AI OmniChat lo" } });
+    throw new AppError("OMNICHAT_OWNED", "Nick Zalo này đã chuyển cho bộ AI OmniChat (ZL CRM) — Agentic AI không gửi follow-up nữa", 409);
+  }
   if (conversationOptedOut(conv)) { // khách không nhận tin: dừng lịch, KHÔNG gửi (kể cả khi Sếp đã duyệt)
     update("follow_up_plan", f.id, { status: "stopped", meta: { ...f.meta, reason: "Khách đã báo không muốn nhận tin" } });
     audit(bizId, actor, "zalo.followup_optout", { type: "conversation", id: conv.id }, {});

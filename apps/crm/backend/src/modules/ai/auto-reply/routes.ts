@@ -1,4 +1,5 @@
 // Đã sửa bởi TAKI Academy — 08/12/2026 — GĐ3 bước 6: nháp của bộ AI OmniChat dùng thanh nháp này; Dùng/Bỏ ghi vào lượt AI.
+// Đã sửa bởi TAKI Academy — 08/12/2026 — GĐ3 bước 13: thông báo khi nick đã chuyển nháp sang bộ AI mới.
 /**
  * routes.ts — API cho tính năng trả lời tự động theo ngữ cảnh.
  *
@@ -31,6 +32,7 @@ const SKIP_LABELS: Record<string, string> = {
   daily_cap: 'Đã chạm trần số nháp trong ngày',
   ai_disabled: 'AI đang tắt cho tổ chức này',
   no_provider_key: 'Chưa cấu hình khoá cho nhà cung cấp AI',
+  omnichat: 'Nick này đã chuyển nháp sang bộ AI mới — dùng thanh nháp AI mới',
 };
 
 export async function autoReplyRoutes(app: FastifyInstance) {

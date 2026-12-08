@@ -226,6 +226,26 @@ describe('đọc/ghi DB', () => {
     expect(ctx.channel.draftOnly).toBe(true);
   });
 
+  it('loadAgentContext (bước 13): Zalo cá nhân — nick chưa chuyển sang AI mới → ép chạy bóng; đã chuyển → như cài đặt', async () => {
+    db.agentSettings.findUnique = vi.fn(async () => ({
+      enabled: true, shadowMode: false, activeFrom: '08:00', activeTo: '21:00', humanHoldMinutes: 30, handoffSlaMinutes: 15,
+      handoffOrderVnd: null, dailyBudgetUsd: new Prisma.Decimal('5.00'), bannedPhrases: [],
+    }));
+    const zalo = (config: unknown) => ({ ...conv({ channelType: 'zalo_personal', channelAccount: { id: 'ca-z', type: 'zalo_personal', status: 'active', autonomyLevel: 0, config } }), contactId: null });
+    db.conversation.findUnique = vi.fn(async () => zalo({}));
+    expect((await loadAgentContext('conv-1', NOW)).policy).toMatchObject({ enabled: true, shadowMode: true });
+    db.conversation.findUnique = vi.fn(async () => zalo({ omnichat: { zaloDraft: true } }));
+    const ctx = await loadAgentContext('conv-1', NOW);
+    expect(ctx.policy).toMatchObject({ enabled: true, shadowMode: false });
+    expect(JSON.stringify(ctx)).not.toContain('zaloDraft'); // cấu hình kênh không lọt vào ngữ cảnh
+    // Zalo cũ chưa có tài khoản kênh → AI cũ lo → AI mới chạy bóng
+    db.conversation.findUnique = vi.fn(async () => ({ ...conv({ channelType: null, channelAccount: null }), contactId: null }));
+    expect((await loadAgentContext('conv-1', NOW)).policy.shadowMode).toBe(true);
+    // Kênh khác Zalo: cờ không liên quan
+    db.conversation.findUnique = vi.fn(async () => ({ ...conv(), contactId: null }));
+    expect((await loadAgentContext('conv-1', NOW)).policy.shadowMode).toBe(false);
+  });
+
   it('loadAgentContext: hội thoại dài, khách im lâu → đọc riêng tin khách cuối cho cửa sổ 24h', async () => {
     db.message.findMany = vi.fn(async () => Array.from({ length: 60 }, (_, i) => msg(`s${i}`, { senderType: 'self' })));
     db.message.findFirst = vi.fn(async () => msg('old-in', { sentAt: at('2026-12-07T10:00:00.000Z') }));

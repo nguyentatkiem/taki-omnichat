@@ -168,6 +168,12 @@ describe('inbox an toàn cho trang Kênh (bước 10)', () => {
   it('Messenger cần kết nối lại; email không lộ mật khẩu; loại chưa hỗ trợ → channelType null; rác → null', () => {
     expect(toSafeInbox({ id: 4, name: 'TAKI Page', channel_type: 'Channel::FacebookPage', page_id: '1', reauthorization_required: true }, 1))
       .toMatchObject({ channelType: 'messenger', reauthorizationRequired: true });
+    // Bước 13: page id Trang (số) đi qua để ZL CRM báo Agentic AI im lặng trên Trang này; giá trị lạ thì bỏ.
+    expect(toSafeInbox({ id: 4, channel_type: 'Channel::FacebookPage', page_id: '104857600123456' }, 1)!.pageId).toBe('104857600123456');
+    expect(toSafeInbox({ id: 4, channel_type: 'Channel::FacebookPage', page_id: 104857600123456 }, 1)!.pageId).toBe('104857600123456');
+    expect(toSafeInbox({ id: 4, channel_type: 'Channel::FacebookPage', page_id: '1' }, 1)!.pageId).toBeUndefined();
+    expect(toSafeInbox({ id: 4, channel_type: 'Channel::FacebookPage', page_id: 'abc<script>' }, 1)!.pageId).toBeUndefined();
+    expect(toSafeInbox({ id: 9, channel_type: 'Channel::WebWidget', page_id: '104857600123456' }, 1)!.pageId).toBeUndefined();
     const email = toSafeInbox({ id: 5, name: 'Hộp thư', channel_type: 'Channel::Email', imap_password: 'BI-MAT', smtp_password: 'BI-MAT' }, 1);
     expect(JSON.stringify(email)).not.toContain('BI-MAT');
     expect(toSafeInbox({ id: 6, name: 'Line', channel_type: 'Channel::Line' }, 1)!.channelType).toBeNull();

@@ -39,6 +39,8 @@ const SCHEDULES: [name: string, queue: string, every: number, label: string][] =
   ["brain.tick", "agent", 5, "Bộ não: nhật ký, dashboard, nhắc việc, đồng bộ (5 phút)"],
   ["automations.tick", "ads", 5, "Chạy cấu hình tự động (5 phút)"],
   ["zalo.sync", "chat", 2, "Đồng bộ hội thoại Zalo từ ZL-CRM (2 phút)"],
+  // GĐ3 bước 13: kênh nào bộ AI OmniChat (ZL CRM) đang lo → Agentic AI im ở đó. Chưa nối ZL CRM thì không gọi mạng.
+  ["omnichat.ownership", "agent", 2, "Hỏi ZL CRM kênh nào bộ AI OmniChat đang lo (2 phút)"],
   ["research.tick", "agent", 10, "Trinh sát nội dung: cập nhật nguồn quan sát theo lịch"],
   ["seo.tick", "agent", 30, "SEO Agent: R&D từ khoá, xu hướng, thứ hạng, spy đối thủ, đề xuất bài mỗi ngày (30 phút)"],
   // Khách đang chờ trả lời: quét mỗi 15 giây (số phút lẻ). Bình luận: 1 lệnh Graph gộp/Trang cho 10 bài gần nhất, đủ bài 14 ngày 5 phút/lần — xem nurture.pollBizComments.

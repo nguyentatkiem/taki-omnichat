@@ -27,7 +27,7 @@ const ADMIN = { id: 'u-admin', orgId: ORG, role: 'admin' };
 const DAY = 86_400_000;
 const daysAgo = (d: number) => new Date(NOW.getTime() - d * DAY);
 
-interface World { settings: any; accounts: any[]; policies: any[]; logs: any[]; shadow: any[]; runs: any[] }
+interface World { settings: any; accounts: any[]; policies: any[]; logs: any[]; shadow: any[]; runs: any[]; doubleDrafts: number }
 let w: World;
 const emits: any[] = [];
 
@@ -37,12 +37,13 @@ function world(over: Partial<World> = {}) {
     accounts: [
       { id: 'ca-web', orgId: ORG, type: 'webchat', displayName: 'Website', status: 'active', autonomyLevel: 0 },
       { id: 'ca-fb', orgId: ORG, type: 'messenger', displayName: 'Fanpage', status: 'active', autonomyLevel: 0 },
-      { id: 'ca-zalo', orgId: ORG, type: 'zalo_personal', displayName: 'Nick 1', status: 'active', autonomyLevel: 0 },
+      { id: 'ca-zalo', orgId: ORG, type: 'zalo_personal', displayName: 'Nick 1', status: 'active', autonomyLevel: 0, config: {} },
     ],
     policies: [],
     logs: [],
     shadow: [{ channelAccountId: 'ca-web', runs: 25n, firstAt: daysAgo(9), lastAt: daysAgo(0), blocked: 2n, handoff: 3n }],
     runs: [],
+    doubleDrafts: 0,
     ...over,
   };
   activity.length = 0;
@@ -54,6 +55,7 @@ function world(over: Partial<World> = {}) {
     },
     channelAccount: {
       findMany: async ({ where }: any) => w.accounts.filter((a) => a.orgId === where.orgId && (!where.id?.in || where.id.in.includes(a.id)) && (!where.status?.not || a.status !== where.status.not)),
+      findFirst: async ({ where }: any) => w.accounts.find((a) => a.orgId === where.orgId && a.id === where.id) ?? null,
       update: async ({ where, data }: any) => { const a = w.accounts.find((x) => x.id === where.id); Object.assign(a, data); return a; },
     },
     agentIntentPolicy: {
@@ -72,7 +74,8 @@ function world(over: Partial<World> = {}) {
       count: async () => 1,
       create: async ({ data }: any) => { const l = { id: `log-${w.logs.length + 1}`, createdAt: NOW, ...data }; w.logs.push(l); return l; },
     },
-    $queryRaw: async () => w.shadow,
+    // Hai câu SQL thô: chạy bóng theo kênh + đối soát hai AI cùng soạn (bước 13).
+    $queryRaw: async (sql: TemplateStringsArray) => (sql.join('?').includes('auto_reply_drafts') ? [{ n: BigInt(w.doubleDrafts) }] : w.shadow),
     agentRun: {
       aggregate: async ({ where }: any) => ({ _sum: { costUsd: where.agent === 'assistant' ? '0.05' : where.createdAt.gte.getTime() === new Date('2026-12-08T00:00:00+07:00').getTime() ? '1.25' : '18.40' } }),
       groupBy: async () => [{ status: 'sent', _count: { _all: 4 } }, { status: 'approved', _count: { _all: 10 } }, { status: 'handoff', _count: { _all: 2 } }],
@@ -154,6 +157,20 @@ describe('getAiSettings', () => {
     expect(r.quality.eval).toMatchObject({ score: 0.91, total: 412, pass: true });
     expect(r.quality.week).toMatchObject({ runs: 16, sent: 4, approved: 10, handoff: 2 });
     expect(r.spend).toMatchObject({ day: '2026-12-08', todayUsd: 1.25, assistantTodayUsd: 0.05, monthUsd: 18.4, capUsd: 5 });
+  });
+
+  it('bước 13: từng nick Zalo — đã chọn AI nào, đang có hiệu lực AI nào; đối soát hai AI cùng soạn', async () => {
+    let r = await S.getAiSettings(OWNER, deps);
+    expect(r.autonomy.zaloPersonal.accounts).toEqual([{ id: 'ca-zalo', displayName: 'Nick 1', status: 'active', omnichat: false, owner: 'legacy' }]);
+    expect(r.quality.doubleDrafts7d).toBe(0);
+    w.accounts[2].config = { omnichat: { zaloDraft: true } };
+    w.doubleDrafts = 3;
+    r = await S.getAiSettings(OWNER, deps);
+    // Đang chạy bóng → đã chọn AI mới nhưng AI cũ vẫn soạn
+    expect(r.autonomy.zaloPersonal.accounts[0]).toMatchObject({ omnichat: true, owner: 'legacy' });
+    expect(r.quality.doubleDrafts7d).toBe(3);
+    w.settings.shadowMode = false;
+    expect((await S.getAiSettings(OWNER, deps)).autonomy.zaloPersonal.accounts[0].owner).toBe('omnichat');
   });
 
   it('chưa cài: mặc định an toàn (tắt, chạy bóng), ngưỡng 85%, admin không bật được', async () => {
@@ -259,5 +276,11 @@ describe('recordEval + route', () => {
     expect((await a.inject({ method: 'PUT', url: '/api/v1/ai-settings', headers: h, payload: { activeFrom: 'sáng' } })).statusCode).toBe(400);
     expect((await a.inject({ method: 'PUT', url: '/api/v1/ai-settings', headers: h, payload: { handoffSlaMinutes: 20 } })).json().settings.handoffSlaMinutes).toBe(20);
     expect((await a.inject({ method: 'PUT', url: '/api/v1/ai-settings/autonomy', headers: h, payload: { threshold: 2 } })).statusCode).toBe(400);
+    // Bước 13: chuyển nháp Zalo của nick sang AI mới → trả lại toàn trang; nhân viên thường không vào được.
+    const z = await a.inject({ method: 'PUT', url: '/api/v1/ai-settings/zalo-draft', headers: h, payload: { channelAccountId: 'ca-zalo', omnichat: true } });
+    expect(z.statusCode).toBe(200);
+    expect(z.json().autonomy.zaloPersonal.accounts[0]).toMatchObject({ id: 'ca-zalo', omnichat: true });
+    expect((await a.inject({ method: 'PUT', url: '/api/v1/ai-settings/zalo-draft', headers: h, payload: { channelAccountId: 'ca-web', omnichat: true } })).statusCode).toBe(422);
+    expect((await a.inject({ method: 'PUT', url: '/api/v1/ai-settings/zalo-draft', headers: h, payload: { channelAccountId: 'ca-zalo' } })).statusCode).toBe(400);
   });
 });

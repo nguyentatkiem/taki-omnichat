@@ -17,6 +17,8 @@ export interface SafeInbox {
   chatwootChannel: string;
   name: string;
   reauthorizationRequired: boolean;
+  /** Chỉ có ở Messenger: page id Facebook của Trang (không phải bí mật). GĐ3 bước 13: Agentic AI im lặng trên Trang này. */
+  pageId?: string;
   /** Chỉ có ở chat web */
   widget?: {
     websiteToken: string;
@@ -46,6 +48,8 @@ export function toSafeInbox(raw: unknown, accountId: string | number): SafeInbox
     name: s(r.name) ?? `Inbox ${id}`,
     reauthorizationRequired: r.reauthorization_required === true,
   };
+  const pageId = typeof r.page_id === 'number' ? String(r.page_id) : s(r.page_id);
+  if (channelType === 'messenger' && pageId && /^\d{5,30}$/.test(pageId)) out.pageId = pageId;
   const token = s(r.website_token);
   if (channelType === 'webchat' && token) {
     out.widget = {

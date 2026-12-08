@@ -49,7 +49,7 @@ const gw = (routes: Record<string, { status: number; body: unknown } | Error>) =
 const widget = { websiteToken: 'wTok123', websiteUrl: 'https://taki.vn', widgetColor: '#4F46E5', welcomeTitle: 'Chào anh chị', welcomeTagline: null, hmacMandatory: false };
 const inboxes = [
   { inboxId: 3, externalAccountId: 'chatwoot:1:inbox:3', channelType: 'webchat', chatwootChannel: 'Channel::WebWidget', name: 'taki.vn', reauthorizationRequired: false, widget },
-  { inboxId: 4, externalAccountId: 'chatwoot:1:inbox:4', channelType: 'messenger', chatwootChannel: 'Channel::FacebookPage', name: 'TAKI Academy', reauthorizationRequired: true },
+  { inboxId: 4, externalAccountId: 'chatwoot:1:inbox:4', channelType: 'messenger', chatwootChannel: 'Channel::FacebookPage', name: 'TAKI Academy', reauthorizationRequired: true, pageId: '104857600123456' },
   { inboxId: 9, externalAccountId: 'chatwoot:1:inbox:9', channelType: null, chatwootChannel: 'Channel::Line', name: 'LINE', reauthorizationRequired: false },
 ];
 const deps = (db: any, f: any) => ({ db, fetch: f, gatewayUrl: 'http://gw.test', internalToken: 'tok', publicChatUrl: 'https://chat.takiuni.com' });
@@ -65,6 +65,9 @@ describe('syncChatwootInboxes', () => {
     const web = rows.find((x) => x.type === 'webchat')!;
     expect(web).toMatchObject({ orgId: 'org-1', displayName: 'taki.vn', status: 'active', autonomyLevel: 0 });
     expect(web.config.chatwoot).toMatchObject({ inboxId: 3, widget: { websiteToken: 'wTok123' } });
+    // GĐ3 bước 13: page id Trang lưu lại để báo Agentic AI im lặng trên Trang này.
+    expect(rows.find((x) => x.type === 'messenger')!.config.chatwoot).toMatchObject({ inboxId: 4, pageId: '104857600123456' });
+    expect(web.config.chatwoot.pageId).toBeUndefined();
   });
 
   it('chạy lại: cập nhật tên + giữ cấu hình khác; inbox biến mất → disconnected (không xoá); xuất hiện lại → active', async () => {

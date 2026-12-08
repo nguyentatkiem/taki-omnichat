@@ -40,6 +40,8 @@ export interface GatewayInbox {
   chatwootChannel: string;
   name: string;
   reauthorizationRequired: boolean;
+  /** Messenger: page id Facebook (GĐ3 bước 13 — báo Agentic AI im lặng trên Trang này). */
+  pageId?: string;
   widget?: {
     websiteToken: string;
     websiteUrl: string | null;
@@ -55,6 +57,7 @@ export interface ChatwootConfig {
   inboxId: number;
   chatwootChannel: string;
   reauthorizationRequired: boolean;
+  pageId?: string;
   widget?: GatewayInbox['widget'];
   syncedAt: string;
   /** Có giá trị = lần đồng bộ gần nhất không thấy inbox này bên Chatwoot. */
@@ -249,6 +252,7 @@ export async function syncChatwootInboxes(orgId: string, deps: ChannelSettingsDe
       inboxId: inbox.inboxId,
       chatwootChannel: inbox.chatwootChannel,
       reauthorizationRequired: inbox.reauthorizationRequired,
+      ...(typeof inbox.pageId === 'string' && /^\d{5,30}$/.test(inbox.pageId) ? { pageId: inbox.pageId } : {}),
       ...(inbox.widget ? { widget: inbox.widget } : {}),
       syncedAt: now,
     };
