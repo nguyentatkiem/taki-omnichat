@@ -178,3 +178,18 @@ export async function createAgentRun(input: AgentRunInput, deps: CreateRunDeps =
   if (!input.shadow) deps.emit?.(conv.orgId, 'agent:run', { conversationId: conv.id, runId: input.id, status: input.status });
   return { id: input.id, status: 'created' };
 }
+
+const VN_DAY = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
+
+/**
+ * Tiền Claude API bộ AI đã tiêu trong một ngày (giờ VN) của một tổ chức — tổng agent_runs.cost_usd (bước 4).
+ * Bộ AI đọc khi khởi động / qua ngày để giữ trần chi tiêu ngày kể cả sau khi khởi động lại.
+ */
+export async function spentOnDay(orgId: string, day: string): Promise<number> {
+  if (!VN_DAY.test(day)) throw new AgentBridgeError(400, 'day phải là YYYY-MM-DD');
+  const start = new Date(`${day}T00:00:00+07:00`);
+  if (Number.isNaN(start.getTime())) throw new AgentBridgeError(400, 'day không hợp lệ');
+  const end = new Date(start.getTime() + 86_400_000);
+  const r = await prisma.agentRun.aggregate({ where: { orgId, createdAt: { gte: start, lt: end } }, _sum: { costUsd: true } });
+  return Number(r._sum.costUsd ?? 0);
+}

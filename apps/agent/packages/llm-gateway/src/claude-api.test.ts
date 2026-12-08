@@ -65,6 +65,12 @@ describe("buildRequest", () => {
     expect(r.masked).toMatchObject({ phone: 1, email: 1, bank: 1 });
   });
 
+  it("sharedCachedBlocks: thêm điểm cache sau phần dùng chung (luật + DNA)", () => {
+    const r = api.buildRequest(input({ cachedSystem: ["luật", "DNA", "skill A", "skill B"], sharedCachedBlocks: 2, dynamicSystem: undefined }), "m", false);
+    if ("error" in r) throw new Error(r.error);
+    expect((r.body.system as Array<{ cache_control?: unknown }>).map((b) => Boolean(b.cache_control))).toEqual([false, true, false, true]);
+  });
+
   it("tin đầu của shop → chèn tin người dùng mở đầu; Opus: mức thấp + fallbacks default; id hội thoại được băm", () => {
     const r = api.buildRequest(input(), "claude-opus-5-5", true);
     if ("error" in r) throw new Error(r.error);
@@ -179,6 +185,10 @@ describe("call", () => {
     const tight = new DailyBudget({ capUsd: () => 0.05, loadSpentToday: async () => 0 });
     expect(await new ClaudeChatApi({ client, budget: tight }).call(input())).toMatchObject({ ok: false, reason: "budget" });
     expect(create).toHaveBeenCalledTimes(1);
+    // trần riêng của lượt (theo tổ chức) thay trần chung
+    const c2 = fakeClient(reply());
+    const general = new DailyBudget({ capUsd: () => 100 });
+    expect(await new ClaudeChatApi({ client: c2.client, budget: general }).call(input({ budget: tight }))).toMatchObject({ reason: "budget" });
   });
 });
 

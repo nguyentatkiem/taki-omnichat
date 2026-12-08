@@ -130,6 +130,11 @@ export interface ClaudeCallInput {
    * (không chèn giờ, id…) — đổi một ký tự là mất cache. Nội dung của TAKI nên không che dữ liệu.
    */
   cachedSystem: string[];
+  /**
+   * Số khối ĐẦU của cachedSystem dùng chung cho mọi lượt (luật nền + DNA) → đặt thêm một điểm cache sau khối đó,
+   * để lượt khác skill vẫn đọc lại được phần chung. Không đặt = chỉ một điểm cache ở khối cuối.
+   */
+  sharedCachedBlocks?: number;
   /** Phần hệ thống đổi theo lượt (giờ hiện tại, chính sách, tóm tắt khách) — sau điểm cache, có che dữ liệu. */
   dynamicSystem?: string;
   /** Lịch sử hội thoại, cũ → mới. Tin cuối phải là của khách (model không nhận tin trợ lý đặt sẵn). Có che dữ liệu. */
@@ -140,6 +145,8 @@ export interface ClaudeCallInput {
   effort?: "low" | "medium" | "high";
   /** Id ẩn danh để Anthropic phát hiện lạm dụng — truyền id hội thoại, ở đây băm ra, không gửi nguyên. */
   endUserKey?: string;
+  /** Trần chi tiêu riêng cho lượt này (mỗi tổ chức một trần) — thay `budget` của hàm dựng. */
+  budget?: DailyBudget;
   signal?: AbortSignal;
 }
 
@@ -293,10 +300,12 @@ export class ClaudeChatApi {
     if (turns[0].role === "assistant") turns.unshift({ role: "user", content: "(Đầu đoạn hội thoại đã lưu)" });
 
     const cached = input.cachedSystem.filter((s) => s.length > 0);
+    const shared = Math.trunc(input.sharedCachedBlocks ?? 0);
+    const breakAt = new Set([cached.length - 1, ...(shared > 0 && shared < cached.length ? [shared - 1] : [])]);
     const system: Anthropic.Beta.Messages.BetaTextBlockParam[] = cached.map((text, i) => ({
       type: "text",
       text,
-      ...(i === cached.length - 1 ? { cache_control: { type: "ephemeral", ttl: this.ttl } } : {}),
+      ...(breakAt.has(i) ? { cache_control: { type: "ephemeral", ttl: this.ttl } } : {}),
     }));
     if (input.dynamicSystem?.trim()) {
       const r = maskPii(input.dynamicSystem);
@@ -332,8 +341,9 @@ export class ClaudeChatApi {
     const req = this.buildRequest(input, primary, input.role === "reply");
     if ("error" in req) return { ...base(), ok: false, reason: "bad_input", detail: req.error, retryable: false };
 
-    const hold = this.opts.budget ? await this.opts.budget.reserve(RESERVE_USD[input.role]) : null;
-    if (this.opts.budget && !hold) {
+    const budget = input.budget ?? this.opts.budget;
+    const hold = budget ? await budget.reserve(RESERVE_USD[input.role]) : null;
+    if (budget && !hold) {
       return { ...base({ masked: req.masked }), ok: false, reason: "budget", detail: "vượt trần chi tiêu ngày", retryable: false };
     }
 

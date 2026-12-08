@@ -1,0 +1,9 @@
+/** Bộ AI chat khách — TAKI OmniChat GĐ3. Process chạy: src/main.ts (pnpm omnichat). */
+export * from "./classify.ts";
+export * from "./crm-client.ts";
+export * from "./fake-model.ts";
+export * from "./pipeline.ts";
+export * from "./prompt.ts";
+export * from "./queue.ts";
+export * from "./routes.ts";
+export * from "./skills.ts";

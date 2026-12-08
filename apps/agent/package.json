@@ -16,6 +16,7 @@
     "seed:blank": "tsx --env-file-if-exists=.env apps/api/src/seed.ts --reset --blank",
     "seed:fresh": "tsx --env-file-if-exists=.env apps/api/src/seed.ts --reset --fresh",
     "mcp": "tsx --env-file-if-exists=.env apps/mcp-server/src/index.ts",
+    "omnichat": "tsx --env-file-if-exists=.env packages/omnichat/src/main.ts",
     "eval": "tsx --env-file-if-exists=.env evals/run.ts",
     "test": "vitest run",
     "typecheck": "tsc -p tsconfig.json --noEmit",

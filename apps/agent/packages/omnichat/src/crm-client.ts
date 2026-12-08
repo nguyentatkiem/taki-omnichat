@@ -1,0 +1,65 @@
+/**
+ * crm-client.ts — gọi API nội bộ của ZL CRM cho bộ AI (ADR 0004). Chỉ 127.0.0.1 + token nội bộ.
+ * Ngữ cảnh được kiểm bằng schema gốc ở channel-sdk: ZL CRM trả sai hợp đồng → lỗi rõ ràng, không đoán.
+ */
+import { parseAgentContext, type AgentContext, type AgentRunInput } from "@opc/channel-sdk/agent";
+
+export class CrmError extends Error {
+  constructor(readonly status: number, message: string, readonly retryable: boolean) {
+    super(message);
+    this.name = "CrmError";
+  }
+}
+
+export interface CrmApi {
+  context(conversationId: string): Promise<AgentContext>;
+  createRun(input: AgentRunInput): Promise<"created" | "duplicate">;
+  spentOnDay(orgId: string, day: string): Promise<number>;
+}
+
+export interface CrmClientOptions {
+  baseUrl: string;
+  token: string;
+  fetch?: typeof fetch;
+  timeoutMs?: number;
+}
+
+export function createCrmClient(opts: CrmClientOptions): CrmApi {
+  const f = opts.fetch ?? fetch;
+  const base = opts.baseUrl.replace(/\/+$/, "");
+  async function call(method: "GET" | "POST", path: string, body?: unknown): Promise<{ status: number; json: unknown }> {
+    let res: Response;
+    try {
+      res = await f(`${base}${path}`, {
+        method,
+        headers: { "x-opc-internal-token": opts.token, ...(body !== undefined ? { "content-type": "application/json" } : {}) },
+        ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+        signal: AbortSignal.timeout(opts.timeoutMs ?? 15_000),
+      });
+    } catch (err) {
+      throw new CrmError(0, `Không gọi được ZL CRM: ${(err as Error).name}`, true);
+    }
+    const json = await res.json().catch(() => null);
+    if (res.ok) return { status: res.status, json };
+    const msg = (json as { error?: string } | null)?.error ?? `HTTP ${res.status}`;
+    // 400/409/422 = dữ liệu sai (không thử lại) · 401/403 = cấu hình sai · 404 = không có · 503/5xx = thử lại
+    throw new CrmError(res.status, `ZL CRM ${method} ${path.split("?")[0]}: ${msg}`, res.status >= 500 || res.status === 429);
+  }
+  return {
+    async context(conversationId) {
+      const { json } = await call("GET", `/api/internal/agent/context/${encodeURIComponent(conversationId)}`);
+      const r = parseAgentContext(json);
+      if (!r.ok) throw new CrmError(502, `Ngữ cảnh sai hợp đồng: ${r.error}`, false);
+      return r.value;
+    },
+    async createRun(input) {
+      const { json } = await call("POST", "/api/internal/agent/runs", input);
+      return (json as { status?: string } | null)?.status === "duplicate" ? "duplicate" : "created";
+    },
+    async spentOnDay(orgId, day) {
+      const { json } = await call("GET", `/api/internal/agent/spend?orgId=${encodeURIComponent(orgId)}&day=${encodeURIComponent(day)}`);
+      const v = Number((json as { costUsd?: unknown } | null)?.costUsd);
+      return Number.isFinite(v) ? v : 0;
+    },
+  };
+}

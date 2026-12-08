@@ -99,7 +99,14 @@ Luật trong `policy` của ngữ cảnh (`agent-policy.ts`, thuần, có test):
 
 Diễn tập trên bản sao DB thật (483 hội thoại, 15.154 tin, 4.357 khách): áp GĐ2 → GĐ3 → diff với schema rỗng → `down.sql` → diff với schema GĐ2 rỗng → áp lại → rỗng. Số dòng giữ nguyên. Hai CHECK chặn đúng giá trị sai, truy vấn tìm kiếm dùng chỉ mục GIN.
 
-## 6. Để các bước sau
+## 6. Bước 4: tiền đã tiêu trong ngày (08/12/2026)
+
+`GET /api/internal/agent/spend?orgId=&day=YYYY-MM-DD` → `{ orgId, day, costUsd }`.
+- Cùng ba lớp bảo vệ. Thiếu tham số hoặc ngày sai dạng → 400.
+- Ngày theo giờ Việt Nam: cộng `agent_runs.cost_usd` có `created_at` trong `[day 00:00 +07:00, +24 giờ)`.
+- Bộ AI đọc một lần mỗi ngày để dựng trần chi tiêu (`DailyBudget`, ADR 0005), rồi cộng dồn trong process.
+
+## 7. Để các bước sau
 
 - `POST /api/internal/agent/handoff` (bước 7): ghi `handoffs`, đặt `handled_by = human`.
 - Gửi tin AI (`origin=ai`, `agentRunId`): bước 6. Chốt chặn thứ hai (`autonomyLevel < 1` thì từ chối) đã có ở route gửi nội bộ từ GĐ 1.

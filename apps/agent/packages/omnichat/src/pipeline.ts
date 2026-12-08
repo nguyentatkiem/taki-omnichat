@@ -1,0 +1,236 @@
+/**
+ * pipeline.ts — MỘT lượt của bộ AI cho một hội thoại (GĐ3 bước 4):
+ *   ngữ cảnh ZL CRM → kiểm trước → phân loại (Haiku) → chọn agent + skill → soạn (Opus) → kiểm cơ bản → ghi AgentRun.
+ *
+ * Bước 4 chỉ SOẠN NHÁP: không gửi gì ra kênh, không tạo Handoff. Lớp kiểm tra đầy đủ (bước 5), tự gửi (bước 6),
+ * chuyển người thật sự (bước 7) cắm vào các chỗ đánh dấu. Mọi lượt có gọi model đều ghi một dòng AgentRun.
+ */
+import { createHash } from "node:crypto";
+import type { AgentContext, AgentRunInput, GuardrailHit } from "@opc/channel-sdk/agent";
+import { DailyBudget, type ClaudeCallResult, type ClaudeChatApi } from "@dotaka/llm-gateway/claude-api";
+import { CLASSIFY_JSON_SCHEMA, parseClassification, ROUTER_RULES, type Classification } from "./classify.ts";
+import { CrmError, type CrmApi } from "./crm-client.ts";
+import { BASE_RULES, dynamicContext, precheck, toTurns } from "./prompt.ts";
+import { routeFor, type HandoffReason } from "./routes.ts";
+import { DNA_SKILL, type SkillLibrary } from "./skills.ts";
+
+export interface TurnJob {
+  conversationId: string;
+  /** Tin khách đã kích hoạt lượt (tin mới nhất khi gom). */
+  messageId: string;
+  orgId: string;
+}
+
+export type TurnStatus = "off" | "drafted" | "blocked" | "handoff" | "skipped";
+export interface TurnOutcome {
+  status: TurnStatus;
+  reason?: string;
+  runId?: string;
+  recorded: "created" | "duplicate" | "no";
+  costUsd: number;
+}
+
+/** Một trần chi tiêu cho mỗi tổ chức; trần đọc lại từ ngữ cảnh mỗi lượt. */
+export class BudgetBook {
+  private readonly books = new Map<string, { cap: number; budget: DailyBudget }>();
+  constructor(private readonly spentOnDay: (orgId: string, day: string) => Promise<number>, private readonly now?: () => number) {}
+  for(orgId: string, capUsd: number): DailyBudget {
+    let e = this.books.get(orgId);
+    if (!e) {
+      const entry = { cap: capUsd, budget: null as unknown as DailyBudget };
+      entry.budget = new DailyBudget({ capUsd: () => entry.cap, loadSpentToday: (day) => this.spentOnDay(orgId, day), ...(this.now ? { now: this.now } : {}) });
+      e = entry;
+      this.books.set(orgId, e);
+    }
+    e.cap = capUsd;
+    return e.budget;
+  }
+}
+
+export interface TurnDeps {
+  crm: CrmApi;
+  claude: ClaudeChatApi;
+  budgets: BudgetBook;
+  skills: SkillLibrary;
+  /**
+   * Tin khách mới nhất đã vào hàng đợi cho hội thoại (Redis). MỚI HƠN tin của lượt → có tin mới trong lúc soạn, bỏ
+   * bản này. So theo giờ gửi, không so id: ngữ cảnh có thể đã chứa tin mà hàng đợi chưa kịp nhận.
+   */
+  latestInbound?: (conversationId: string) => Promise<{ messageId: string; sentAt: string } | null>;
+  now?: () => Date;
+  log?: (line: string) => void;
+}
+
+/** id lượt cố định theo (hội thoại, tin kích hoạt): job chạy lại sau lỗi → CRM trả "duplicate", không ghi hai lần. */
+export function runIdFor(conversationId: string, messageId: string): string {
+  const h = createHash("sha256").update(`omnichat-run\u0000${conversationId}\u0000${messageId}`).digest("hex");
+  const variant = ((parseInt(h[16], 16) & 0x3) | 0x8).toString(16);
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-8${h.slice(13, 16)}-${variant}${h.slice(17, 20)}-${h.slice(20, 32)}`;
+}
+
+/** Lỗi đáng thử lại cả lượt (ZL CRM tạm lỗi). Lỗi model đã được xử lý bằng chuyển người. */
+export class RetryableTurnError extends Error {}
+
+interface Acc {
+  costUsd: number;
+  promptTokens: number;
+  completionTokens: number;
+  model?: string;
+  hits: GuardrailHit[];
+}
+
+function addCall(acc: Acc, r: ClaudeCallResult) {
+  acc.costUsd = Math.round((acc.costUsd + r.costUsd) * 1e6) / 1e6;
+  acc.promptTokens += r.usage.inputTokens + r.usage.cacheReadTokens + r.usage.cacheWriteTokens;
+  acc.completionTokens += r.usage.outputTokens;
+  if (r.model) acc.model = r.model;
+  const m = r.masked;
+  if (m.phone + m.email + m.bank + m.otp > 0 && !acc.hits.some((h) => h.rule === "pii_mask")) {
+    acc.hits.push({ rule: "pii_mask", action: "rewrite", detail: `phone=${m.phone} email=${m.email} bank=${m.bank} otp=${m.otp}` });
+  }
+}
+
+/** Lỗi model → lý do chuyển người. */
+function failReason(r: Extract<ClaudeCallResult, { ok: false }>): HandoffReason {
+  if (r.reason === "budget") return "budget";
+  if (r.reason === "refusal") return "guardrail";
+  return "ai_error";
+}
+
+export async function runTurn(job: TurnJob, deps: TurnDeps): Promise<TurnOutcome> {
+  const now = deps.now ?? (() => new Date());
+  const log = deps.log ?? (() => {});
+  const started = Date.now();
+
+  let ctx: AgentContext;
+  try {
+    ctx = await deps.crm.context(job.conversationId);
+  } catch (err) {
+    if (err instanceof CrmError && err.status === 404) return { status: "off", reason: "not_found", recorded: "no", costUsd: 0 };
+    if (err instanceof CrmError && !err.retryable) throw err;
+    throw new RetryableTurnError((err as Error).message);
+  }
+
+  const pre = precheck(ctx, now());
+  const lastIn = ctx.lastInbound;
+  if (!pre.go && (!pre.record || !lastIn)) return { status: "off", reason: pre.reason, recorded: "no", costUsd: 0 };
+
+  const runId = runIdFor(ctx.conversation.id, lastIn!.messageId);
+  const acc: Acc = { costUsd: 0, promptTokens: 0, completionTokens: 0, hits: [] };
+  let cls: Classification | null = null;
+
+  const record = async (status: Exclude<TurnStatus, "off">, agent: string, extra: Partial<AgentRunInput> = {}, reason?: string): Promise<TurnOutcome> => {
+    const input: AgentRunInput = {
+      id: runId,
+      conversationId: ctx.conversation.id,
+      messageId: lastIn!.messageId,
+      agent: agent.slice(0, 64),
+      ...(cls ? { intent: cls.intent, confidence: cls.confidence } : {}),
+      ...(acc.model ? { model: acc.model } : {}),
+      ...(acc.promptTokens || acc.completionTokens ? { promptTokens: acc.promptTokens, completionTokens: acc.completionTokens } : {}),
+      toolsCalled: [],
+      status,
+      guardrailHits: acc.hits,
+      latencyMs: Date.now() - started,
+      ...(acc.costUsd > 0 ? { costUsd: acc.costUsd } : {}),
+      shadow: ctx.policy.shadowMode,
+      ...extra,
+    };
+    let recorded: "created" | "duplicate";
+    try {
+      recorded = await deps.crm.createRun(input);
+    } catch (err) {
+      if (err instanceof CrmError && err.retryable) throw new RetryableTurnError(err.message);
+      // Dữ liệu sai / hội thoại đã xoá: ghi log, không thử lại (đã tốn tiền model — tiền vẫn tính trong trần ngày).
+      log(`[omnichat] không ghi được lượt ${runId}: ${(err as Error).message}`);
+      return { status, ...(reason ? { reason } : {}), runId, recorded: "no", costUsd: acc.costUsd };
+    }
+    log(`[omnichat] ${ctx.conversation.channelType} ${ctx.conversation.id.slice(0, 8)} → ${status}${reason ? ` (${reason})` : ""} · ${acc.costUsd.toFixed(4)} USD${ctx.policy.shadowMode ? " · bóng" : ""}`);
+    return { status, ...(reason ? { reason } : {}), runId, recorded, costUsd: acc.costUsd };
+  };
+
+  if (!pre.go) {
+    acc.hits.push({ rule: "skip", action: "block", detail: pre.reason });
+    return record("skipped", "router", {}, pre.reason);
+  }
+
+  const budget = deps.budgets.for(ctx.conversation.orgId, ctx.policy.dailyBudgetUsd);
+  const handoff = (agent: string, reason: HandoffReason, extra: Partial<AgentRunInput> = {}) => {
+    acc.hits.push({ rule: "handoff", action: "block", detail: reason });
+    // Bước 7: tạo Handoff + đặt handledBy=human. Bước 4 chỉ ghi lượt.
+    return record("handoff", agent, extra, reason);
+  };
+
+  // 1. Phân loại
+  const routerCall = await deps.claude.call({
+    role: "router",
+    cachedSystem: [ROUTER_RULES],
+    dynamicSystem: `Kênh: ${ctx.channel.label}`,
+    messages: toTurns(ctx.messages, 8),
+    maxTokens: 1024,
+    jsonSchema: CLASSIFY_JSON_SCHEMA as unknown as Record<string, unknown>,
+    effort: "low",
+    endUserKey: ctx.conversation.id,
+    budget,
+  });
+  addCall(acc, routerCall);
+  if (!routerCall.ok) {
+    acc.hits.push({ rule: "model", action: "block", detail: `router:${routerCall.reason}${routerCall.detail ? `:${routerCall.detail}` : ""}` });
+    return handoff("router", failReason(routerCall));
+  }
+  cls = parseClassification(routerCall.json);
+  if (!cls) {
+    acc.hits.push({ rule: "model", action: "block", detail: "router:bad_json" });
+    return handoff("router", "ai_error");
+  }
+
+  // 2. Chọn agent + skill
+  const route = routeFor(cls);
+  if (route.action === "skip") {
+    acc.hits.push({ rule: "skip", action: "block", detail: route.reason });
+    return record("skipped", route.agent, {}, route.reason);
+  }
+  if (route.action === "handoff") return handoff(route.agent, route.reason);
+
+  const dna = deps.skills.get(DNA_SKILL);
+  const skillTexts = route.skills.map((s) => deps.skills.get(s)).filter((s): s is NonNullable<typeof s> => s !== null);
+  if (!dna) log(`[omnichat] thiếu skill ${DNA_SKILL}`);
+  for (const s of route.skills) if (!skillTexts.some((t) => t.name === s)) log(`[omnichat] thiếu skill ${s}`);
+  const agent = [route.agent, ...skillTexts.map((s) => s.name)].join(":");
+
+  // 3. Soạn
+  const shared = dna ? [BASE_RULES, dna.text] : [BASE_RULES];
+  const replyCall = await deps.claude.call({
+    role: "reply",
+    cachedSystem: [...shared, ...skillTexts.map((s) => s.text)],
+    sharedCachedBlocks: shared.length,
+    dynamicSystem: dynamicContext(ctx, cls, now()),
+    messages: toTurns(ctx.messages, 20),
+    maxTokens: 4096,
+    effort: "low",
+    endUserKey: ctx.conversation.id,
+    budget,
+  });
+  addCall(acc, replyCall);
+  if (!replyCall.ok) {
+    acc.hits.push({ rule: "model", action: "block", detail: `reply:${replyCall.reason}${replyCall.detail ? `:${replyCall.detail}` : ""}` });
+    return handoff(agent, failReason(replyCall));
+  }
+  const draft = replyCall.text.trim();
+
+  // 4. Kiểm cơ bản (bước 5 thay bằng lớp kiểm tra đầy đủ: nhận là AI, giá, link, OTP…)
+  if (draft.length > ctx.channel.maxTextLength) {
+    acc.hits.push({ rule: "length", action: "block", detail: `${draft.length}>${ctx.channel.maxTextLength}` });
+    return record("blocked", agent, { draftText: draft.slice(0, 20_000) }, "length");
+  }
+
+  // 5. Có tin khách mới trong lúc soạn → bỏ bản này; lượt sau (đã xếp hàng) soạn lại với đủ tin.
+  const latest = await deps.latestInbound?.(ctx.conversation.id).catch(() => null);
+  if (latest && latest.messageId !== lastIn!.messageId && Date.parse(latest.sentAt) > Date.parse(lastIn!.sentAt)) {
+    acc.hits.push({ rule: "skip", action: "block", detail: "superseded" });
+    return record("skipped", agent, { draftText: draft }, "superseded");
+  }
+
+  // 6. Bước 4: luôn là nháp (bước 6 quyết định tự gửi theo mức tự chủ × ý định × giờ).
+  return record("drafted", agent, { draftText: draft });
+}

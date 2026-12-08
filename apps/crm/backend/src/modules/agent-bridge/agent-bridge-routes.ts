@@ -3,6 +3,7 @@
  *
  *   GET  /api/internal/agent/context/:conversationId  → ngữ cảnh (30 tin, hồ sơ gộp, mức tự chủ, cửa sổ 24h)
  *   POST /api/internal/agent/runs                     body: lượt AI → { id, status: created | duplicate }
+ *   GET  /api/internal/agent/spend?orgId=&day=        → { orgId, day, costUsd } tiền đã tiêu trong ngày VN (bước 4)
  *
  * CHỈ cho bộ AI cùng máy — cùng 3 lớp bảo vệ với route nội bộ GĐ1–2:
  * token nội bộ (OPC_INTERNAL_TOKEN) · chỉ loopback · từ chối request đi qua proxy.
@@ -12,7 +13,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { Server } from 'socket.io';
 import { logger } from '../../shared/utils/logger.js';
 import { isDirectLoopback, tokenMatches } from '../channels/internal-send-routes.js';
-import { AgentBridgeError, createAgentRun, loadAgentContext } from './agent-bridge.js';
+import { AgentBridgeError, createAgentRun, loadAgentContext, spentOnDay } from './agent-bridge.js';
 import { validateRunInput } from './agent-bridge-validate.js';
 
 function guard(request: FastifyRequest, reply: FastifyReply): boolean {
@@ -56,6 +57,17 @@ export async function agentBridgeRoutes(app: FastifyInstance): Promise<void> {
       return reply.status(result.status === 'created' ? 201 : 200).send(result);
     } catch (err) {
       return fail(reply, err, 'ghi lượt AI');
+    }
+  });
+
+  app.get<{ Querystring: { orgId?: string; day?: string } }>('/api/internal/agent/spend', async (request, reply) => {
+    if (!guard(request, reply)) return reply;
+    const { orgId, day } = request.query;
+    if (!orgId || orgId.length > 100 || !day) return reply.status(400).send({ error: 'Cần orgId và day (YYYY-MM-DD)' });
+    try {
+      return { orgId, day, costUsd: await spentOnDay(orgId, day) };
+    } catch (err) {
+      return fail(reply, err, 'đọc chi tiêu AI');
     }
   });
 }

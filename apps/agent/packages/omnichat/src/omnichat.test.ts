@@ -1,0 +1,274 @@
+/**
+ * GĐ3 bước 4 — bộ AI chat khách: phần thuần + một lượt đầy đủ với ZL CRM giả và model giả. Không mạng, không tốn tiền.
+ * Phần hàng đợi thật (Redis tạm): queue.redis.test.ts.
+ */
+import Anthropic from "@anthropic-ai/sdk";
+import { describe, expect, it, vi } from "vitest";
+import { parseAgentRunInput } from "@opc/channel-sdk/agent";
+import { ClaudeChatApi, type MessagesClient } from "@dotaka/llm-gateway/claude-api";
+import { parseClassification } from "./classify.ts";
+import { CrmError } from "./crm-client.ts";
+import { ctx, fakeCrm, NOW } from "./test-fixtures.ts";
+import type { AgentContext } from "@opc/channel-sdk/agent";
+import { createFakeMessagesClient, fakeClassify } from "./fake-model.ts";
+import { BudgetBook, RetryableTurnError, runIdFor, runTurn, type TurnDeps } from "./pipeline.ts";
+import { BASE_RULES, dynamicContext, precheck, toTurns } from "./prompt.ts";
+import { intakeToTurn } from "./queue.ts";
+import { routeFor } from "./routes.ts";
+import { SkillLibrary, stripFrontmatter } from "./skills.ts";
+
+/** Client model: router trả JSON phân loại theo `cls`, reply trả `replyText`; hoặc lỗi theo thứ tự. */
+function scriptedClient(opts: { cls?: Record<string, unknown>; replyText?: string; errors?: Array<Error | null>; refusal?: "router" | "reply" } = {}) {
+  const fake = createFakeMessagesClient();
+  const calls: Anthropic.Beta.Messages.MessageCreateParamsNonStreaming[] = [];
+  const errors = [...(opts.errors ?? [])];
+  const client: MessagesClient = {
+    beta: {
+      messages: {
+        async create(p) {
+          calls.push(p);
+          const e = errors.shift();
+          if (e) throw e;
+          const isRouter = Boolean(p.output_config?.format);
+          const m = await fake.beta.messages.create(p);
+          if (opts.refusal === (isRouter ? "router" : "reply")) return { ...m, content: [], stop_reason: "refusal", stop_details: { type: "refusal", category: "cyber", explanation: null } } as never;
+          if (isRouter && opts.cls) return { ...m, content: [{ type: "text", text: JSON.stringify({ ...fakeClassify(""), ...opts.cls }), citations: null }] } as never;
+          if (!isRouter && opts.replyText !== undefined) return { ...m, content: [{ type: "text", text: opts.replyText, citations: null }] } as never;
+          return m;
+        },
+      },
+    },
+  };
+  return { client, calls };
+}
+
+function deps(c: AgentContext | Error, model = scriptedClient(), over: Partial<TurnDeps> = {}) {
+  const crm = fakeCrm(c);
+  const d: TurnDeps = {
+    crm,
+    claude: new ClaudeChatApi({ client: model.client }),
+    budgets: new BudgetBook(async () => 0, () => NOW.getTime()),
+    skills: new SkillLibrary(),
+    now: () => NOW,
+    ...over,
+  };
+  return { d, crm, calls: model.calls };
+}
+
+const JOB = { conversationId: "conv-1", messageId: "m2", orgId: "org-1" };
+const overloaded = () => Anthropic.APIError.generate(529, { type: "error", error: { type: "overloaded_error", message: "x" } }, "x", new Headers());
+
+describe("kiểm trước (precheck)", () => {
+  it.each([
+    ["AI tắt", ctx({ policy: { enabled: false } }), { go: false, record: false, reason: "ai_off" }],
+    ["nhóm", ctx({ conversation: { threadType: "group" } }), { go: false, record: false, reason: "group" }],
+    ["chưa có tin khách", ctx({ messages: [{ id: "o", direction: "outbound", origin: "human", contentType: "text", text: "hi", sentAt: "2026-12-08T01:00:00.000Z" }] }), { go: false, record: false, reason: "no_inbound" }],
+    ["đã trả lời sau tin khách", ctx({ messages: [{ id: "i", direction: "inbound", origin: "contact", contentType: "text", text: "?", sentAt: "2026-12-08T01:00:00.000Z" }, { id: "o", direction: "outbound", origin: "ai", contentType: "text", text: "dạ", sentAt: "2026-12-08T01:01:00.000Z" }] }), { go: false, record: false, reason: "answered" }],
+    ["nhân viên đang lo", ctx({ conversation: { handledBy: "human" } }), { go: false, record: true, reason: "human_handling" }],
+    ["đang chờ người", ctx({ openHandoff: { id: "h1", reason: "complaint", createdAt: NOW.toISOString() } }), { go: false, record: true, reason: "open_handoff" }],
+    ["nhân viên vừa trả lời tay 10 phút trước", ctx({ messages: [{ id: "o", direction: "outbound", origin: "human", contentType: "text", text: "dạ", sentAt: "2026-12-08T02:50:00.000Z" }, { id: "i", direction: "inbound", origin: "contact", contentType: "text", text: "?", sentAt: "2026-12-08T02:59:00.000Z" }] }), { go: false, record: true, reason: "human_hold" }],
+    ["xong (done) mà khách nhắn lại → AI làm tiếp", ctx({ conversation: { handledBy: "done" } }), { go: true }],
+    ["bình thường", ctx(), { go: true }],
+  ])("%s", (_n, c, want) => {
+    expect(precheck(c, NOW)).toEqual(want);
+  });
+});
+
+describe("phân loại + chọn đường", () => {
+  const base = { intent: "hoi_gia", urgency: "binh_thuong", sentiment: "trung_tinh", wantsHuman: false, asksIfBot: false, confidence: 0.9, summary: "hỏi giá" };
+  it("kẹp độ tự tin, cắt tóm tắt; sai schema → null", () => {
+    expect(parseClassification({ ...base, confidence: 3, summary: ` ${"x".repeat(300)} ` })).toMatchObject({ confidence: 1, summary: "x".repeat(200) });
+    expect(parseClassification({ ...base, intent: "mua_nha" })).toBeNull();
+    expect(parseClassification("abc")).toBeNull();
+  });
+  it.each([
+    [{}, { action: "compose", agent: "sales", skills: ["abs-sales-agent"] }],
+    [{ intent: "phan_doi" }, { action: "compose", skills: ["objection-handler-ai-sales", "abs-sales-agent"] }],
+    [{ intent: "chao_hoi" }, { action: "compose", skills: ["lead-qualifier-taki"] }],
+    [{ intent: "sau_ban" }, { action: "compose", agent: "support", skills: [] }],
+    [{ wantsHuman: true }, { action: "handoff", reason: "customer_request" }],
+    [{ intent: "khieu_nai" }, { action: "handoff", reason: "complaint" }],
+    [{ sentiment: "tieu_cuc", urgency: "gap" }, { action: "handoff", reason: "negative_sentiment" }],
+    [{ confidence: 0.2 }, { action: "handoff", reason: "low_confidence" }],
+    [{ intent: "spam", wantsHuman: true }, { action: "skip", reason: "spam" }],
+    [{ intent: "noi_bo" }, { action: "skip", reason: "internal" }],
+  ])("%o", (over, want) => {
+    expect(routeFor(parseClassification({ ...base, ...over })!)).toMatchObject(want);
+  });
+});
+
+describe("prompt", () => {
+  it("luật nền: phải nhận là AI khi bị hỏi thẳng; không chứa gì đổi theo lượt", () => {
+    expect(BASE_RULES).toContain("em là trợ lý AI của TAKI");
+    expect(BASE_RULES).toContain("Không bao giờ nhận mình là người");
+    expect(BASE_RULES).not.toMatch(/\d{1,2}:\d{2}|2026/);
+  });
+  it("lịch sử → lượt hội thoại; tin không chữ được mô tả; giới hạn số tin", () => {
+    const c = ctx({ messages: [
+      { id: "a", direction: "inbound", origin: "contact", contentType: "image", text: "chuyển khoản.jpg", sentAt: "2026-12-08T01:00:00.000Z" },
+      { id: "b", direction: "outbound", origin: "ai", contentType: "text", text: "Dạ em nhận", sentAt: "2026-12-08T01:01:00.000Z" },
+      { id: "c", direction: "inbound", origin: "contact", contentType: "sticker", sentAt: "2026-12-08T01:02:00.000Z" },
+    ] });
+    expect(toTurns(c.messages, 10)).toEqual([
+      { role: "user", text: "[khách gửi ảnh: chuyển khoản.jpg]" },
+      { role: "assistant", text: "Dạ em nhận" },
+      { role: "user", text: "[khách gửi sticker]" },
+    ]);
+    expect(toTurns(c.messages, 1)).toHaveLength(1);
+  });
+  it("phần động: kênh, giờ VN, khách, ý định, nhắc nhận là AI khi khách hỏi, khách từ chối tin quảng cáo", () => {
+    const c = ctx();
+    const cls = parseClassification({ intent: "hoi_gia", urgency: "binh_thuong", sentiment: "trung_tinh", wantsHuman: false, asksIfBot: true, confidence: 0.9, summary: "hỏi giá" })!;
+    const d = dynamicContext({ ...c, contact: { ...c.contact!, consentRevoked: true } }, cls, NOW);
+    expect(d).toContain("Kênh: Messenger");
+    expect(d).toContain("10:00");
+    expect(d).toContain("Anh Minh");
+    expect(d).toContain("zalo_personal");
+    expect(d).toContain("quy tắc 3");
+    expect(d).toContain("từ chối nhận tin quảng cáo");
+  });
+});
+
+describe("skill", () => {
+  const lib = new SkillLibrary();
+  it("đọc DNA + skill thật trong assets; giữ nguyên giữa các lần (cache prompt)", () => {
+    const dna = lib.get("taki-dna");
+    expect(dna?.text).toMatch(/^# Tài liệu: taki-dna/);
+    expect(dna?.text).not.toMatch(/^---\s*\nname:/m); // frontmatter đã bỏ (dấu --- trong thân bài là đường kẻ, giữ)
+    expect(new SkillLibrary().get("taki-dna")?.text).toBe(dna?.text);
+    for (const s of ["abs-sales-agent", "objection-handler-ai-sales", "lead-qualifier-taki"]) expect(lib.get(s), s).not.toBeNull();
+  });
+  it("tên lạ / thoát thư mục → null", () => {
+    expect(lib.get("khong-co-skill-nay")).toBeNull();
+    expect(lib.get("../secrets")).toBeNull();
+  });
+  it("bỏ frontmatter", () => {
+    expect(stripFrontmatter("---\nname: x\n---\nNội dung")).toBe("Nội dung");
+    expect(stripFrontmatter("Không có")).toBe("Không có");
+  });
+});
+
+describe("id lượt + nhận tin từ bus", () => {
+  it("id lượt: uuid cố định theo (hội thoại, tin) — ZL CRM nhận (khớp regex uuid)", () => {
+    const a = runIdFor("conv-1", "m2");
+    expect(a).toBe(runIdFor("conv-1", "m2"));
+    expect(a).not.toBe(runIdFor("conv-1", "m3"));
+    expect(a).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-8[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+  });
+  const msg = (over: Record<string, unknown> = {}) => ({
+    id: "x", orgId: "org-1", channelType: "messenger", channelAccountId: "ca-1", externalThreadId: "t", externalMessageId: "e1",
+    direction: "inbound", origin: "contact", sender: { externalId: "u" }, threadType: "direct", contentType: "text", text: "hi",
+    attachments: [], sentAt: "2026-12-08T02:59:00.000Z", historical: false, crm: { conversationId: "conv-1", messageId: "m2" }, raw: null, ...over,
+  });
+  it.each([
+    ["tin khách 1-1", msg(), { conversationId: "conv-1", messageId: "m2", orgId: "org-1", sentAt: "2026-12-08T02:59:00.000Z" }],
+    ["nhóm (AI nhóm cũ lo)", msg({ threadType: "group" }), null],
+    ["tin lịch sử", msg({ historical: true }), null],
+    ["tin ra", msg({ direction: "outbound", origin: "human" }), null],
+    ["chưa có hội thoại ZL CRM", msg({ crm: undefined }), null],
+    ["sai hợp đồng", { foo: 1 }, null],
+  ])("%s", (_n, data, want) => {
+    expect(intakeToTurn(data)).toEqual(want);
+  });
+});
+
+describe("một lượt đầy đủ (ZL CRM giả + model giả)", () => {
+  it("bình thường: phân loại Haiku → soạn Opus với DNA + skill → ghi nháp (chạy bóng), che SĐT, đúng hợp đồng", async () => {
+    const { d, crm, calls } = deps(ctx());
+    const out = await runTurn(JOB, d);
+    expect(out).toMatchObject({ status: "drafted", recorded: "created", runId: runIdFor("conv-1", "m2") });
+    expect(calls.map((c) => c.model)).toEqual(["claude-haiku-5-5", "claude-opus-5-5"]);
+    const reply = calls[1];
+    const sys = reply.system as Array<{ text: string; cache_control?: unknown }>;
+    expect(sys[0].text).toBe(BASE_RULES);
+    expect(sys[1].text).toMatch(/^# Tài liệu: taki-dna/);
+    expect(sys[2].text).toMatch(/^# Tài liệu: abs-sales-agent/);
+    expect(sys.map((s) => Boolean(s.cache_control))).toEqual([false, true, true, false]);
+    expect(JSON.stringify(calls)).not.toContain("345 678");
+
+    const run = crm.runs[0];
+    expect(parseAgentRunInput(run).ok).toBe(true);
+    expect(run).toMatchObject({ status: "drafted", agent: "sales:abs-sales-agent", intent: "hoi_gia", shadow: true, messageId: "m2", model: "claude-opus-5-5" });
+    expect(run.draftText).toContain("trợ lý AI của TAKI");
+    expect(run.guardrailHits).toContainEqual(expect.objectContaining({ rule: "pii_mask", action: "rewrite" }));
+    expect(run.costUsd).toBeGreaterThan(0);
+    expect(out.costUsd).toBe(run.costUsd);
+  });
+
+  it("chạy lại cùng tin (job thử lại) → ZL CRM trả trùng, không ghi lần hai", async () => {
+    const { d, crm } = deps(ctx());
+    await runTurn(JOB, d);
+    expect((await runTurn(JOB, d)).recorded).toBe("duplicate");
+    expect(crm.runs).toHaveLength(1);
+  });
+
+  it("AI tắt / nhóm / đã trả lời → không gọi model, không ghi", async () => {
+    for (const c of [ctx({ policy: { enabled: false } }), ctx({ conversation: { threadType: "group" } })]) {
+      const { d, crm, calls } = deps(c);
+      expect(await runTurn(JOB, d)).toMatchObject({ status: "off", recorded: "no" });
+      expect(calls).toHaveLength(0);
+      expect(crm.runs).toHaveLength(0);
+    }
+  });
+
+  it("nhân viên đang lo → ghi 'skipped', không gọi model", async () => {
+    const { d, crm, calls } = deps(ctx({ conversation: { handledBy: "human" } }));
+    expect(await runTurn(JOB, d)).toMatchObject({ status: "skipped", reason: "human_handling" });
+    expect(calls).toHaveLength(0);
+    expect(crm.runs[0]).toMatchObject({ status: "skipped", agent: "router", guardrailHits: [{ rule: "skip", action: "block", detail: "human_handling" }] });
+  });
+
+  it("khách đòi gặp người → chuyển người sau phân loại, không soạn", async () => {
+    const { d, crm, calls } = deps(ctx(), scriptedClient({ cls: { wantsHuman: true } }));
+    expect(await runTurn(JOB, d)).toMatchObject({ status: "handoff", reason: "customer_request" });
+    expect(calls).toHaveLength(1);
+    expect(crm.runs[0]).toMatchObject({ status: "handoff", agent: "router", model: "claude-haiku-5-5" });
+    expect(crm.runs[0].draftText).toBeUndefined();
+  });
+
+  it("spam → bỏ qua", async () => {
+    const { d, crm } = deps(ctx(), scriptedClient({ cls: { intent: "spam" } }));
+    expect(await runTurn(JOB, d)).toMatchObject({ status: "skipped", reason: "spam" });
+    expect(crm.runs[0].status).toBe("skipped");
+  });
+
+  it("phân loại lỗi cả model chính lẫn dự phòng → chuyển người (ai_error), vẫn ghi lượt", async () => {
+    const { d, crm } = deps(ctx(), scriptedClient({ errors: [overloaded(), overloaded()] }));
+    expect(await runTurn(JOB, d)).toMatchObject({ status: "handoff", reason: "ai_error" });
+    expect(crm.runs[0].guardrailHits).toContainEqual({ rule: "model", action: "block", detail: "router:error:http_529" });
+  });
+
+  it("soạn bị từ chối → chuyển người (guardrail); soạn quá dài → chặn", async () => {
+    const a = deps(ctx(), scriptedClient({ refusal: "reply" }));
+    expect(await runTurn(JOB, a.d)).toMatchObject({ status: "handoff", reason: "guardrail" });
+    const b = deps(ctx(), scriptedClient({ replyText: "x".repeat(2001) }));
+    expect(await runTurn(JOB, b.d)).toMatchObject({ status: "blocked", reason: "length" });
+    expect(b.crm.runs[0].guardrailHits).toContainEqual({ rule: "length", action: "block", detail: "2001>2000" });
+  });
+
+  it("hết trần ngày → chuyển người (budget), không gọi model", async () => {
+    const { d, crm, calls } = deps(ctx({ policy: { dailyBudgetUsd: 0 } }));
+    expect(await runTurn(JOB, d)).toMatchObject({ status: "handoff", reason: "budget" });
+    expect(calls).toHaveLength(0);
+    expect(crm.runs[0].guardrailHits).toContainEqual(expect.objectContaining({ rule: "model", detail: "router:budget:vượt trần chi tiêu ngày" }));
+  });
+
+  it("khách nhắn thêm trong lúc soạn (tin MỚI HƠN) → bỏ bản này; tin cũ hơn / cùng tin → vẫn ghi nháp", async () => {
+    const newer = deps(ctx(), undefined, { latestInbound: async () => ({ messageId: "m3", sentAt: "2026-12-08T02:59:30.000Z" }) });
+    expect(await runTurn(JOB, newer.d)).toMatchObject({ status: "skipped", reason: "superseded" });
+    expect(newer.crm.runs[0].draftText).toBeTruthy();
+    const older = deps(ctx(), undefined, { latestInbound: async () => ({ messageId: "m1", sentAt: "2026-12-08T02:00:00.000Z" }) });
+    expect(await runTurn(JOB, older.d)).toMatchObject({ status: "drafted" });
+  });
+
+  it("ZL CRM: 404 → bỏ; 503 → thử lại cả lượt; ghi lượt 503 → thử lại; ghi lượt 422 → bỏ (không ném)", async () => {
+    expect(await runTurn(JOB, deps(new CrmError(404, "x", false)).d)).toMatchObject({ status: "off", reason: "not_found" });
+    await expect(runTurn(JOB, deps(new CrmError(503, "x", true)).d)).rejects.toBeInstanceOf(RetryableTurnError);
+    const a = deps(ctx());
+    a.crm.createRun = vi.fn(async () => { throw new CrmError(503, "x", true); });
+    await expect(runTurn(JOB, a.d)).rejects.toBeInstanceOf(RetryableTurnError);
+    const b = deps(ctx());
+    b.crm.createRun = vi.fn(async () => { throw new CrmError(422, "x", false); });
+    expect(await runTurn(JOB, b.d)).toMatchObject({ status: "drafted", recorded: "no" });
+  });
+});

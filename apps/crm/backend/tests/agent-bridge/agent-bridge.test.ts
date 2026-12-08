@@ -10,7 +10,7 @@ vi.mock('../../src/shared/database/prisma-client.js', () => ({ prisma: db }));
 
 const { buildAgentContext, validateRunInput, originOf, textOf, channelOf } =
   await import('../../src/modules/agent-bridge/agent-bridge-validate.js');
-const { loadAgentContext, createAgentRun, AgentBridgeError } = await import('../../src/modules/agent-bridge/agent-bridge.js');
+const { loadAgentContext, createAgentRun, AgentBridgeError, spentOnDay } = await import('../../src/modules/agent-bridge/agent-bridge.js');
 const { agentBridgeRoutes } = await import('../../src/modules/agent-bridge/agent-bridge-routes.js');
 const { Prisma } = await import('@prisma/client');
 
@@ -268,6 +268,20 @@ describe('đọc/ghi DB', () => {
   });
 });
 
+describe('chi tiêu AI theo ngày VN (bước 4)', () => {
+  it('tổng cost_usd trong [00:00, 24:00) giờ VN của tổ chức; Decimal → số; ngày sai → 400', async () => {
+    db.agentRun = { aggregate: vi.fn(async () => ({ _sum: { costUsd: new Prisma.Decimal('1.234567') } })) };
+    expect(await spentOnDay('org-1', '2026-12-08')).toBe(1.234567);
+    expect(db.agentRun.aggregate.mock.calls[0][0].where).toEqual({
+      orgId: 'org-1', createdAt: { gte: new Date('2026-12-07T17:00:00.000Z'), lt: new Date('2026-12-08T17:00:00.000Z') },
+    });
+    db.agentRun.aggregate = vi.fn(async () => ({ _sum: { costUsd: null } }));
+    expect(await spentOnDay('org-1', '2026-12-08')).toBe(0);
+    await expect(spentOnDay('org-1', '08/12/2026')).rejects.toMatchObject({ status: 400 });
+    await expect(spentOnDay('org-1', '2026-13-01')).rejects.toMatchObject({ status: 400 });
+  });
+});
+
 describe('route nội bộ', () => {
   const TOKEN = 't'.repeat(32);
   const prev = process.env.OPC_INTERNAL_TOKEN;
@@ -309,5 +323,18 @@ describe('route nội bộ', () => {
     const r2 = await a.inject({ method: 'POST', url: '/api/internal/agent/runs', headers, payload: body });
     expect(r2.statusCode).toBe(200);
     expect(r2.json().status).toBe('duplicate');
+  });
+
+  it('GET /spend: thiếu tham số → 400; đúng → tổng tiền', async () => {
+    process.env.OPC_INTERNAL_TOKEN = TOKEN;
+    db.agentRun = { aggregate: vi.fn(async () => ({ _sum: { costUsd: new Prisma.Decimal('0.5') } })) };
+    const a = await app();
+    const headers = { 'x-opc-internal-token': TOKEN };
+    expect((await a.inject({ method: 'GET', url: '/api/internal/agent/spend?orgId=org-1', headers })).statusCode).toBe(400);
+    expect((await a.inject({ method: 'GET', url: '/api/internal/agent/spend?orgId=org-1&day=x', headers })).statusCode).toBe(400);
+    const r = await a.inject({ method: 'GET', url: '/api/internal/agent/spend?orgId=org-1&day=2026-12-08', headers });
+    expect(r.json()).toEqual({ orgId: 'org-1', day: '2026-12-08', costUsd: 0.5 });
+    delete process.env.OPC_INTERNAL_TOKEN;
+    expect((await a.inject({ method: 'GET', url: '/api/internal/agent/spend?orgId=org-1&day=2026-12-08' })).statusCode).toBe(503);
   });
 });
