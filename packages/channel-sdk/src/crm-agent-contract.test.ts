@@ -5,12 +5,12 @@
 import { describe, expect, it } from 'vitest';
 import {
   AGENT_CONTEXT_MESSAGES as CRM_MAX_MESSAGES, AGENT_CONTEXT_VERSION as CRM_VERSION, AGENT_RUN_CREATE_STATUSES as CRM_STATUSES,
-  buildAgentContext, validateRunInput,
+  buildAgentContext, HANDOFF_REASONS as CRM_HANDOFF_REASONS, validateHandoffInput, validateRunInput,
 } from '../../../apps/crm/backend/src/modules/agent-bridge/agent-bridge-validate.ts';
 import { buildAgentPolicy, DEFAULT_AGENT_SETTINGS } from '../../../apps/crm/backend/src/modules/agent-bridge/agent-policy.ts';
 import {
   AGENT_CONTEXT_MESSAGES, AGENT_CONTEXT_VERSION, AGENT_RUN_CREATE_STATUSES,
-  agentPolicySchema, agentRunInputSchema, parseAgentContext, parseAgentRunInput,
+  agentHandoffInputSchema, agentPolicySchema, agentRunInputSchema, HANDOFF_REASONS, parseAgentContext, parseAgentHandoffInput, parseAgentRunInput,
 } from './agent.ts';
 import { CHANNEL_TYPES } from './index.ts';
 
@@ -126,5 +126,29 @@ describe('hợp đồng ghi lượt: schema gốc ↔ kiểm tay của ZL CRM nh
       // ZL CRM chuẩn hoá giống zod (mặc định mảng rỗng) → bộ AI gửi gì thì ghi đúng như vậy.
       expect(crm.value).toEqual(JSON.parse(JSON.stringify(agentRunInputSchema.parse(body))));
     }
+  });
+});
+
+describe('hợp đồng chuyển người (bước 7): bộ AI gửi → ZL CRM nhận giống schema gốc', () => {
+  it('cùng tập lý do', () => expect([...CRM_HANDOFF_REASONS]).toEqual([...HANDOFF_REASONS]));
+  const base = { conversationId: 'conv-1', reason: 'customer_request', summary: 'Khách muốn gặp tư vấn viên', fromAgent: 'router' };
+  const cases: Array<[string, Record<string, unknown>]> = [
+    ['đủ, có lượt AI', { ...base, agentRunId: '7c9e6679-7425-40de-944b-e07fc1f90ae7' }],
+    ['không lượt AI (chuyển tay)', { ...base, reason: 'manual' }],
+    ['tóm tắt có khoảng trắng thừa', { ...base, summary: '  Khách bức xúc  ' }],
+    ['mọi lý do: đơn lớn', { ...base, reason: 'high_value_order' }],
+    ['mọi lý do: hỏi lại', { ...base, reason: 'repeated_question' }],
+    ['SAI: lý do lạ', { ...base, reason: 'bored' }],
+    ['SAI: lượt không phải uuid', { ...base, agentRunId: 'run-1' }],
+    ['SAI: tóm tắt rỗng', { ...base, summary: '   ' }],
+    ['SAI: tóm tắt quá dài', { ...base, summary: 'a'.repeat(1001) }],
+    ['SAI: thiếu hội thoại', { ...base, conversationId: '' }],
+    ['SAI: agent quá dài', { ...base, fromAgent: 'a'.repeat(65) }],
+  ];
+  it.each(cases)('%s', (_name, body) => {
+    const sdk = parseAgentHandoffInput(body);
+    const crm = validateHandoffInput(body);
+    expect(crm.ok).toBe(sdk.ok);
+    if (sdk.ok && crm.ok) expect(crm.value).toEqual(JSON.parse(JSON.stringify(agentHandoffInputSchema.parse(body))));
   });
 });

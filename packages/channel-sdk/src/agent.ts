@@ -205,6 +205,52 @@ export interface AgentSendResult {
   messageId?: string;
 }
 
+/**
+ * POST /api/internal/agent/handoff (bước 7) — chuyển hội thoại cho người. ZL CRM tạo Handoff (hạn SLA), giao người
+ * phụ trách khách (không có thì admin), đặt handledBy = human, phát thông báo. Khoá chống trùng: agentRunId.
+ */
+export const HANDOFF_REASONS = [
+  'customer_request', // khách đòi gặp người
+  'negative_sentiment', // bức xúc, cần gấp
+  'low_confidence', // không chắc khách muốn gì
+  'repeated_question', // AI đã trả lời mà khách hỏi lại cùng ý
+  'high_value_order', // đơn từ ngưỡng tiền phải người lo
+  'complaint', // khiếu nại, đòi hoàn tiền
+  'guardrail', // lớp kiểm tra chặn câu trả lời / model từ chối
+  'budget', // hết trần chi tiêu ngày
+  'ai_error', // model lỗi
+  'manual', // nhân viên / công cụ chuyển tay
+] as const;
+export type HandoffReason = (typeof HANDOFF_REASONS)[number];
+
+export const agentHandoffInputSchema = z.object({
+  conversationId: z.string().min(1),
+  /** Lượt AI dẫn tới chuyển người — gửi lại cùng lượt → "duplicate". */
+  agentRunId: z.uuid().optional(),
+  reason: z.enum(HANDOFF_REASONS),
+  /** Tóm tắt cho người nhận: lý do + khách muốn gì. */
+  summary: z.string().trim().min(1).max(1000),
+  fromAgent: z.string().min(1).max(64),
+});
+export type AgentHandoffInput = z.input<typeof agentHandoffInputSchema>;
+
+/**
+ * created: đã tạo · duplicate: lượt này đã chuyển rồi · already_open: hội thoại đang có chuyển người chưa xong
+ * (không tạo thêm, không báo thêm).
+ */
+export const AGENT_HANDOFF_STATUSES = ['created', 'duplicate', 'already_open'] as const;
+export interface AgentHandoffResult {
+  handoffId: string;
+  status: (typeof AGENT_HANDOFF_STATUSES)[number];
+  toUserId: string | null;
+  slaDueAt: string;
+}
+
+export function parseAgentHandoffInput(input: unknown): { ok: true; value: z.output<typeof agentHandoffInputSchema> } | { ok: false; error: string } {
+  const r = agentHandoffInputSchema.safeParse(input);
+  return r.success ? { ok: true, value: r.data } : { ok: false, error: z.prettifyError(r.error) };
+}
+
 export function parseAgentContext(input: unknown): { ok: true; value: AgentContext } | { ok: false; error: string } {
   const r = agentContextSchema.safeParse(input);
   return r.success ? { ok: true, value: r.data } : { ok: false, error: z.prettifyError(r.error) };

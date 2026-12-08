@@ -2,7 +2,10 @@
  * crm-client.ts — gọi API nội bộ của ZL CRM cho bộ AI (ADR 0004). Chỉ 127.0.0.1 + token nội bộ.
  * Ngữ cảnh được kiểm bằng schema gốc ở channel-sdk: ZL CRM trả sai hợp đồng → lỗi rõ ràng, không đoán.
  */
-import { AGENT_SEND_STATUSES, parseAgentContext, type AgentContext, type AgentRunInput, type AgentSendResult } from "@opc/channel-sdk/agent";
+import {
+  AGENT_HANDOFF_STATUSES, AGENT_SEND_STATUSES, parseAgentContext,
+  type AgentContext, type AgentHandoffInput, type AgentHandoffResult, type AgentRunInput, type AgentSendResult,
+} from "@opc/channel-sdk/agent";
 
 export class CrmError extends Error {
   constructor(readonly status: number, message: string, readonly retryable: boolean) {
@@ -17,6 +20,8 @@ export interface CrmApi {
   spentOnDay(orgId: string, day: string): Promise<number>;
   /** Bước 6: xin ZL CRM tự gửi một lượt (ZL CRM kiểm lại; không đủ điều kiện → tự đưa về thanh nháp). */
   sendRun(runId: string): Promise<AgentSendResult>;
+  /** Bước 7: chuyển hội thoại cho người (Handoff + giao người + handledBy=human). Gọi lại cùng lượt → duplicate. */
+  handoff(input: AgentHandoffInput): Promise<AgentHandoffResult>;
 }
 
 export interface CrmClientOptions {
@@ -69,6 +74,14 @@ export function createCrmClient(opts: CrmClientOptions): CrmApi {
       const r = json as Partial<AgentSendResult> | null;
       if (!r || !(AGENT_SEND_STATUSES as readonly unknown[]).includes(r.status)) throw new CrmError(502, "Kết quả tự gửi sai hợp đồng", false);
       return { runId, status: r.status!, ...(r.reason ? { reason: r.reason } : {}), ...(r.messageId ? { messageId: r.messageId } : {}) };
+    },
+    async handoff(input) {
+      const { json } = await call("POST", "/api/internal/agent/handoff", input);
+      const r = json as Partial<AgentHandoffResult> | null;
+      if (!r || typeof r.handoffId !== "string" || !(AGENT_HANDOFF_STATUSES as readonly unknown[]).includes(r.status)) {
+        throw new CrmError(502, "Kết quả chuyển người sai hợp đồng", false);
+      }
+      return { handoffId: r.handoffId, status: r.status!, toUserId: r.toUserId ?? null, slaDueAt: String(r.slaDueAt ?? "") };
     },
   };
 }

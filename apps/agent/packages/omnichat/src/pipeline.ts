@@ -2,17 +2,17 @@
  * pipeline.ts — MỘT lượt của bộ AI cho một hội thoại (GĐ3 bước 4):
  *   ngữ cảnh ZL CRM → kiểm trước → phân loại (Haiku) → chọn agent + skill → soạn (Opus) → lớp kiểm tra (bước 5) → ghi AgentRun.
  *
- * Chưa gửi gì ra kênh, chưa tạo Handoff: tự gửi (bước 6) và chuyển người thật sự (bước 7) cắm vào các chỗ đánh dấu.
+ * Bước 6: lượt được tự gửi → xin ZL CRM gửi. Bước 7: chuyển người / lớp kiểm tra chặn → xin ZL CRM tạo Handoff (ADR 0009).
  * Lớp kiểm tra đã quyết định "nháp hay được tự gửi" (ghi ở guardrailHits rule=delivery). Mọi lượt có gọi model đều ghi AgentRun.
  */
 import { createHash } from "node:crypto";
-import type { AgentContext, AgentRunInput, AgentSendStatus, GuardrailHit } from "@opc/channel-sdk/agent";
+import type { AgentContext, AgentHandoffResult, AgentRunInput, AgentSendStatus, GuardrailHit } from "@opc/channel-sdk/agent";
 import { DailyBudget, type ClaudeCallResult, type ClaudeChatApi } from "@dotaka/llm-gateway/claude-api";
 import { CLASSIFY_JSON_SCHEMA, parseClassification, ROUTER_RULES, type Classification } from "./classify.ts";
 import { CrmError, type CrmApi } from "./crm-client.ts";
-import { guard, type DeliveryMode } from "./guardrails.ts";
+import { amountsIn, guard, type DeliveryMode } from "./guardrails.ts";
 import { BASE_RULES, dynamicContext, precheck, toTurns } from "./prompt.ts";
-import { routeFor, type HandoffReason } from "./routes.ts";
+import { handoffSummary, routeFor, type HandoffReason } from "./routes.ts";
 import { DNA_SKILL, type SkillLibrary } from "./skills.ts";
 
 export interface TurnJob {
@@ -33,6 +33,22 @@ export interface TurnOutcome {
   delivery?: DeliveryMode;
   /** Bước 6: kết quả xin ZL CRM tự gửi (chỉ khi delivery = auto_send). "error" = ZL CRM từ chối yêu cầu. */
   send?: AgentSendStatus | "error";
+  /** Bước 7: kết quả xin ZL CRM chuyển người (lượt handoff, hoặc blocked). "error" = ZL CRM từ chối yêu cầu. */
+  handoff?: AgentHandoffResult["status"] | "error";
+}
+
+/** Ý định có đơn: số tiền khách tự nêu cũng tính vào giá trị đơn. */
+const ORDER_INTENTS = new Set(["mua", "chot_don"]);
+
+/** Giá trị đơn: lớn nhất giữa ước tính của bộ phân loại và số tiền trong tin khách từ sau tin AI/người cuối (khi đang mua/chốt). Thuần. */
+export function orderValueOf(ctx: AgentContext, cls: Classification): number {
+  let v = cls.orderValueVnd;
+  if (ORDER_INTENTS.has(cls.intent)) {
+    for (let i = ctx.messages.length - 1; i >= 0 && ctx.messages[i].direction === "inbound"; i--) {
+      for (const a of amountsIn(ctx.messages[i].text ?? "")) v = Math.max(v, a.vnd);
+    }
+  }
+  return v;
 }
 
 /** Một trần chi tiêu cho mỗi tổ chức; trần đọc lại từ ngữ cảnh mỗi lượt. */
@@ -165,10 +181,30 @@ export async function runTurn(job: TurnJob, deps: TurnDeps): Promise<TurnOutcome
   }
 
   const budget = deps.budgets.for(ctx.conversation.orgId, ctx.policy.dailyBudgetUsd);
-  const handoff = (agent: string, reason: HandoffReason, extra: Partial<AgentRunInput> = {}) => {
+  const lastInText = ctx.messages.find((m) => m.id === lastIn!.messageId)?.text;
+  // Bước 7: xin ZL CRM tạo Handoff (giao người, handledBy=human, thông báo). Chạy bóng / chưa ghi được lượt → không chuyển.
+  const escalate = async (out: TurnOutcome, agent: string, reason: HandoffReason, f: { orderVnd?: number; blockedBy?: string } = {}): Promise<TurnOutcome> => {
+    if (ctx.policy.shadowMode || out.recorded === "no") return out;
+    try {
+      const h = await deps.crm.handoff({
+        conversationId: ctx.conversation.id,
+        agentRunId: runId,
+        reason,
+        summary: handoffSummary(reason, cls, lastInText, f),
+        fromAgent: agent.slice(0, 64),
+      });
+      log(`[omnichat] ${ctx.conversation.id.slice(0, 8)} chuyển người (${reason}) → ${h.status}`);
+      return { ...out, handoff: h.status };
+    } catch (err) {
+      // ZL CRM tạm lỗi → chạy lại cả lượt (lượt trùng id → duplicate; Handoff trùng lượt → duplicate).
+      if (err instanceof CrmError && err.retryable) throw new RetryableTurnError(err.message);
+      log(`[omnichat] chuyển người lượt ${runId} bị từ chối: ${(err as Error).message}`);
+      return { ...out, handoff: "error" };
+    }
+  };
+  const handoff = async (agent: string, reason: HandoffReason, extra: Partial<AgentRunInput> = {}, f: { orderVnd?: number } = {}) => {
     acc.hits.push({ rule: "handoff", action: "block", detail: reason });
-    // Bước 7: tạo Handoff + đặt handledBy=human. Bước 4 chỉ ghi lượt.
-    return record("handoff", agent, extra, reason);
+    return escalate(await record("handoff", agent, extra, reason), agent, reason, f);
   };
 
   // 1. Phân loại
@@ -195,12 +231,17 @@ export async function runTurn(job: TurnJob, deps: TurnDeps): Promise<TurnOutcome
   }
 
   // 2. Chọn agent + skill
-  const route = routeFor(cls);
+  const orderVnd = orderValueOf(ctx, cls);
+  const route = routeFor(cls, {
+    aiAnsweredBefore: ctx.messages.some((m) => m.direction === "outbound" && m.origin === "ai"),
+    orderVnd,
+    orderVndLimit: ctx.policy.handoffOrderVnd,
+  });
   if (route.action === "skip") {
     acc.hits.push({ rule: "skip", action: "block", detail: route.reason });
     return record("skipped", route.agent, {}, route.reason);
   }
-  if (route.action === "handoff") return handoff(route.agent, route.reason);
+  if (route.action === "handoff") return handoff(route.agent, route.reason, {}, route.reason === "high_value_order" ? { orderVnd } : {});
 
   const dna = deps.skills.get(DNA_SKILL);
   const skillTexts = route.skills.map((s) => deps.skills.get(s)).filter((s): s is NonNullable<typeof s> => s !== null);
@@ -241,7 +282,11 @@ export async function runTurn(job: TurnJob, deps: TurnDeps): Promise<TurnOutcome
   });
   acc.hits.push(...g.hits);
   if (acc.hits.length > 50) acc.hits.splice(49, acc.hits.length - 49, { rule: "truncated", action: "allow", detail: "quá 50 mục" });
-  if (g.verdict === "block") return record("blocked", agent, { draftText: g.text.slice(0, 20_000) }, g.blockedBy, "draft");
+  if (g.verdict === "block") {
+    // Khách vẫn chờ câu trả lời → người lo (nháp bị chặn vẫn lưu ở lượt cho người xem).
+    const out = await record("blocked", agent, { draftText: g.text.slice(0, 20_000) }, g.blockedBy, "draft");
+    return escalate(out, agent, "guardrail", g.blockedBy ? { blockedBy: g.blockedBy } : {});
+  }
 
   // 5. Có tin khách mới trong lúc soạn → bỏ bản này; lượt sau (đã xếp hàng) soạn lại với đủ tin.
   const latest = await deps.latestInbound?.(ctx.conversation.id).catch(() => null);

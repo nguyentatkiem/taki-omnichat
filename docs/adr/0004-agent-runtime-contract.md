@@ -111,7 +111,10 @@ Diễn tập trên bản sao DB thật (483 hội thoại, 15.154 tin, 4.357 kh�
 - `POST /runs` nhận thêm `delivery?: 'draft' | 'auto_send'` (kết quả lớp kiểm tra). Lượt `drafted`, không chạy bóng, không xin tự gửi → ZL CRM đưa lên thanh nháp.
 - `POST /api/internal/agent/runs/:id/send` → `AgentSendResult { runId, status, reason?, messageId? }`, `status` ∈ `sent` · `unknown` · `drafted` · `failed` · `stale` · `duplicate`. Cùng ba lớp bảo vệ. **404** không có lượt; **409** lượt không có nháp / chạy bóng / thiếu tin kích hoạt (bộ AI không thử lại); 5xx thử lại. Gọi lại an toàn (`duplicate`).
 
-## 8. Để các bước sau
+## 8. Bước 7: chuyển người (08/12/2026) — chi tiết ở ADR 0009
 
-- `POST /api/internal/agent/handoff` (bước 7): ghi `handoffs`, đặt `handled_by = human`.
+`POST /api/internal/agent/handoff` `{ conversationId, agentRunId?, reason ∈ HANDOFF_REASONS, summary, fromAgent }` → `{ handoffId, status: created | duplicate | already_open, toUserId, slaDueAt }`. Cùng ba lớp bảo vệ. **404** không có hội thoại · **422** lượt không thuộc hội thoại · **409** lượt chạy bóng · 5xx thử lại.
+
+## 9. Để các bước sau
+
 - Nạp kho tri thức: bước 8. Trang Cài đặt AI (`agent_settings`, `agent_intent_policies`): bước 11.

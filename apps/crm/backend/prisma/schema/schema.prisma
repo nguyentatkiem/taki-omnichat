@@ -2784,7 +2784,7 @@ model Handoff {
   conversationId String    @map("conversation_id")
   agentRunId     String?   @map("agent_run_id")
   // customer_request | negative_sentiment | low_confidence | repeated_question | high_value_order |
-  // complaint | guardrail | budget | manual
+  // complaint | guardrail | budget | ai_error | manual (khớp HANDOFF_REASONS, GĐ3 bước 7)
   reason         String
   fromAgent      String    @map("from_agent")
   // Người nhận (soft FK users.id): người phụ trách khách, không có thì admin

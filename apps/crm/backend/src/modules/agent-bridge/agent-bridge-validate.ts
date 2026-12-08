@@ -379,3 +379,40 @@ export function validateRunInput(body: unknown): { ok: true; value: AgentRunInpu
     },
   };
 }
+
+// ── Bước 7: chuyển người (POST /api/internal/agent/handoff) — khớp agentHandoffInputSchema (test hợp đồng) ──
+
+export const HANDOFF_REASONS = [
+  'customer_request', 'negative_sentiment', 'low_confidence', 'repeated_question', 'high_value_order',
+  'complaint', 'guardrail', 'budget', 'ai_error', 'manual',
+] as const;
+export type HandoffReason = (typeof HANDOFF_REASONS)[number];
+
+export interface AgentHandoffInput {
+  conversationId: string;
+  agentRunId?: string;
+  reason: HandoffReason;
+  summary: string;
+  fromAgent: string;
+}
+
+export function validateHandoffInput(body: unknown): { ok: true; value: AgentHandoffInput } | { ok: false; error: string } {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return { ok: false, error: 'Thiếu nội dung yêu cầu' };
+  const b = body as Record<string, unknown>;
+  if (!isStr(b.conversationId) || !b.conversationId) return { ok: false, error: 'Thiếu conversationId' };
+  if (b.agentRunId !== undefined && (!isStr(b.agentRunId) || !UUID.test(b.agentRunId))) return { ok: false, error: 'agentRunId phải là uuid' };
+  if (!(HANDOFF_REASONS as readonly unknown[]).includes(b.reason)) return { ok: false, error: `reason phải là ${HANDOFF_REASONS.join(' | ')}` };
+  const summary = isStr(b.summary) ? b.summary.trim() : '';
+  if (!summary || summary.length > 1000) return { ok: false, error: 'summary phải là chuỗi 1–1000 ký tự' };
+  if (!isStr(b.fromAgent) || !b.fromAgent || b.fromAgent.length > 64) return { ok: false, error: 'fromAgent phải là chuỗi 1–64 ký tự' };
+  return {
+    ok: true,
+    value: {
+      conversationId: b.conversationId,
+      ...(isStr(b.agentRunId) ? { agentRunId: b.agentRunId } : {}),
+      reason: b.reason as HandoffReason,
+      summary,
+      fromAgent: b.fromAgent,
+    },
+  };
+}

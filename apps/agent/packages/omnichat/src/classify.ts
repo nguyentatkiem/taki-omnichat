@@ -26,13 +26,15 @@ export const SENTIMENT = ["tich_cuc", "trung_tinh", "tieu_cuc"] as const;
 export const CLASSIFY_JSON_SCHEMA = {
   type: "object",
   additionalProperties: false,
-  required: ["intent", "urgency", "sentiment", "wantsHuman", "asksIfBot", "confidence", "summary"],
+  required: ["intent", "urgency", "sentiment", "wantsHuman", "asksIfBot", "repeatedQuestion", "orderValueVnd", "confidence", "summary"],
   properties: {
     intent: { type: "string", enum: [...INTENTS] },
     urgency: { type: "string", enum: [...URGENCY] },
     sentiment: { type: "string", enum: [...SENTIMENT] },
     wantsHuman: { type: "boolean", description: "Khách đòi nói chuyện với người thật / nhân viên / tư vấn viên" },
     asksIfBot: { type: "boolean", description: "Khách hỏi thẳng đang nói chuyện với AI / bot / máy hay người" },
+    repeatedQuestion: { type: "boolean", description: "Khách hỏi lại đúng điều đã hỏi trước đó mà câu trả lời chưa giải quyết được" },
+    orderValueVnd: { type: "integer", description: "Giá trị đơn khách định mua/chốt (VND), tính từ hội thoại; 0 nếu không có hoặc không rõ" },
     confidence: { type: "number", description: "Độ chắc chắn về intent, từ 0 đến 1" },
     summary: { type: "string", description: "Tóm tắt khách muốn gì, tối đa 20 từ, không chép SĐT/email" },
   },
@@ -44,6 +46,9 @@ export const classificationSchema = z.object({
   sentiment: z.enum(SENTIMENT),
   wantsHuman: z.boolean(),
   asksIfBot: z.boolean(),
+  // Bước 7 — thiếu (model/bộ phân loại cũ) = false / 0
+  repeatedQuestion: z.boolean().optional().default(false),
+  orderValueVnd: z.number().optional().default(0).transform((v) => (Number.isFinite(v) && v > 0 ? Math.min(Math.round(v), 1e12) : 0)),
   confidence: z.number().transform((v) => (Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 0)),
   summary: z.string().transform((v) => v.trim().slice(0, 200)),
 });
@@ -76,6 +81,8 @@ urgency: gap (cần trả lời ngay: sắp hết hạn, đang chuyển khoản,
 sentiment: tich_cuc, trung_tinh, tieu_cuc.
 wantsHuman: true khi khách đòi gặp người thật, nhân viên, tư vấn viên, "cho gặp anh Kiểm", "gọi lại cho tôi".
 asksIfBot: true khi khách hỏi thẳng mình đang nói chuyện với AI, bot, máy, hay người thật.
+repeatedQuestion: true khi khách hỏi lại đúng điều đã hỏi ở tin trước (đã được trả lời) vì câu trả lời chưa giải quyết, chưa đúng ý, hoặc khách chưa hiểu. Hỏi điều mới, hỏi thêm chi tiết khác → false.
+orderValueVnd: tổng tiền khách định mua hoặc đã chốt (số lượng × giá nếu hội thoại có nêu), đơn vị đồng. Không có đơn hoặc không rõ giá → 0.
 confidence: 0–1, độ chắc chắn về intent.
 summary: khách muốn gì, tối đa 20 từ, không chép số điện thoại, email, số tài khoản.
 

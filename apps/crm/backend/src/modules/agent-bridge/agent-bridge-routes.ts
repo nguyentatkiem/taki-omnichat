@@ -5,6 +5,7 @@
  *   POST /api/internal/agent/runs                     body: lượt AI → { id, status: created | duplicate }
  *   GET  /api/internal/agent/spend?orgId=&day=        → { orgId, day, costUsd } tiền đã tiêu trong ngày VN (bước 4)
  *   POST /api/internal/agent/runs/:id/send            → tự gửi lượt AI (bước 6; kiểm lại mọi điều kiện, không đủ → thanh nháp)
+ *   POST /api/internal/agent/handoff                  → chuyển người (bước 7): Handoff + giao người + handledBy=human
  *
  * CHỈ cho bộ AI cùng máy — cùng 3 lớp bảo vệ với route nội bộ GĐ1–2:
  * token nội bộ (OPC_INTERNAL_TOKEN) · chỉ loopback · từ chối request đi qua proxy.
@@ -15,7 +16,8 @@ import type { Server } from 'socket.io';
 import { logger } from '../../shared/utils/logger.js';
 import { isDirectLoopback, tokenMatches } from '../channels/internal-send-routes.js';
 import { AgentBridgeError, createAgentRun, loadAgentContext, spentOnDay } from './agent-bridge.js';
-import { validateRunInput } from './agent-bridge-validate.js';
+import { validateHandoffInput, validateRunInput } from './agent-bridge-validate.js';
+import { createHandoff } from './agent-handoff.js';
 import { draftRunToBar, sendAgentRun } from './agent-send.js';
 
 function guard(request: FastifyRequest, reply: FastifyReply): boolean {
@@ -86,6 +88,18 @@ export async function agentBridgeRoutes(app: FastifyInstance): Promise<void> {
       return { orgId, day, costUsd: await spentOnDay(orgId, day) };
     } catch (err) {
       return fail(reply, err, 'đọc chi tiêu AI');
+    }
+  });
+
+  app.post('/api/internal/agent/handoff', { bodyLimit: 32 * 1024 }, async (request, reply) => {
+    if (!guard(request, reply)) return reply;
+    const parsed = validateHandoffInput(request.body);
+    if (!parsed.ok) return reply.status(400).send({ error: parsed.error });
+    try {
+      const result = await createHandoff(parsed.value, { emit });
+      return reply.status(result.status === 'created' ? 201 : 200).send(result);
+    } catch (err) {
+      return fail(reply, err, 'chuyển người');
     }
   });
 }

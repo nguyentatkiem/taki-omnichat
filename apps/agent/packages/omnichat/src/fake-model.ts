@@ -32,6 +32,8 @@ export function fakeClassify(text: string) {
     sentiment: intent === "khieu_nai" ? "tieu_cuc" : "trung_tinh",
     wantsHuman: has("gặp nhân viên", "người thật", "tư vấn viên gọi"),
     asksIfBot: has("có phải bot", "là ai vậy", "là máy", "có phải ai"),
+    repeatedQuestion: has("hỏi lại", "vẫn chưa hiểu", "nãy hỏi rồi"),
+    orderValueVnd: 0,
     confidence: intent === "khac" ? 0.5 : 0.9,
     summary: `Khách: ${intent}`,
   };
