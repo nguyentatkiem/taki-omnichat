@@ -272,4 +272,12 @@ html[data-theme="dark"] .ai-bar { box-shadow: 0 0 24px rgba(124, 58, 237, 0.28),
   background: #fdecea; border-radius: 6px;
   padding: 6px 9px; margin: 6px 0 0;
 }
+
+/* Màn hẹp (điện thoại, ảnh B7): bỏ phím tắt và nhãn phụ, giữ Gửi · Sửa · Bỏ to dễ bấm */
+@media (max-width: 600px) {
+  .ai-intent, .ai-send kbd, .ai-src, .ar-note { display: none; }
+  .ai-head { flex-wrap: wrap; row-gap: 4px; }
+  .ai-why { font-size: 12px; }
+  .ai-actions button { min-height: 40px; }
+}
 </style>

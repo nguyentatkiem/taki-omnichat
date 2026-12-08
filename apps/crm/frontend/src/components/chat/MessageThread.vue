@@ -5,7 +5,7 @@
 <template>
   <div
     class="message-thread"
-    :class="{ 'drag-over': isDraggingFiles }"
+    :class="{ 'drag-over': isDraggingFiles, 'is-mobile': mobile }"
     @dragenter="onDragEnter"
     @dragover="onDragOver"
     @dragleave="onDragLeave"
@@ -28,6 +28,9 @@
 
       <!-- ════════ Đầu khung chat (ảnh B1): avatar + huy hiệu kênh · tên · kênh + hồ sơ đã gộp · phụ trách · AI · ⋯ ════════ -->
       <header class="chat-header">
+        <button v-if="mobile" class="icon-btn ch-back" aria-label="Quay lại danh sách hội thoại" @click="$emit('back')">
+          <v-icon size="24">mdi-chevron-left</v-icon>
+        </button>
         <Avatar
           :src="headerAvatarSrc"
           :name="headerName"
@@ -37,7 +40,7 @@
           :gradient-seed="conversation.id"
         />
 
-        <div class="ch-info">
+        <div class="ch-info" :role="mobile ? 'button' : undefined" :tabindex="mobile ? 0 : undefined" @click="mobile && $emit('toggle-contact-panel')" @keydown.enter="mobile && $emit('toggle-contact-panel')">
           <div class="ch-row-1">
             <div class="ch-name" :title="headerName">{{ headerName }}</div>
             <v-menu v-if="conversation.externalThreadId && conversation.zaloAccount" :close-on-content-click="false" location="bottom start">
@@ -212,7 +215,7 @@
               <v-divider />
               <v-list-item
                 :prepend-icon="showContactPanel ? 'mdi-dock-right' : 'mdi-dock-right'"
-                :title="showContactPanel ? 'Ẩn cột Khách 360' : 'Hiện cột Khách 360'"
+                :title="mobile ? 'Hồ sơ khách' : showContactPanel ? 'Ẩn cột Khách 360' : 'Hiện cột Khách 360'"
                 @click="$emit('toggle-contact-panel')"
               />
             </v-list>
@@ -747,6 +750,8 @@ const props = defineProps<{
   replyingTo?: Message | null;
   editingMessage?: Message | null;
   typingUsers?: { userId: string; userName: string }[];
+  /** Màn điện thoại (ảnh B7): nút quay lại, đầu khung gọn, chạm tên khách mở Hồ sơ khách. */
+  mobile?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -766,6 +771,7 @@ const emit = defineEmits<{
   'typing': [];
   'refresh-thread': [];
   'care-status-changed': [value: string];
+  back: [];
 }>();
 
 const toast = useToast();
@@ -2241,6 +2247,25 @@ html[data-theme="dark"] .channel-window-banner { color: #FCD34D; }
   flex-direction: column;
   color: var(--smax-grey-700);
 }
+
+/* ════════ Màn điện thoại (ảnh B7): đầu khung gọn ════════ */
+.message-thread.is-mobile .ch-back { margin-left: -6px; flex-shrink: 0; }
+.message-thread.is-mobile .ch-info { cursor: pointer; }
+.message-thread.is-mobile .zlbl-trigger,
+.message-thread.is-mobile .ch-merged,
+.message-thread.is-mobile .ch-counts,
+.message-thread.is-mobile .last-online,
+.message-thread.is-mobile .friend-hover-group,
+.message-thread.is-mobile .btn-action,
+.message-thread.is-mobile .ch-assignee { display: none !important; }
+.message-thread.is-mobile .chat-header { flex-wrap: wrap; row-gap: 8px; }
+.message-thread.is-mobile .ch-info { flex: 1 1 0; min-width: 0; }
+.message-thread.is-mobile .ch-actions { order: 3; flex-basis: 100%; flex-wrap: wrap; justify-content: flex-end; }
+/* Ô nhập: dòng chữ chiếm cả hàng, công cụ + nút gửi ở hàng dưới (ảnh B7) */
+.message-thread.is-mobile .input-row { flex-wrap: wrap; row-gap: 6px; }
+.message-thread.is-mobile .input-row .editor-wrap { order: -1; flex: 1 1 100%; }
+.message-thread.is-mobile .input-row .nick-avatar-halo { display: none; }
+.message-thread.is-mobile .input-row .ai-compose-btn { margin-left: auto; }
 
 /* ════════ Chat header (2-row layout) ════════ */
 .chat-header {

@@ -1,9 +1,9 @@
 <!-- Đã sửa bởi TAKI Academy — 08/12/2026 — GĐ3 bước 11: bật tab "Trợ lý AI" ở cột phải khi tổ chức đã cài AI. -->
 <!-- Đã sửa bởi TAKI Academy — 08/12/2026 — GĐ3 bước 10: 3 tab AI đang xử lý · Cần người (đếm, ghim việc chuyển người lên đầu) · Xong; làm mới theo sự kiện AI; giữ khung chat khi hội thoại rời tab. -->
 <!-- Đã sửa bởi TAKI Academy — 07/12/2026 — GĐ2: đổi chip kênh thì tải lại danh sách ngay; gửi tin lỗi thì báo (trước đây im lặng). -->
+<!-- Đã sửa bởi TAKI Academy — 09/12/2026 — Lô 4b: màn điện thoại (ảnh B7) dùng chung màn này: danh sách HOẶC khung chat, Hồ sơ khách là tấm trượt từ dưới; tin gửi lúc mất mạng xếp hàng tự gửi lại. -->
 <template>
-  <MobileChatView v-if="isMobile" />
-  <div v-else class="smax-chat-grid">
+  <div class="smax-chat-grid" :class="{ 'is-mobile': isMobile, 'has-thread': isMobile && !!threadConv }">
     <!-- COL 1: danh sách hội thoại (ảnh B1). Bộ lọc phụ (nick, tag, sale, thời gian…) gom vào nút "Bộ lọc". -->
     <div class="smax-conv-col">
       <ConversationList
@@ -77,7 +77,7 @@
     <!-- COL 3: message thread (giữ nguyên — handles header/messages/input bên trong) -->
     <MessageThread
       :conversation="threadConv"
-      :messages="messages"
+      :messages="threadMessages"
       :loading="loadingMsgs"
       :sending="sendingMsg"
       :ai-suggestion="aiSuggestion"
@@ -88,7 +88,9 @@
       :editing-message="editingMessage"
       :typing-users="currentTypers"
       :show-contact-panel="showContactPanel"
+      :mobile="isMobile"
       class="smax-msg-col"
+      @back="onBack"
       @send="onSend"
       @ask-ai="generateAiSuggestion"
       @toggle-contact-panel="showContactPanel = !showContactPanel"
@@ -117,6 +119,7 @@
     />
 
     <!-- COL 3: Khách 360 & Trợ lý AI (ảnh B1). "Hồ sơ đầy đủ" mở lại panel CRM cũ (sửa hồ sơ, tag, ghi chú…). -->
+    <div v-if="isMobile && showContactPanel && threadConv" class="sheet-scrim" aria-hidden="true" @click="showContactPanel = false"></div>
     <template v-if="showContactPanel && threadConv">
       <ChatContactPanel
         v-if="panelMode === 'full' && threadConv.contact"
@@ -167,7 +170,7 @@ import { useAuthStore } from '@/stores/auth';
 import { usePrivacyStore } from '@/stores/privacy';
 import { useChatOperations } from '@/composables/use-chat-operations';
 import { useZaloAccounts } from '@/composables/use-zalo-accounts';
-import MobileChatView from '@/views/MobileChatView.vue';
+import { useOfflineQueue } from '@/composables/use-offline-queue';
 import AiHandlingTabs from '@/components/chat/ai/AiHandlingTabs.vue'; // GĐ3 bước 10
 import { onAiEvent, useAiHandling } from '@/composables/use-ai-handling'; // GĐ3 bước 10
 import type { Conversation } from '@/composables/use-chat';
@@ -182,7 +185,7 @@ const {
   loadingConvs, loadingMsgs, sendingMsg, searchQuery, accountFilter, extraFilters,
   aiSuggestion, aiSuggestionLoading, aiSuggestionError,
   aiSummary, aiSummaryLoading, aiSentiment, aiSentimentLoading,
-  fetchConversations, fetchAiConfig, fetchMessages, selectConversation, sendMessage,
+  fetchConversations, fetchAiConfig, fetchMessages, selectConversation, sendMessage, sendMessageTo,
   generateAiSuggestion, generateAiSummary, generateAiSentiment,
   initSocket, destroySocket, getSocket,
   typingConvIds,
@@ -375,7 +378,25 @@ async function onRemoveReaction(msgId: string, reaction: string) {
 const toast = useToast();
 
 /** GĐ2: gửi tin — báo lỗi thay vì im lặng (kênh mới: cửa sổ 24h, Gateway lỗi…; Zalo: nick mất kết nối…). */
+// Mất mạng (hay gặp trên điện thoại): tin chữ xếp hàng, hiện mờ trong khung chat, có mạng lại thì tự gửi.
+const { pendingMessages, enqueue, flush } = useOfflineQueue();
+const threadMessages = computed(() => {
+  const pending = pendingMessages.value
+    .filter((p) => p.conversationId === selectedConvId.value)
+    .map((p) => ({
+      id: p.id, content: p.content, contentType: 'text', senderType: 'self', senderName: null, sentAt: p.createdAt,
+      isDeleted: false, zaloMsgId: null, albumKey: null, albumIndex: null, albumTotal: null, _pending: true,
+    }));
+  return pending.length ? [...messages.value, ...(pending as unknown as typeof messages.value)] : messages.value;
+});
+function onOnline() { flush(sendMessageTo); }
+
 async function onSend(content: string, replyMessageId?: string | null, styles?: Array<{ st: string; start: number; len: number }>) {
+  if (selectedConvId.value && typeof navigator !== 'undefined' && !navigator.onLine) {
+    enqueue(selectedConvId.value, content);
+    toast.push('Đang mất mạng: tin sẽ tự gửi khi có mạng lại', 'warning', 4000);
+    return;
+  }
   try {
     const m = await sendMessage(content, replyMessageId, styles);
     if (m?.sendStatus === 'failed') toast.push(`Gửi lỗi: ${m.sendError || 'kênh từ chối'}`, 'error', 5000);
@@ -460,8 +481,15 @@ async function onComposeOpened(conversationId: string) {
   router.push({ name: 'Chat', params: { convId: conversationId } });
 }
 
-// Auto-show panel khi chọn conv có contact
-const showContactPanel = ref(true);
+// Máy tính: cột Khách 360 hiện sẵn. Điện thoại: Hồ sơ khách là tấm trượt, chạm tên khách mới mở.
+const showContactPanel = ref(!isMobile.value);
+watch(isMobile, (m) => { showContactPanel.value = !m; });
+
+/** Điện thoại: nút quay lại → về danh sách. */
+function onBack() {
+  showContactPanel.value = false;
+  router.push({ name: 'Chat' });
+}
 /** Cột 3: '360' = Khách 360 gọn (mặc định, ảnh B1) · 'full' = panel CRM đầy đủ. */
 const panelMode = ref<'360' | 'full'>('360');
 
@@ -482,6 +510,8 @@ watch(
   (id) => {
     if (typeof id === 'string' && id && id !== selectedConvId.value) {
       selectConversation(id);
+    } else if (!id && isMobile.value) {
+      selectedConvId.value = null; // điện thoại: không còn id trên URL = quay về danh sách
     }
   },
   { immediate: false },
@@ -511,7 +541,7 @@ function onLabelsSynced() {
 }
 
 onMounted(async () => {
-  if (!isMobile.value) {
+  {
     await fetchZaloAccounts();
     fetchConversations();
     refreshHandlingCounts(); // GĐ3 bước 10
@@ -524,15 +554,15 @@ onMounted(async () => {
       selectConversation(initId);
     }
     window.addEventListener('zalo-labels-synced', onLabelsSynced);
+    window.addEventListener('online', onOnline);
   }
 });
 onUnmounted(() => {
   offAiEvents(); // GĐ3 bước 10
   if (aiRefreshTimer) clearTimeout(aiRefreshTimer);
-  if (!isMobile.value) {
-    destroySocket();
-    window.removeEventListener('zalo-labels-synced', onLabelsSynced);
-  }
+  destroySocket();
+  window.removeEventListener('zalo-labels-synced', onLabelsSynced);
+  window.removeEventListener('online', onOnline);
 });
 
 let searchTimeout: ReturnType<typeof setTimeout>;
@@ -603,6 +633,31 @@ watch(searchQuery, () => {
   overflow: hidden;
 }
 .cv-filter-sidebar { flex: 1; min-height: 320px; }
+
+/* ════════ Điện thoại (ảnh B7): một màn một lúc ════════ */
+.smax-chat-grid.is-mobile,
+.smax-chat-grid.is-mobile:not(:has(.smax-info-col)) {
+  display: block; position: relative;
+  height: calc(100dvh - var(--omni-mobile-chrome, 120px));
+}
+.smax-chat-grid.is-mobile .smax-conv-col { border-right: 0; }
+.smax-chat-grid.is-mobile .smax-msg-col { display: none; }
+.smax-chat-grid.is-mobile.has-thread .smax-conv-col { display: none; }
+.smax-chat-grid.is-mobile.has-thread .smax-msg-col { display: flex; }
+.smax-chat-grid.is-mobile .smax-info-col {
+  display: block; position: fixed; left: 0; right: 0; bottom: 0; z-index: 210;
+  height: min(82dvh, 720px); border-left: 0; overflow-y: auto;
+  border-radius: 20px 20px 0 0; box-shadow: 0 -12px 32px rgba(15, 23, 42, .18);
+  padding-bottom: env(safe-area-inset-bottom);
+  animation: sheet-up .22s ease-out;
+}
+.smax-chat-grid.is-mobile .smax-info-col::before {
+  content: ''; display: block; width: 40px; height: 4px; border-radius: 2px; background: var(--omni-border);
+  margin: 8px auto 0;
+}
+.sheet-scrim { position: fixed; inset: 0; z-index: 205; background: rgba(15, 23, 42, .45); }
+@keyframes sheet-up { from { transform: translateY(40px); opacity: .4; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .smax-chat-grid.is-mobile .smax-info-col { animation: none; } }
 
 /* Màn hẹp: bỏ cột Khách 360, chỉ còn danh sách + khung chat */
 @media (max-width: 1280px) {
