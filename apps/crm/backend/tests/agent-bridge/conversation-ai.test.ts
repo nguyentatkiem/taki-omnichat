@@ -19,7 +19,7 @@ vi.mock('../../src/modules/auth/auth-middleware.js', () => ({
 }));
 
 const {
-  aiStateOf, aiRowStates, handlingFilter, tabOf, rowInputOf, runDetailOf, setHandling, conversationAi, agentRunDetail, flagAgentRun,
+  aiStateOf, aiRowStates, guardChecklistOf, handlingFilter, tabOf, rowInputOf, runDetailOf, setHandling, conversationAi, agentRunDetail, flagAgentRun,
   COMPOSING_WINDOW_MS,
 } = await import('../../src/modules/agent-bridge/conversation-ai.js');
 const { conversationAiRoutes } = await import('../../src/modules/agent-bridge/conversation-ai-routes.js');
@@ -264,6 +264,21 @@ describe('conversationAi — đầu khung chat', () => {
 });
 
 describe('ngăn "Vì sao AI trả lời vậy"', () => {
+  it('guardChecklistOf: lượt qua lớp kiểm tra → đủ mục, mục bị chặn = fail, bị sửa = fixed; chưa kiểm tra → rỗng', () => {
+    expect(guardChecklistOf([])).toEqual([]);
+    expect(guardChecklistOf([{ rule: 'knowledge', action: 'allow', detail: 'auto:2' }])).toEqual([]);
+    const ok = guardChecklistOf([{ rule: 'delivery', action: 'allow', detail: 'auto_send' }]);
+    expect(ok).toHaveLength(7);
+    expect(ok.every((c) => c.state === 'ok')).toBe(true);
+    const mixed = guardChecklistOf([
+      { rule: 'price_mismatch', action: 'block', detail: 'giá "3tr" không khớp' },
+      { rule: 'ai_identity', action: 'rewrite', detail: 'thêm câu nhận là AI' },
+    ]);
+    expect(mixed.find((c) => c.key === 'price')).toMatchObject({ state: 'fail', detail: 'giá "3tr" không khớp' });
+    expect(mixed.find((c) => c.key === 'honest')).toMatchObject({ state: 'fixed' });
+    expect(mixed.find((c) => c.key === 'links')).toMatchObject({ state: 'ok', detail: '' });
+  });
+
   it('runDetailOf: bước, nguồn, kiểm duyệt, công cụ, lý do để nháp, tiền chỉ cho admin', () => {
     const d = runDetailOf(RUN_ROW, { showCost: false });
     expect(d).toMatchObject({

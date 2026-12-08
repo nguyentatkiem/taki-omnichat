@@ -322,6 +322,38 @@ export const GUARD_VI: Record<string, string> = {
   tools: 'Công cụ', handoff: 'Chuyển người', model: 'Gọi model', skip: 'Bỏ qua', delivery: 'Cách gửi', truncated: 'Rút gọn',
 };
 
+/**
+ * Danh sách kiểm duyệt cho người đọc (ảnh B4): mỗi mục gom các luật lớp kiểm tra của não AI (apps/brain guardrails.ts)
+ * luôn chạy trên mọi bản soạn. Lượt có mục "delivery" là lượt đã qua lớp kiểm tra → mục nào không có luật bị chặn = đạt.
+ */
+export const GUARD_CHECKLIST: Array<{ key: string; label: string; rules: string[] }> = [
+  { key: 'price', label: 'Giá và khuyến mãi khớp tài liệu', rules: ['price_mismatch', 'discount_not_in_docs'] },
+  { key: 'facts', label: 'Số liệu, email có trong tài liệu', rules: ['number_not_in_docs', 'email_not_in_docs'] },
+  { key: 'privacy', label: 'Không lộ dữ liệu cá nhân hay hướng dẫn nội bộ', rules: ['masked_echo', 'secret_request', 'prompt_leak'] },
+  { key: 'links', label: 'Chỉ dùng link được phép', rules: ['link_not_allowed'] },
+  { key: 'phrases', label: 'Không dùng cụm từ bị cấm', rules: ['banned_phrase'] },
+  { key: 'honest', label: 'Trung thực là trợ lý AI', rules: ['ai_identity'] },
+  { key: 'shape', label: 'Không trùng câu cũ, độ dài hợp kênh', rules: ['repeat', 'length', 'empty'] },
+];
+
+/** Lượt AI → danh sách kiểm duyệt có trạng thái từng mục; lượt chưa qua lớp kiểm tra → []. Thuần. */
+export function guardChecklistOf(hits: Array<Record<string, unknown>>) {
+  const s = (v: unknown) => (typeof v === 'string' ? v : '');
+  const ran = hits.some((h) => s(h.rule) === 'delivery') || hits.some((h) => GUARD_CHECKLIST.some((c) => c.rules.includes(s(h.rule))));
+  if (!ran) return [];
+  return GUARD_CHECKLIST.map((c) => {
+    const mine = hits.filter((h) => c.rules.includes(s(h.rule)));
+    const blocked = mine.find((h) => s(h.action) === 'block');
+    const fixed = mine.find((h) => s(h.action) === 'rewrite');
+    return {
+      key: c.key,
+      label: c.label,
+      state: blocked ? ('fail' as const) : fixed ? ('fixed' as const) : ('ok' as const),
+      detail: blocked ? s(blocked.detail) : fixed ? s(fixed.detail) : '',
+    };
+  });
+}
+
 export const TOOL_VI: Record<string, string> = {
   customer_profile: 'Xem hồ sơ khách', search_knowledge: 'Tra kho tri thức', lookup_orders: 'Tra đơn Pancake',
   set_status: 'Đổi trạng thái khách', add_tags: 'Gắn tag', create_appointment: 'Đặt lịch hẹn', draft_order: 'Soạn đơn nháp',
@@ -337,7 +369,7 @@ export function kbText(detail: string | null, sourceCount: number): string {
   if (detail === null) return 'Không tra';
   if (detail === 'error') return 'Kho tri thức lỗi';
   const chunks = Number(detail.split(':')[1]);
-  const found = Number.isFinite(chunks) ? `${chunks} đoạn liên quan` : 'Đã tra';
+  const found = !Number.isFinite(chunks) ? 'Đã tra' : chunks === 0 ? 'Không có đoạn liên quan' : `${chunks} đoạn liên quan`;
   return sourceCount ? `${found} · dùng ${sourceCount} tài liệu` : found;
 }
 
@@ -389,6 +421,7 @@ export function runDetailOf(run: {
     },
     sources,
     checks,
+    checklist: guardChecklistOf(hits),
     deliveryReasons: reasons.map((r) => REASON_VI[r] ?? r),
     tools: arr(run.toolsCalled).map((t) => ({
       name: str(t.name), label: TOOL_VI[str(t.name)] ?? str(t.name), status: str(t.status),

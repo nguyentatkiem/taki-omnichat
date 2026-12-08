@@ -64,6 +64,8 @@ export interface AgentRunDetail {
   steps: Record<'classify' | 'knowledge' | 'compose' | 'guard', { done: boolean; text: string }>;
   sources: Array<{ docId: string; title: string }>;
   checks: Array<{ rule: string; action: string; label: string; detail: string }>;
+  /** Danh sách kiểm duyệt (ảnh B4); [] nếu lượt chưa qua lớp kiểm tra. */
+  checklist?: Array<{ key: string; label: string; state: 'ok' | 'fixed' | 'fail'; detail: string }>;
   deliveryReasons: string[];
   tools: Array<{ name: string; label: string; status: string; statusText: string; detail: string; ok: boolean }>;
   rationale: string;

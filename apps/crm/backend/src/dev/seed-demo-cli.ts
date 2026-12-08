@@ -231,7 +231,7 @@ async function main() {
             id: runId, orgId, conversationId: conv.id, messageId: lastInboundId, agent: 'sales:lead-qualifier-taki', intent: 'chao_hoi',
             confidence: 0.9, model: 'claude-sonnet-5-5', promptTokens: 980, completionTokens: 60, latencyMs: 1500,
             draftText: m.text, finalText: m.text, status: 'sent', reviewedBy: 'ai:auto', reviewedAt: m.at, createdAt: m.at,
-            guardrailHits: [{ rule: 'knowledge', action: 'allow', detail: 'auto:2:hits=2' }, { rule: 'delivery', action: 'allow', detail: 'auto_send' }],
+            guardrailHits: [{ rule: 'knowledge', action: 'allow', detail: 'auto:0:hits=0' }, { rule: 'delivery', action: 'allow', detail: 'auto_send' }],
           },
         });
       }
