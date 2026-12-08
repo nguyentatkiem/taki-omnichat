@@ -6,7 +6,7 @@
 import type { Prisma } from '@prisma/client';
 
 /** Giá trị `channel` nhận từ chip lọc. 'zalo' = mọi hội thoại có nick Zalo. */
-export const CHANNEL_FILTERS = ['zalo', 'webchat', 'messenger', 'instagram', 'whatsapp', 'telegram', 'email'] as const;
+export const CHANNEL_FILTERS = ['zalo', 'webchat', 'messenger', 'instagram', 'whatsapp', 'telegram', 'email', 'tiktok_shop', 'shopee', 'lazada'] as const;
 
 /** Thay cho `zaloAccount: { archivedAt: null }` cũ: nick Zalo chưa lưu trữ, HOẶC hội thoại kênh ngoài Zalo. */
 export function visibleConversations(): Prisma.ConversationWhereInput {

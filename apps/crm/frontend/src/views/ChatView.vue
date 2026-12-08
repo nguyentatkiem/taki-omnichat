@@ -4,22 +4,7 @@
 <template>
   <MobileChatView v-if="isMobile" />
   <div v-else class="smax-chat-grid">
-    <!-- COL 1: NEW Filter Sidebar (Phase 6+ Inbox Triage) -->
-    <ConversationFilterSidebar
-      :filters="inboxFilters"
-      :workspace-name="workspaceName"
-      :current-user-name="currentUserName"
-      :current-user-id="currentUserId"
-      :all-accounts-count="zaloAccounts?.length || 0"
-      :total-unread="totalUnreadCount"
-      :current-account-id="accountFilter"
-      :current-account="currentAccount"
-      @manage-folders="showFolderManagePopup = true"
-      @clear-account-filter="onFilterAccount(null)"
-    />
-
-    <!-- COL 2: conversation list — FilterBar render INSIDE via named slot
-         giữa CRM tag bar và conv list (đúng order user yêu cầu) -->
+    <!-- COL 1: danh sách hội thoại (ảnh B1). Bộ lọc phụ (nick, tag, sale, thời gian…) gom vào nút "Bộ lọc". -->
     <div class="smax-conv-col">
       <ConversationList
         :conversations="listConversations"
@@ -36,6 +21,12 @@
         @compose-opened="onComposeOpened"
       >
         <template #filters>
+          <ConversationFilterBar
+            part="channels"
+            :filters="inboxFilters"
+            :total-count="conversations.length"
+            :counts="conversationCounts"
+          />
           <!-- GĐ3 bước 10: AI đang xử lý · Cần người · Xong (ảnh B1, B3) -->
           <AiHandlingTabs
             v-if="handlingCounts && (handlingCounts.configured || handlingCounts.human > 0 || inboxFilters.state.handling)"
@@ -43,11 +34,42 @@
             :counts="handlingCounts"
             @update:model-value="inboxFilters.setHandling"
           />
-          <ConversationFilterBar
-            :filters="inboxFilters"
-            :total-count="conversations.length"
-            :counts="conversationCounts"
-          />
+          <div class="cv-tools">
+            <span class="cv-count">
+              {{ conversations.length }} hội thoại<template v-if="conversationCounts.unread"> · <b>{{ conversationCounts.unread }} chưa đọc</b></template>
+            </span>
+            <v-menu v-model="filterMenuOpen" :close-on-content-click="false" location="bottom end" offset="6">
+              <template #activator="{ props: act }">
+                <button class="cv-filter-btn" :class="{ on: activeFilterCount > 0 }" v-bind="act" aria-label="Bộ lọc nâng cao">
+                  <v-icon size="16">mdi-tune-variant</v-icon>
+                  Bộ lọc
+                  <span v-if="activeFilterCount" class="cv-filter-badge">{{ activeFilterCount }}</span>
+                </button>
+              </template>
+              <div class="cv-filter-panel">
+                <ConversationFilterBar
+                  part="more"
+                  :filters="inboxFilters"
+                  :total-count="conversations.length"
+                  :counts="conversationCounts"
+                />
+                <ConversationFilterSidebar
+                  embedded
+                  class="cv-filter-sidebar"
+                  :filters="inboxFilters"
+                  :workspace-name="workspaceName"
+                  :current-user-name="currentUserName"
+                  :current-user-id="currentUserId"
+                  :all-accounts-count="zaloAccounts?.length || 0"
+                  :total-unread="totalUnreadCount"
+                  :current-account-id="accountFilter"
+                  :current-account="currentAccount"
+                  @manage-folders="showFolderManagePopup = true; filterMenuOpen = false"
+                  @clear-account-filter="onFilterAccount(null)"
+                />
+              </div>
+            </v-menu>
+          </div>
         </template>
       </ConversationList>
     </div>
@@ -186,6 +208,18 @@ const workspaceName = computed(() => authStore.user?.fullName?.split(' ')[0] || 
 const currentUserName = computed(() => authStore.user?.fullName || 'Tôi');
 const currentUserId = computed(() => authStore.user?.id || '');
 const showFolderManagePopup = ref(false);
+const filterMenuOpen = ref(false);
+
+/** Số bộ lọc phụ đang bật (hiện trên nút "Bộ lọc" để người dùng biết danh sách đang bị lọc). */
+const activeFilterCount = computed(() => {
+  const st = inboxFilters.state;
+  let n = st.quickPills.size + st.tagsZalo.length + st.tagsCrm.length;
+  if (st.saleAssigneeId) n++;
+  if (st.folderId) n++;
+  if (accountFilter.value) n++;
+  if (st.activeTab !== 'personal') n++;
+  return n;
+});
 
 const totalUnreadCount = computed(() =>
   conversations.value.reduce((sum, c) => sum + ((c as any).unreadCount || 0), 0)
@@ -495,32 +529,16 @@ watch(searchQuery, () => {
 </script>
 
 <style scoped>
-/* ════════ Responsive chat layout — adaptive 4 tier + filter collapse ════════
-   Filter rail có 2 mode: expanded (default tier width) hoặc collapsed (56px).
-   Collapse state qua :has(.filter-rail.collapsed) — auto sync khi FilterRail
-   toggle localStorage. Grid template column 1 thay đổi theo. */
+/* ════════ Màn chat 3 cột (ảnh B1): hội thoại 340px · khung chat · Khách 360 320px ════════ */
 .smax-chat-grid {
   display: grid;
-  grid-template-columns: 290px 380px 1fr 350px;
-  height: calc(100vh - var(--smax-topnav-h, 52px));
+  grid-template-columns: var(--omni-col-list) minmax(0, 1fr) var(--omni-col-side);
+  height: calc(100vh - var(--omni-topbar-h));
   overflow: hidden;
-  background: var(--smax-grey-100);
+  background: var(--omni-bg);
 }
-
-/* Khi info-panel đóng, col 4 collapse → grid auto-adjust */
-.smax-chat-grid:has(.smax-info-col:not(:empty)) { /* presence query placeholder */ }
 .smax-chat-grid:not(:has(.smax-info-col)) {
-  grid-template-columns: 290px 380px 1fr;
-}
-/* Khi filter rail collapsed → col 1 = 56px (cả new sidebar lẫn legacy) */
-.smax-chat-grid:has(.filter-rail.collapsed),
-.smax-chat-grid:has(.filter-sidebar.collapsed) {
-  grid-template-columns: 56px 380px 1fr 350px;
-}
-.smax-chat-grid:has(.filter-rail.collapsed):not(:has(.smax-info-col)),
-  .smax-chat-grid:has(.filter-sidebar.collapsed):not(:has(.smax-info-col)),
-.smax-chat-grid:has(.filter-sidebar.collapsed):not(:has(.smax-info-col)) {
-  grid-template-columns: 56px 380px 1fr;
+  grid-template-columns: var(--omni-col-list) minmax(0, 1fr);
 }
 
 .smax-conv-col,
@@ -530,58 +548,56 @@ watch(searchQuery, () => {
   height: 100%;
   overflow: hidden;
 }
-
 .smax-conv-col {
-  border-right: 1px solid var(--smax-grey-200);
-  background: var(--smax-bg);
+  border-right: 1px solid var(--omni-border);
+  background: var(--omni-surface);
 }
+.smax-msg-col { background: var(--omni-bg); }
+.smax-info-col { border-left: 1px solid var(--omni-border); background: var(--omni-surface); }
 
-.smax-msg-col {
-  background: var(--smax-grey-100);
+/* Hàng "N hội thoại · Bộ lọc" */
+.cv-tools {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 2px 16px 10px;
+  border-bottom: 1px solid var(--omni-border);
 }
+.cv-count { font-size: 12px; color: var(--omni-text-3); }
+.cv-count b { color: var(--omni-danger); font-weight: 600; }
+.cv-filter-btn {
+  display: inline-flex; align-items: center; gap: 5px;
+  height: 28px; padding: 0 10px;
+  border: 1px solid var(--omni-border); border-radius: 8px;
+  background: var(--omni-surface); color: var(--omni-text-2);
+  font-family: inherit; font-size: 12px; font-weight: 500;
+  cursor: pointer;
+}
+.cv-filter-btn:hover { color: var(--omni-text); background: var(--omni-surface-2); }
+.cv-filter-btn.on { color: var(--omni-primary); border-color: var(--omni-primary); background: var(--omni-primary-soft); }
+.cv-filter-badge {
+  min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px;
+  background: var(--omni-primary); color: var(--omni-on-primary);
+  font-size: 11px; font-weight: 700; line-height: 18px; text-align: center;
+}
+.cv-filter-panel {
+  width: 340px;
+  max-height: min(78vh, 720px);
+  display: flex; flex-direction: column;
+  background: var(--omni-surface);
+  border: 1px solid var(--omni-border);
+  border-radius: var(--omni-radius-card);
+  box-shadow: var(--omni-shadow-2);
+  overflow: hidden;
+}
+.cv-filter-sidebar { flex: 1; min-height: 320px; }
 
-/* HD+ compact: thu nhỏ chút để thread có thêm space */
-@media (max-width: 1700px) {
-  .smax-chat-grid { grid-template-columns: 260px 340px 1fr 310px; }
-  .smax-chat-grid:not(:has(.smax-info-col)) {
-    grid-template-columns: 260px 340px 1fr;
-  }
-  .smax-chat-grid:has(.filter-rail.collapsed),
-  .smax-chat-grid:has(.filter-sidebar.collapsed) {
-    grid-template-columns: 56px 340px 1fr 310px;
-  }
-  .smax-chat-grid:has(.filter-rail.collapsed):not(:has(.smax-info-col)),
-  .smax-chat-grid:has(.filter-sidebar.collapsed):not(:has(.smax-info-col)) {
-    grid-template-columns: 56px 340px 1fr;
-  }
+/* Màn hẹp: bỏ cột Khách 360, chỉ còn danh sách + khung chat */
+@media (max-width: 1280px) {
+  .smax-chat-grid { grid-template-columns: 300px minmax(0, 1fr) 280px; }
+  .smax-chat-grid:not(:has(.smax-info-col)) { grid-template-columns: 300px minmax(0, 1fr); }
 }
-/* Tight: filter rail vẫn show nhưng compact */
-@media (max-width: 1440px) {
-  .smax-chat-grid { grid-template-columns: 240px 320px 1fr 280px; }
-  .smax-chat-grid:not(:has(.smax-info-col)) {
-    grid-template-columns: 240px 320px 1fr;
-  }
-  .smax-chat-grid:has(.filter-rail.collapsed),
-  .smax-chat-grid:has(.filter-sidebar.collapsed) {
-    grid-template-columns: 56px 320px 1fr 280px;
-  }
-  .smax-chat-grid:has(.filter-rail.collapsed):not(:has(.smax-info-col)),
-  .smax-chat-grid:has(.filter-sidebar.collapsed):not(:has(.smax-info-col)) {
-    grid-template-columns: 56px 320px 1fr;
-  }
-}
-/* < 1200: drop filter rail */
-@media (max-width: 1200px) {
-  .smax-chat-grid { grid-template-columns: 0 320px 1fr 280px; }
-  .smax-chat-grid:not(:has(.smax-info-col)) {
-    grid-template-columns: 0 320px 1fr;
-  }
-  .smax-chat-grid > :first-child { display: none; }
-}
-/* < 1024: drop info panel too — chỉ còn conv list + thread */
-@media (max-width: 1024px) {
-  .smax-chat-grid { grid-template-columns: 320px 1fr; }
-  .smax-chat-grid > :first-child,
-  .smax-chat-grid > :nth-child(4) { display: none; }
+@media (max-width: 1100px) {
+  .smax-chat-grid,
+  .smax-chat-grid:not(:has(.smax-info-col)) { grid-template-columns: 300px minmax(0, 1fr); }
+  .smax-info-col { display: none; }
 }
 </style>

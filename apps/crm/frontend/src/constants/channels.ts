@@ -3,7 +3,7 @@
  * Nhận diện kênh trên giao diện: tên tiếng Việt, màu (theo prompts/02 — MÀU NHẬN DIỆN KÊNH), ký hiệu huy hiệu.
  * Hội thoại có nick Zalo = 'zalo'; hội thoại kênh ngoài Zalo dùng conversation.channelType.
  */
-export type ChannelKey = 'zalo' | 'webchat' | 'messenger' | 'instagram' | 'whatsapp' | 'telegram' | 'email';
+export type ChannelKey = 'zalo' | 'webchat' | 'messenger' | 'instagram' | 'whatsapp' | 'telegram' | 'email' | 'tiktok_shop' | 'shopee' | 'lazada';
 
 export interface ChannelMeta {
   key: ChannelKey;
@@ -28,15 +28,20 @@ export const CHANNELS: Record<ChannelKey, ChannelMeta> = {
   whatsapp:  { key: 'whatsapp',  label: 'WhatsApp',  background: '#25D366', color: '#1FA855', glyph: 'W', windowHours: 24 },
   telegram:  { key: 'telegram',  label: 'Telegram',  background: '#229ED9', color: '#229ED9', glyph: 'T' },
   email:     { key: 'email',     label: 'Email',     background: '#64748B', color: '#64748B', glyph: '@' },
+  tiktok_shop: { key: 'tiktok_shop', label: 'TikTok Shop', background: '#000000', color: '#111827', glyph: 'TT' },
+  shopee:    { key: 'shopee',    label: 'Shopee',    background: '#EE4D2D', color: '#EE4D2D', glyph: 'S' },
+  lazada:    { key: 'lazada',    label: 'Lazada',    background: 'linear-gradient(135deg, #0F146D, #F57224)', color: '#0F146D', glyph: 'L' },
 };
 
 /** Chip lọc trên danh sách hội thoại (thứ tự hiển thị). */
 export const CHANNEL_FILTER_CHIPS: Array<{ key: 'all' | ChannelKey; label: string }> = [
   { key: 'all', label: 'Tất cả' },
   { key: 'zalo', label: 'Zalo' },
-  { key: 'webchat', label: 'Chat web' },
   { key: 'messenger', label: 'Messenger' },
   { key: 'instagram', label: 'Instagram' },
+  { key: 'tiktok_shop', label: 'TikTok Shop' },
+  { key: 'shopee', label: 'Shopee' },
+  { key: 'webchat', label: 'Web' },
 ];
 
 /** Kênh của một hội thoại. Dữ liệu cũ (chưa có channelType) có nick Zalo → 'zalo'. */

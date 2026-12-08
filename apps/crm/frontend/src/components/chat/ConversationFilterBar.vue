@@ -1,8 +1,9 @@
+<!-- Đã sửa bởi TAKI Academy — 08/12/2026 — Lô 2c: tách 2 phần (part="channels" trên danh sách, part="more" trong nút Bộ lọc). -->
 <!-- Đã sửa bởi TAKI Academy — 07/12/2026 — GĐ2: hàng chip lọc kênh. -->
 <template>
-  <div class="cfb">
+  <div class="cfb" :class="`cfb-part-${part}`">
     <!-- ⓪ GĐ2 — chip lọc kênh, cuộn ngang, chấm màu nhận diện kênh -->
-    <div class="cfb-channels" role="tablist" aria-label="Lọc theo kênh">
+    <div v-if="part !== 'more'" class="cfb-channels" role="tablist" aria-label="Lọc theo kênh">
       <button
         v-for="chip in CHANNEL_FILTER_CHIPS"
         :key="chip.key"
@@ -18,6 +19,7 @@
     </div>
 
     <!-- ① Quick pills row — soft button, no icon, count fixed-slot tránh nhảy UI -->
+    <template v-if="part !== 'channels'">
     <div class="cfb-pills-wrap">
       <div class="cfb-pills">
         <button
@@ -84,13 +86,16 @@
         <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9" /></svg>
       </button>
     </div>
+    </template>
   </div>
 </template>
 
 <script setup lang="ts">
 import { CHANNELS, CHANNEL_FILTER_CHIPS } from '@/constants/channels';
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
+  /** 'channels' = chỉ chip kênh; 'more' = các lọc phụ (trong nút Bộ lọc); 'all' = như cũ. */
+  part?: 'all' | 'channels' | 'more';
   filters: any;
   totalCount: number;
   counts: {
@@ -103,7 +108,7 @@ const props = defineProps<{
     main?: number;
     other?: number;
   };
-}>();
+}>(), { part: 'all' });
 
 
 type TabKey = 'personal' | 'group' | 'main' | 'other';
@@ -136,7 +141,7 @@ function toggleSort() {
 .cfb-channels {
   display: flex;
   gap: 6px;
-  padding: 8px 12px 2px;
+  padding: 12px 16px 2px;
   overflow-x: auto;
   scrollbar-width: none;
 }
@@ -146,30 +151,32 @@ function toggleSort() {
   align-items: center;
   gap: 5px;
   flex-shrink: 0;
-  height: 26px;
-  padding: 0 10px;
-  border: 1px solid #E6E8EC;
-  border-radius: 999px;
-  background: #FFFFFF;
-  color: #0F172A;
+  height: 30px;
+  padding: 0 12px;
+  border: 1px solid var(--omni-border);
+  border-radius: var(--omni-radius-btn);
+  background: var(--omni-surface);
+  color: var(--omni-text);
+  font-family: inherit;
   font-size: 12.5px;
   font-weight: 500;
   cursor: pointer;
   transition: background .12s, border-color .12s, color .12s;
 }
-.ch-chip:hover { background: #F7F8FA; }
-.ch-chip.active { background: #EEF2FF; border-color: #C7D2FE; color: #4F46E5; font-weight: 600; }
+.ch-chip:hover { background: var(--omni-surface-2); }
+.ch-chip.active { background: var(--omni-primary-soft); border-color: transparent; color: var(--omni-primary); font-weight: 600; }
+.ch-chip:focus-visible { outline: 2px solid var(--omni-primary); outline-offset: 1px; }
 .ch-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
 
 .cfb {
-  background: white;
-  border-bottom: 1px solid #F3F4F6;
+  background: var(--omni-surface);
   flex-shrink: 0;
 }
+.cfb-part-more { background: transparent; }
 
 /* ① Quick pills — 4 pills chia ĐỀU, vừa khít khung cột 2, KHÔNG scroll ngang */
 .cfb-pills-wrap {
-  border-bottom: 1px solid #F3F4F6;
+  border-bottom: 1px solid var(--omni-border);
 }
 .cfb-pills {
   display: flex;
@@ -193,8 +200,8 @@ function toggleSort() {
   font-weight: 500;
   cursor: pointer;
   transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease;
-  border: 1px solid #E5E7EB;
-  background: white;
+  border: 1px solid var(--omni-border);
+  background: var(--omni-surface);
   color: #4B5563;
   font-family: inherit;
   line-height: 1.2;
@@ -260,7 +267,7 @@ function toggleSort() {
   grid-template-columns: repeat(4, 1fr);
   padding: 6px;
   margin: 8px 10px 0;
-  background: #F3F4F6;
+  background: var(--omni-surface-2);
   border-radius: 10px;
   gap: 2px;
   border-bottom: none;
@@ -288,7 +295,7 @@ function toggleSort() {
   color: #4338CA;
 }
 .cfb-tabs.main-tab-style .cfb-tab.active {
-  background: white;
+  background: var(--omni-surface);
   color: #6366F1;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08), 0 0 0 1px rgba(99, 102, 241, 0.1);
 }
@@ -310,7 +317,7 @@ function toggleSort() {
   background: #FAFBFC;
   font-size: 10.5px;
   color: #9CA3AF;
-  border-bottom: 1px solid #F3F4F6;
+  border-bottom: 1px solid var(--omni-border);
   min-height: 22px;
 }
 .mini-count strong { color: #4B5563; font-weight: 600; }
@@ -331,6 +338,6 @@ function toggleSort() {
   font-family: inherit;
   transition: color 0.15s, background 0.15s;
 }
-.mini-sort:hover { color: #4338CA; background: white; }
+.mini-sort:hover { color: var(--omni-primary); background: var(--omni-surface); }
 .mini-sort .ic { width: 10px; height: 10px; opacity: 0.7; }
 </style>

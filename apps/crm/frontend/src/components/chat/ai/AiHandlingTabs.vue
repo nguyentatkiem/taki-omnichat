@@ -48,39 +48,43 @@ const tabs = computed(() => [
 <style scoped>
 .aht {
   display: flex; gap: 2px;
-  margin: 6px 10px 4px;
-  padding: 3px;
-  background: var(--smax-grey-100, #f1f3f5);
-  border-radius: 10px;
-  font-family: 'Be Vietnam Pro', inherit;
+  margin: 10px 12px 8px;
+  padding: 4px;
+  background: var(--omni-surface-2);
+  border: 1px solid var(--omni-border);
+  border-radius: 12px;
 }
 .aht-tab {
   flex: 1 1 auto;
-  display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+  flex-basis: auto;
+  display: inline-flex; align-items: center; justify-content: center; gap: 5px;
   min-width: 0;
-  padding: 5px 4px;
-  border: none; border-radius: 8px;
+  height: 32px; padding: 0 8px;
+  border: none; border-radius: 9px;
   background: transparent;
-  font-size: 11.5px; font-weight: 500;
-  color: var(--smax-grey-700, #495057);
+  font-size: 12.5px; font-weight: 500; letter-spacing: -0.01em;
+  color: var(--omni-text-2);
   cursor: pointer;
   white-space: nowrap;
+  font-family: inherit;
 }
-.aht-tab:hover:not(.on) { background: rgba(0, 0, 0, 0.04); }
-.aht-tab.on { background: #fff; color: #1f2937; font-weight: 600; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.12); }
+.aht-tab:hover:not(.on) { color: var(--omni-text); }
+.aht-tab.on { background: var(--omni-surface); color: var(--omni-text); font-weight: 600; box-shadow: var(--omni-shadow-1); }
+.aht-tab:focus-visible { outline: 2px solid var(--omni-primary); outline-offset: 1px; }
 .aht-label { overflow: hidden; text-overflow: ellipsis; }
+.aht-done { flex: 0 0 auto; }
 .aht-spark {
-  background: linear-gradient(135deg, #7c3aed, #06b6d4);
+  background: var(--omni-ai-gradient);
   -webkit-background-clip: text; background-clip: text; color: transparent;
   font-size: 12px;
 }
-.aht-ai.on { color: #4f46e5; }
+.aht-ai.on { color: var(--omni-primary); }
 .aht-count {
   min-width: 18px; height: 18px; padding: 0 5px;
   border-radius: 9px;
-  background: rgba(79, 70, 229, 0.1); color: #4f46e5;
-  font-size: 10.5px; font-weight: 700; line-height: 18px; text-align: center;
+  background: var(--omni-primary-soft); color: var(--omni-primary);
+  font-size: 11px; font-weight: 700; line-height: 18px; text-align: center;
 }
-.aht-count.hot { background: #fff1e6; color: #c2410c; }
-.aht-count.overdue { background: #dc2626; color: #fff; }
+.aht-count.hot { background: var(--omni-danger-soft); color: var(--omni-danger); }
+.aht-count.overdue { background: var(--omni-danger); color: #fff; }
 </style>

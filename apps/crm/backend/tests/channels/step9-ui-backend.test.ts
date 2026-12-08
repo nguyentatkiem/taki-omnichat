@@ -31,6 +31,8 @@ describe('conversation-scope', () => {
   it('chip kênh: zalo / kênh mới / tất cả / giá trị lạ', () => {
     expect(channelFilter('zalo')).toEqual({ zaloAccountId: { not: null } });
     expect(channelFilter('messenger')).toEqual({ zaloAccountId: null, channelType: 'messenger' });
+    expect(channelFilter('shopee')).toEqual({ zaloAccountId: null, channelType: 'shopee' });
+    expect(channelFilter('tiktok_shop')).toEqual({ zaloAccountId: null, channelType: 'tiktok_shop' });
     expect(channelFilter('all')).toBeNull();
     expect(channelFilter(undefined)).toBeNull();
     expect(channelFilter("x' OR 1=1")).toBeNull();

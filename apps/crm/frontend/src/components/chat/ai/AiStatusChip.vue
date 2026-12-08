@@ -43,26 +43,28 @@ const view = computed(() => {
 
 <style scoped>
 .asc {
-  display: inline-flex; align-items: center; gap: 3px;
+  display: inline-flex; align-items: center; gap: 4px;
   max-width: 100%;
-  height: 18px; padding: 0 7px;
-  border-radius: 9px;
-  font-size: 10.5px; font-weight: 600; line-height: 18px;
+  height: 22px; padding: 0 9px;
+  border-radius: 11px;
+  font-size: 11.5px; font-weight: 600; line-height: 22px;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   flex-shrink: 0;
 }
-.asc-spark { font-size: 10px; }
-.composing, .awaiting, .sent { background: linear-gradient(90deg, rgba(124, 58, 237, 0.1), rgba(6, 182, 212, 0.1)); color: #5b21b6; }
-.awaiting { color: #4338ca; box-shadow: inset 0 0 0 1px rgba(79, 70, 229, 0.25); }
-.sent { color: #0e7490; }
-.handoff { background: #fff1e6; color: #c2410c; }
-.handoff.accepted { background: #fef3c7; color: #92400e; }
-.handoff.overdue { background: #fee2e2; color: #b91c1c; }
-.human { background: #f1f5f9; color: #475569; }
-.done { background: #ecfdf5; color: #047857; }
+.asc-spark { font-size: 11px; }
+.composing, .awaiting, .sent { background: var(--omni-ai-soft); color: var(--omni-ai-text); }
+.awaiting { box-shadow: inset 0 0 0 1px var(--omni-ai-border); }
+.handoff { background: var(--omni-warning-soft); color: #C2410C; }
+.handoff.accepted { background: var(--omni-warning-soft); color: #92400E; }
+.handoff.overdue { background: var(--omni-danger-soft); color: var(--omni-danger); }
+.human { background: var(--omni-surface-2); color: var(--omni-text-2); }
+.done { background: transparent; color: var(--omni-text); box-shadow: inset 0 0 0 1px var(--omni-border); }
+html[data-theme="dark"] .handoff { color: #FDBA74; }
+html[data-theme="dark"] .handoff.accepted { color: #FCD34D; }
+html[data-theme="dark"] .handoff.overdue { color: #FCA5A5; }
 .asc-dot {
   width: 6px; height: 6px; border-radius: 50%;
-  background: #7c3aed;
+  background: var(--omni-ai-from);
   animation: asc-pulse 1.2s ease-in-out infinite;
 }
 @keyframes asc-pulse { 0%, 100% { opacity: 0.3; } 50% { opacity: 1; } }

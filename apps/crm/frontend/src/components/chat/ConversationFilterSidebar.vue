@@ -1,3 +1,4 @@
+<!-- Đã sửa bởi TAKI Academy — 08/12/2026 — Lô 2c: chế độ embedded (nằm trong nút Bộ lọc thay cho cột riêng). -->
 <template>
   <aside class="filter-sidebar" :class="{ collapsed }">
     <!-- Header: workspace + privacy lock badge + collapse -->
@@ -11,7 +12,7 @@
         <div class="ws-dot ws-dot-only">{{ workspaceInitial }}</div>
         <PrivacyLockBadge v-if="canUsePrivacy" @click="onLockBadgeClick" />
       </div>
-      <button class="collapse-btn" :title="collapsed ? 'Mở rộng sidebar' : 'Thu gọn sidebar'" :aria-label="collapsed ? 'Mở rộng sidebar' : 'Thu gọn sidebar'" @click="toggleCollapsed">
+      <button v-if="!embedded" class="collapse-btn" :title="collapsed ? 'Mở rộng sidebar' : 'Thu gọn sidebar'" :aria-label="collapsed ? 'Mở rộng sidebar' : 'Thu gọn sidebar'" @click="toggleCollapsed">
         <span v-if="collapsed">»</span>
         <span v-else>‹‹</span>
       </button>
@@ -743,6 +744,8 @@ const props = defineProps<{
   resultCount?: number;
   currentAccountId?: string | null;
   currentAccount?: { id: string; displayName: string | null; avatarUrl?: string | null; status: string } | null;
+  /** Lô 2c: hiển thị bên trong nút "Bộ lọc" của danh sách hội thoại — luôn mở rộng, không nút thu gọn. */
+  embedded?: boolean;
 }>();
 
 defineEmits<{
@@ -773,7 +776,7 @@ async function onLockBadgeClick(_wasUnlocked: boolean) {
 }
 
 // ─── Collapse state ──────────────────────────────────────
-const collapsed = ref(localStorage.getItem('filter-sidebar-collapsed') === '1');
+const collapsed = ref(!props.embedded && localStorage.getItem('filter-sidebar-collapsed') === '1');
 function toggleCollapsed() {
   collapsed.value = !collapsed.value;
   localStorage.setItem('filter-sidebar-collapsed', collapsed.value ? '1' : '0');
