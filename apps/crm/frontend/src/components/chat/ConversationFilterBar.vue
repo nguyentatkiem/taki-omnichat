@@ -202,7 +202,7 @@ function toggleSort() {
   transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease;
   border: 1px solid var(--omni-border);
   background: var(--omni-surface);
-  color: #4B5563;
+  color: var(--omni-text-2);
   font-family: inherit;
   line-height: 1.2;
 }
@@ -211,9 +211,9 @@ function toggleSort() {
   white-space: nowrap;
 }
 .pill:hover {
-  background: #FAFBFC;
-  border-color: #D1D5DB;
-  color: #111827;
+  background: var(--omni-surface-2);
+  border-color: var(--omni-border);
+  color: var(--omni-text);
 }
 .pill .pill-label {
   font-weight: 500;
@@ -221,34 +221,34 @@ function toggleSort() {
 
 /* Active state: light tint + colored border (no dark solid bg) */
 .pill.alert.active {
-  background: #FEF2F2;
-  border-color: #FCA5A5;
-  color: #B91C1C;
+  background: var(--omni-danger-soft);
+  border-color: color-mix(in srgb, var(--omni-danger) 45%, transparent);
+  color: var(--omni-danger);
   font-weight: 600;
 }
 .pill.warning.active {
-  background: #FFFBEB;
-  border-color: #FCD34D;
-  color: #B45309;
+  background: var(--omni-warning-soft);
+  border-color: color-mix(in srgb, var(--omni-warning) 55%, transparent);
+  color: var(--omni-warning);
   font-weight: 600;
 }
 .pill.danger.active {
-  background: #FEF2F2;
-  border-color: #F87171;
-  color: #B91C1C;
+  background: var(--omni-danger-soft);
+  border-color: var(--omni-danger);
+  color: var(--omni-danger);
   font-weight: 600;
 }
 .pill.success.active {
-  background: #F0FDF4;
-  border-color: #86EFAC;
-  color: #047857;
+  background: var(--omni-success-soft);
+  border-color: color-mix(in srgb, var(--omni-success) 45%, transparent);
+  color: var(--omni-success);
   font-weight: 600;
 }
 
 /* Count: fixed slot, monospace tiny, always visible */
 /* Count dưới label (2-line layout) — compact, đậm */
 .pill .count {
-  color: #6B7280;
+  color: var(--omni-text-2);
   font-size: 11px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
@@ -256,10 +256,10 @@ function toggleSort() {
   transition: color 0.18s ease;
 }
 /* Active state: count inherit accent color (không cần background — 2-line clean) */
-.pill.alert.active .count { color: #B91C1C; }
-.pill.warning.active .count { color: #B45309; }
-.pill.danger.active .count { color: #B91C1C; }
-.pill.success.active .count { color: #047857; }
+.pill.alert.active .count { color: var(--omni-danger); }
+.pill.warning.active .count { color: var(--omni-warning); }
+.pill.danger.active .count { color: var(--omni-danger); }
+.pill.success.active .count { color: var(--omni-success); }
 
 /* ② Main Tab style — 4 tabs prominent, fix size, KHÔNG count */
 .cfb-tabs.main-tab-style {
@@ -277,7 +277,7 @@ function toggleSort() {
   text-align: center;
   font-size: 12.5px;
   font-weight: 600;
-  color: #6B7280;
+  color: var(--omni-text-2);
   cursor: pointer;
   border: none;
   background: transparent;
@@ -291,12 +291,12 @@ function toggleSort() {
   font-family: inherit;
 }
 .cfb-tabs.main-tab-style .cfb-tab:hover {
-  background: rgba(255, 255, 255, 0.6);
-  color: #4338CA;
+  background: color-mix(in srgb, var(--omni-surface) 60%, transparent);
+  color: var(--omni-primary);
 }
 .cfb-tabs.main-tab-style .cfb-tab.active {
   background: var(--omni-surface);
-  color: #6366F1;
+  color: var(--omni-primary);
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08), 0 0 0 1px rgba(99, 102, 241, 0.1);
 }
 .cfb-tab .tab-label {
@@ -314,15 +314,15 @@ function toggleSort() {
   justify-content: space-between;
   align-items: center;
   padding: 4px 14px;
-  background: #FAFBFC;
+  background: var(--omni-surface-2);
   font-size: 10.5px;
-  color: #9CA3AF;
+  color: var(--omni-text-3);
   border-bottom: 1px solid var(--omni-border);
   min-height: 22px;
 }
-.mini-count strong { color: #4B5563; font-weight: 600; }
-.mini-count .dot { margin: 0 4px; color: #D1D5DB; }
-.mini-count .accent { color: #EF4444; font-weight: 600; }
+.mini-count strong { color: var(--omni-text-2); font-weight: 600; }
+.mini-count .dot { margin: 0 4px; color: var(--omni-text-3); }
+.mini-count .accent { color: var(--omni-danger); font-weight: 600; }
 .mini-sort {
   display: inline-flex;
   align-items: center;
@@ -332,7 +332,7 @@ function toggleSort() {
   border-radius: 4px;
   background: transparent;
   border: none;
-  color: #6B7280;
+  color: var(--omni-text-2);
   font-weight: 500;
   font-size: 10.5px;
   font-family: inherit;
