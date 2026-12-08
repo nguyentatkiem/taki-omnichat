@@ -5,7 +5,7 @@
   <div class="msg-row" :class="{ self: isSelf }">
     <!-- Avatar bên trái cho tin nhắn đến (cả group + 1-1) — click → mở Zalo user info -->
     <Avatar
-      v-if="!isSelf"
+      v-if="!isSelf && isGroup"
       :src="senderAvatarUrl"
       :name="message.senderName || '?'"
       :size="32"
@@ -22,12 +22,21 @@
       <!-- Bubble -->
       <div
         class="message-bubble"
-        :class="{ 'is-self': isSelf, 'is-other': !isSelf }"
+        :class="{ 'is-self': isSelf, 'is-other': !isSelf, 'is-ai': isSelf && message.origin === 'ai' }"
         @contextmenu.prevent="emit('contextmenu', $event)"
       >
         <!-- Tên người gửi: hiện cho group + non-self, click → mở Zalo user info.
              Phase A UI fix (2026-05-21): chuyển vào TRONG bubble (trên đầu nội dung)
              theo style Zalo native. Trước fix nằm ngoài bubble. -->
+        <!-- Lô 2c (ảnh B1): tin AI tự gửi có nhãn "✦ AI" trên đầu bong bóng; bấm để xem vì sao AI trả lời vậy -->
+        <button
+          v-if="isSelf && message.origin === 'ai' && message.agentRunId"
+          type="button"
+          class="ai-head ai-head-btn"
+          title="Trợ lý AI tự gửi tin này — bấm xem vì sao AI trả lời vậy"
+          @click.stop="aiDrawer.open(message.agentRunId)"
+        >✦ AI</button>
+        <div v-else-if="isSelf && message.origin === 'ai'" class="ai-head" title="Trợ lý AI tự gửi tin này">✦ AI</div>
         <div
           v-if="isGroup && !isSelf"
           class="sender-name sender-name-clickable"
@@ -210,15 +219,8 @@
         <!-- Timestamp -->
         <div class="bubble-time" :class="{ 'text-end': isSelf }">
           {{ formatTime(message.sentAt) }}
-          <button
-            v-if="message.origin === 'ai' && message.agentRunId"
-            type="button"
-            class="ai-badge ai-badge-btn"
-            title="Trợ lý AI tự gửi tin này — bấm xem vì sao AI trả lời vậy"
-            @click.stop="aiDrawer.open(message.agentRunId)"
-          >✦ AI</button>
           <span
-            v-else-if="message.origin === 'ai'"
+            v-if="message.origin === 'ai' && !isSelf"
             class="ai-badge"
             title="Trợ lý AI tự gửi tin này"
           >✦ AI</span>
@@ -776,31 +778,49 @@ function openFile(href: string) {
 .sender-name-clickable { cursor: pointer; }
 .sender-name-clickable:hover { text-decoration: underline; }
 
+/* Lô 2c (ảnh B1): khách = xám nhạt · nhân viên = indigo đặc · AI = nền trắng, viền chuyển sắc tím → xanh ngọc */
 .message-bubble {
-  padding: 8px 13px;
-  border-radius: 15px;
+  padding: 10px 15px;
+  border-radius: 18px;
   font-size: 14px;
-  line-height: 1.45;
+  line-height: 1.5;
   word-wrap: break-word;
   word-break: break-word;
   position: relative;
-  box-shadow: 0 1px 1px rgba(0, 0, 0, 0.06);
 }
 .message-bubble.is-other {
-  background: var(--smax-bg, #ffffff);
-  color: var(--smax-text, #212121);
-  border-radius: 4px 15px 15px 15px;
-  border: 1px solid var(--smax-grey-200, #ebedf0);
+  background: var(--omni-bubble-in);
+  color: var(--omni-text);
+  border-radius: 18px 18px 18px 6px;
 }
 .message-bubble.is-self {
-  background: var(--smax-bubble-self, #d0e6ff);
-  color: var(--smax-text, #212121);
-  border-radius: 15px 15px 4px 15px;
+  background: var(--omni-bubble-out);
+  color: var(--omni-bubble-out-text);
+  border-radius: 18px 18px 6px 18px;
 }
+.message-bubble.is-self .bubble-time { color: rgba(255, 255, 255, 0.75); }
+.message-bubble.is-self :deep(a) { color: #fff; text-decoration: underline; }
+.message-bubble.is-ai {
+  color: var(--omni-text);
+  border: 1.5px solid transparent;
+  background:
+    linear-gradient(var(--omni-surface), var(--omni-surface)) padding-box,
+    var(--omni-ai-gradient) border-box;
+}
+html[data-theme="dark"] .message-bubble.is-ai { box-shadow: 0 0 14px rgba(124, 58, 237, 0.22); }
+.message-bubble.is-ai .bubble-time { color: var(--omni-text-3); }
+.ai-head {
+  display: inline-block; margin-bottom: 3px;
+  font-size: 12.5px; font-weight: 700; line-height: 1.2;
+  background: var(--omni-ai-gradient); -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+.ai-head-btn { border: none; padding: 0; cursor: pointer; font-family: inherit; }
+.ai-head-btn:hover { text-decoration: underline; text-decoration-color: var(--omni-ai-from); }
+.ai-head-btn:focus-visible { outline: 2px solid var(--omni-primary); outline-offset: 2px; border-radius: 4px; }
 
 .bubble-time {
   font-size: 11px;
-  color: var(--smax-grey-700, #5a6478);
+  color: var(--omni-text-3);
   margin-top: 3px;
   padding: 0 2px;
 }

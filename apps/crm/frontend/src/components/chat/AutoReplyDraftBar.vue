@@ -11,26 +11,21 @@
   đang trống (không đè chữ nhân viên đang gõ). Không có gì tự gửi ở đây.
 -->
 <template>
-  <!-- ── Nháp của bộ AI mới (OmniChat) ── -->
+  <!-- ── Nháp của bộ AI mới (OmniChat) — thẻ nổi trên ô nhập, ảnh B1 ── -->
   <div v-if="visible && isAi && draft" class="ai-bar" role="region" aria-label="Nháp AI">
     <div class="ai-head">
-      <span class="ai-badge"><span aria-hidden="true">✦</span> Nháp AI</span>
-      <span v-if="confidence != null" class="ai-conf" :class="confClass">Độ tự tin {{ confidence }}%</span>
-      <span v-if="run?.intentText" class="ai-intent">· {{ run.intentText }}</span>
+      <span class="ai-title">
+        <span aria-hidden="true">✦</span> Nháp AI<template v-if="confidence != null"> · Độ tự tin {{ confidence }}%</template>
+      </span>
+      <span v-if="run?.intentText" class="ai-intent">{{ run.intentText }}</span>
       <span class="ar-spacer" />
-      <button type="button" class="ai-why" title="Vì sao AI trả lời vậy" @click="drawer.open(draft.id)">Vì sao?</button>
+      <button type="button" class="ai-why" title="Vì sao AI trả lời vậy" @click="drawer.open(draft.id)">Vì sao AI trả lời vậy?</button>
       <button class="ar-ghost" type="button" :disabled="loading" title="Bảo AI viết lại" aria-label="Bảo AI viết lại" @click="onRegenerate">
         <v-icon size="15">mdi-refresh</v-icon>
       </button>
     </div>
 
-    <div class="ai-main">
-      <div class="ai-text">{{ draft.content }}</div>
-      <aside v-if="sources.length" class="ai-src" aria-label="Nguồn">
-        <div class="ai-src-h">Dựa trên</div>
-        <div v-for="s in sources" :key="s" class="ai-src-item" :title="s">▤ {{ s }}</div>
-      </aside>
-    </div>
+    <div class="ai-text">{{ draft.content }}</div>
 
     <div v-if="run?.deliveryReasons?.length" class="ai-reason">Để nháp vì: {{ run.deliveryReasons.join(', ') }}</div>
 
@@ -38,13 +33,11 @@
       <button type="button" class="ai-send" :disabled="busy || sending" @click="onSend">
         Gửi <kbd>{{ keys.send }}</kbd>
       </button>
-      <button type="button" class="ai-edit" :disabled="busy" @click="onUse">
-        Sửa <kbd>{{ keys.edit }}</kbd>
-      </button>
-      <button type="button" class="ai-drop" :disabled="busy" @click="onDismiss">
-        Bỏ <kbd>{{ keys.drop }}</kbd>
-      </button>
-      <span class="ar-note">Chỉ gửi khi bạn bấm Gửi</span>
+      <button type="button" class="ai-edit" :disabled="busy" :title="`Sửa (${keys.edit})`" @click="onUse">Sửa</button>
+      <button type="button" class="ai-drop" :disabled="busy" :title="`Bỏ (${keys.drop})`" @click="onDismiss">Bỏ</button>
+      <span class="ar-spacer" />
+      <span v-if="sources.length" class="ai-src" :title="sources.join(', ')">Dựa trên: {{ sources.join(', ') }}</span>
+      <span v-else class="ar-note">Chỉ gửi khi bạn bấm Gửi</span>
     </div>
     <p v-if="error" class="ar-error">{{ error }}</p>
   </div>
@@ -122,7 +115,6 @@ watch(() => (isAi.value ? draft.value?.id : null), async (id) => {
 }, { immediate: true });
 
 const confidence = computed(() => (typeof run.value?.confidence === 'number' ? Math.round(run.value.confidence * 100) : null));
-const confClass = computed(() => ((confidence.value ?? 0) >= 85 ? 'hi' : (confidence.value ?? 0) >= 60 ? 'mid' : 'lo'));
 const sources = computed(() => (run.value?.sources ?? []).map((s) => s.title).slice(0, 3));
 
 const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
@@ -169,58 +161,49 @@ onBeforeUnmount(() => {
 <style scoped>
 /* ── Nháp AI (GĐ3) — ảnh B1 ── */
 .ai-bar {
-  flex-shrink: 0;
-  margin: 6px 12px 4px;
-  padding: 9px 12px 10px;
-  border-radius: 12px;
-  background: #fff;
+  margin: 0 20px 10px;
+  padding: 13px 16px 12px;
+  border-radius: 14px;
   border: 1.5px solid transparent;
-  background-image: linear-gradient(#fff, #fff), linear-gradient(135deg, rgba(124, 58, 237, 0.55), rgba(6, 182, 212, 0.55));
-  background-origin: border-box;
-  background-clip: padding-box, border-box;
-  box-shadow: 0 2px 10px rgba(79, 70, 229, 0.08);
-  font-family: 'Be Vietnam Pro', inherit;
+  background:
+    linear-gradient(var(--omni-ai-soft), var(--omni-ai-soft)) padding-box,
+    linear-gradient(var(--omni-surface), var(--omni-surface)) padding-box,
+    var(--omni-ai-gradient) border-box;
+  box-shadow: 0 6px 20px rgba(124, 58, 237, 0.10);
+  flex-shrink: 0;
 }
-.ai-head { display: flex; align-items: center; gap: 7px; margin-bottom: 6px; }
-.ai-badge {
-  font-size: 11.5px; font-weight: 700; color: #fff;
-  background: linear-gradient(135deg, #7c3aed, #06b6d4);
-  border-radius: 999px; padding: 2px 9px;
+html[data-theme="dark"] .ai-bar { box-shadow: 0 0 24px rgba(124, 58, 237, 0.28), 0 0 2px rgba(6, 182, 212, 0.5); }
+.ai-head { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+.ai-title {
+  font-size: 14.5px; font-weight: 700;
+  background: var(--omni-ai-gradient); -webkit-background-clip: text; background-clip: text; color: transparent;
 }
-.ai-conf { font-size: 11.5px; font-weight: 700; border-radius: 999px; padding: 1px 8px; }
-.ai-conf.hi { background: #ecfdf5; color: #047857; }
-.ai-conf.mid { background: #fef3c7; color: #92400e; }
-.ai-conf.lo { background: #fee2e2; color: #b91c1c; }
-.ai-intent { font-size: 12px; color: #6b7280; }
-.ai-why { border: none; background: none; color: #4f46e5; font-size: 12px; cursor: pointer; text-decoration: underline; padding: 0 4px; }
-.ai-main { display: flex; gap: 12px; align-items: flex-start; }
+.ai-intent { font-size: 11.5px; color: var(--omni-ai-text); background: var(--omni-surface); border: 1px solid var(--omni-ai-border); border-radius: 6px; padding: 0 7px; line-height: 18px; }
+.ai-why { border: none; background: none; color: var(--omni-primary); font: inherit; font-size: 12px; cursor: pointer; padding: 0 4px; }
+.ai-why:hover { text-decoration: underline; }
 .ai-text {
-  flex: 1; min-width: 0;
-  font-size: 13.5px; line-height: 1.55; white-space: pre-wrap; word-break: break-word;
-  max-height: 160px; overflow-y: auto;
+  font-size: 14px; line-height: 1.55; color: var(--omni-text);
+  white-space: pre-wrap; word-break: break-word;
+  max-height: 140px; overflow-y: auto;
 }
-.ai-src { flex: 0 0 170px; border-left: 1px solid #eef2ff; padding-left: 10px; font-size: 11.5px; color: #4b5563; }
-.ai-src-h { font-weight: 700; color: #6b7280; margin-bottom: 3px; }
-.ai-src-item { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ai-reason { margin-top: 6px; font-size: 11.5px; color: #92400e; }
-.ai-actions { display: flex; align-items: center; gap: 7px; margin-top: 8px; flex-wrap: wrap; }
+.ai-src { font-size: 12px; color: var(--omni-ai-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; max-width: 55%; }
+.ai-reason { margin-top: 6px; font-size: 11.5px; color: var(--omni-text-2); }
+.ai-actions { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
 .ai-send, .ai-edit, .ai-drop {
-  display: inline-flex; align-items: center; gap: 6px;
-  border-radius: 8px; padding: 6px 13px; font-size: 12.5px; font-weight: 600; cursor: pointer;
+  display: inline-flex; align-items: center; gap: 8px;
+  height: 36px; padding: 0 16px; border-radius: var(--omni-radius-btn);
+  font: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer; flex-shrink: 0;
 }
-.ai-send { border: none; background: #4f46e5; color: #fff; }
-.ai-send:hover:not(:disabled) { background: #4338ca; }
-.ai-edit { border: 1px solid #c7d2fe; background: #fff; color: #4338ca; }
-.ai-edit:hover:not(:disabled) { background: #eef2ff; }
-.ai-drop { border: 1px solid #e5e7eb; background: #fff; color: #6b7280; }
-.ai-drop:hover:not(:disabled) { background: #f9fafb; }
+.ai-send { border: none; background: var(--omni-primary); color: var(--omni-on-primary); }
+.ai-send:hover:not(:disabled) { background: var(--omni-primary-hover); }
+.ai-edit, .ai-drop { border: 1px solid var(--omni-border); background: var(--omni-surface); color: var(--omni-text); }
+.ai-edit:hover:not(:disabled), .ai-drop:hover:not(:disabled) { background: var(--omni-surface-2); }
 .ai-send:disabled, .ai-edit:disabled, .ai-drop:disabled { opacity: 0.55; cursor: default; }
-.ai-send:focus-visible, .ai-edit:focus-visible, .ai-drop:focus-visible, .ai-why:focus-visible { outline: 2px solid #4f46e5; outline-offset: 2px; }
+.ai-send:focus-visible, .ai-edit:focus-visible, .ai-drop:focus-visible, .ai-why:focus-visible { outline: 2px solid var(--omni-primary); outline-offset: 2px; }
 .ai-actions kbd {
-  font-family: inherit; font-size: 10.5px; font-weight: 600;
-  padding: 0 4px; border-radius: 4px; background: rgba(255, 255, 255, 0.22); opacity: 0.85;
+  font-family: inherit; font-size: 11px; font-weight: 600; opacity: 0.85;
+  background: rgba(255, 255, 255, 0.18); border-radius: 5px; padding: 1px 5px;
 }
-.ai-edit kbd, .ai-drop kbd { background: #f3f4f6; }
 
 /* ── Nháp kiểu cũ ── */
 .ar-bar {

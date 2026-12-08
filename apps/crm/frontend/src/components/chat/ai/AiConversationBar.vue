@@ -5,11 +5,13 @@
   - Nút "Trả lại cho AI" và "Xong".
   - Thẻ cam "✦ AI đã chuyển hội thoại này cho bạn" (người chuyển tay ở bước 11: "Đã chuyển tay…") khi có chuyển người đang mở: lý do, hạn xử lý, tóm tắt của AI,
     "Nhận xử lý" / "Trả lại cho AI" / "Xong", "Xem lượt AI".
+  Lô 2c: part="controls" = công tắc + Trả lại cho AI / Xong (đặt trong đầu khung chat, ảnh B1);
+          part="card" = chỉ thẻ chuyển người (dưới đầu khung, ảnh B3); part="all" = như cũ.
   Không nút nào ở đây gửi tin cho khách. Bộ AI chưa bật và hội thoại chưa từng có AI → không hiện gì (màn chat như cũ).
 -->
 <template>
-  <div v-if="visible && info" class="acb" :class="`tab-${info.tab}`">
-    <div class="acb-row">
+  <div v-if="visible && info && (part !== 'card' || info.handoff)" class="acb" :class="[`tab-${info.tab}`, `acb-part-${part}`]">
+    <div v-if="part !== 'card'" class="acb-row">
       <button
         type="button"
         class="acb-switch"
@@ -35,7 +37,7 @@
     </div>
 
     <!-- B3: AI đã chuyển hội thoại cho người -->
-    <div v-if="info.handoff" class="acb-card" :class="{ overdue: sla?.overdue, collapsed }">
+    <div v-if="info.handoff && part !== 'controls'" class="acb-card" :class="{ overdue: sla?.overdue, collapsed }">
       <div class="acb-card-head" @click="collapsed = !collapsed">
         <span class="acb-spark" aria-hidden="true">✦</span>
         <strong>{{ info.handoff.reason === 'manual' ? 'Đã chuyển tay' : 'AI đã chuyển' }} hội thoại này cho {{ handoffTarget }}</strong>
@@ -76,7 +78,10 @@ import { apiErrorText, onAiEvent, slaText, useAiHandling, type ConversationAi, t
 import { useAiRunDrawer } from '@/composables/use-ai-run-drawer';
 import { useToast } from '@/composables/use-toast';
 
-const props = defineProps<{ conversationId: string; channelType?: string | null; zaloPersonal?: boolean }>();
+const props = withDefaults(
+  defineProps<{ conversationId: string; channelType?: string | null; zaloPersonal?: boolean; part?: 'all' | 'controls' | 'card' }>(),
+  { part: 'all' },
+);
 
 const { now, fetchConversationAi, setHandling, acceptHandoff } = useAiHandling();
 const drawer = useAiRunDrawer();
@@ -151,11 +156,14 @@ onBeforeUnmount(off);
 .acb {
   flex-shrink: 0;
   padding: 6px 14px;
-  background: #fff;
-  border-bottom: 1px solid var(--smax-grey-200, #e5e7eb);
-  font-family: 'Be Vietnam Pro', inherit;
+  background: var(--omni-surface);
+  border-bottom: 1px solid var(--omni-border);
   font-size: 12.5px;
 }
+.acb-part-controls { padding: 0; background: transparent; border: none; }
+.acb-part-controls .acb-row { flex-wrap: nowrap; gap: 6px; }
+.acb-part-controls .acb-spacer { display: none; }
+.acb-part-card { padding: 10px 20px 0; background: transparent; border: none; }
 .acb-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .acb-spacer { flex: 1; }
 .acb-spark {
@@ -164,13 +172,14 @@ onBeforeUnmount(off);
 }
 .acb-switch {
   display: inline-flex; align-items: center; gap: 6px;
-  padding: 4px 6px 4px 10px;
-  border: 1px solid var(--smax-grey-200, #e5e7eb); border-radius: 999px;
-  background: #fff; color: #374151; cursor: pointer; font-size: 12.5px;
+  height: 32px; padding: 0 6px 0 11px;
+  border: 1px solid var(--omni-border); border-radius: var(--omni-radius-btn);
+  background: var(--omni-surface); color: var(--omni-text-2); cursor: pointer; font: inherit; font-size: 12.5px; font-weight: 600;
+  white-space: nowrap;
 }
-.acb-switch strong { color: #6b7280; }
-.acb-switch.on { border-color: rgba(79, 70, 229, 0.35); background: rgba(79, 70, 229, 0.05); }
-.acb-switch.on strong { color: #4f46e5; }
+.acb-switch strong { color: var(--omni-text-2); }
+.acb-switch.on { border-color: transparent; background: var(--omni-success-soft); color: var(--omni-success); }
+.acb-switch.on strong { color: var(--omni-success); }
 .acb-knob {
   width: 26px; height: 15px; border-radius: 8px; background: #d1d5db; position: relative; transition: background 0.15s;
 }
@@ -182,13 +191,14 @@ onBeforeUnmount(off);
 .acb-note { font-size: 11px; color: #92400e; background: #fef3c7; border-radius: 6px; padding: 1px 7px; }
 .acb-btn, .acb-primary {
   display: inline-flex; align-items: center; gap: 4px;
-  padding: 4px 11px; border-radius: 7px; font-size: 12.5px; font-weight: 600; cursor: pointer;
+  height: 32px; padding: 0 12px; border-radius: var(--omni-radius-btn); font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer;
+  white-space: nowrap;
 }
-.acb-btn { border: 1px solid var(--smax-grey-200, #e5e7eb); background: #fff; color: #374151; }
-.acb-btn:hover:not(:disabled) { background: #f9fafb; }
-.acb-done { color: #047857; }
-.acb-primary { border: none; background: #4f46e5; color: #fff; }
-.acb-primary:hover:not(:disabled) { background: #4338ca; }
+.acb-btn { border: 1px solid var(--omni-border); background: var(--omni-surface); color: var(--omni-text); }
+.acb-btn:hover:not(:disabled) { background: var(--omni-surface-2); }
+.acb-done { color: var(--omni-success); }
+.acb-primary { border: none; background: var(--omni-primary); color: var(--omni-on-primary); }
+.acb-primary:hover:not(:disabled) { background: var(--omni-primary-hover); }
 .acb-btn:disabled, .acb-primary:disabled, .acb-switch:disabled { opacity: 0.55; cursor: default; }
 .acb-btn:focus-visible, .acb-primary:focus-visible, .acb-switch:focus-visible, .acb-link:focus-visible { outline: 2px solid #4f46e5; outline-offset: 2px; }
 

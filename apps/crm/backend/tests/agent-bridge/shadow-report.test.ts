@@ -242,6 +242,12 @@ describe('loadShadowData + route', () => {
     expect(r.spend.totalUsd).toBe(0.031);
   });
 
+  it('getShadowReport: ngay sau nửa đêm VN vẫn báo đủ 7 ngày', async () => {
+    const now = () => new Date('2026-12-08T17:04:00.000Z'); // 00:04 VN 09/12
+    const r = await R.getShadowReport({ id: 'u1', orgId: 'org-1', role: 'owner' } as any, 7, { db: db as any, now });
+    expect(r.window.days).toBe(7);
+  });
+
   it('route: owner / admin xem được; nhân viên 403; days sai 400', async () => {
     const a = Fastify();
     await a.register(assistantRoutes);

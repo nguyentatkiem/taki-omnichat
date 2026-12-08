@@ -80,55 +80,20 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from 'vue';
+import { computed, toRef } from 'vue';
 import { Phone as PhoneIcon, UserRoundCog } from 'lucide-vue-next';
-import { api } from '@/api';
 import Avatar from '@/components/ui/Avatar.vue';
 import AiAssistantPanel from '@/components/chat/ai/AiAssistantPanel.vue';
-import { apiErrorText, onAiEvent } from '@/composables/use-ai-handling';
 import { channelMeta } from '@/constants/channels';
-
-interface C360 {
-  contact: {
-    id: string; name: string; avatarUrl: string | null; leadScore: number; temperature: 'hot' | 'warm' | 'cold';
-    phoneMasked: string | null; source: string | null; industry: string | null; scale: string | null;
-    assignee: { id: string; name: string } | null;
-  } | null;
-  channels: Array<{ channelType: string; label: string; displayName: string | null; verified: boolean }>;
-  timeline: Array<{ at: string; kind: string; text: string }>;
-}
+import { useCustomer360 } from '@/composables/use-customer-360';
 
 const props = defineProps<{ conversationId: string | null; platform?: string | null; aiAssistant?: boolean }>();
 defineEmits<{ 'open-full': [] }>();
 
 const TEMP_VI = { hot: 'Lead nóng', warm: 'Lead ấm', cold: 'Lead lạnh' } as const;
 
-const data = ref<C360 | null>(null);
-const loading = ref(false);
-const error = ref('');
+const { data, loading, error } = useCustomer360(toRef(props, 'conversationId'));
 const c = computed(() => data.value?.contact ?? null);
-
-let seq = 0;
-async function load() {
-  const id = props.conversationId;
-  const my = ++seq;
-  error.value = '';
-  if (!id) { data.value = null; return; }
-  loading.value = true;
-  try {
-    const r = await api.get<C360>(`/conversations/${id}/customer-360`);
-    if (my === seq) data.value = r.data;
-  } catch (err) {
-    if (my === seq) { data.value = null; error.value = apiErrorText(err, 'Chưa tải được hồ sơ khách.'); }
-  } finally {
-    if (my === seq) loading.value = false;
-  }
-}
-watch(() => props.conversationId, (n, o) => { if (n !== o) data.value = null; void load(); }, { immediate: true });
-
-// Lead score / phụ trách có thể đổi khi AI chạy hoặc khi chuyển người → tải lại nhẹ.
-const offAi = onAiEvent((_ev, p) => { if (!p.conversationId || p.conversationId === props.conversationId) void load(); });
-onBeforeUnmount(offAi);
 
 function dotOf(t: string): string {
   const key = t === 'zalo_personal' || t === 'zalo_oa' ? 'zalo' : t;

@@ -487,7 +487,9 @@ export function buildShadowReport(d: ShadowData) {
   const gate = gateItems(d, reconcile, safety, spend, shadow);
   return {
     generatedAt: d.until.toISOString(),
-    window: { since: d.since.toISOString(), until: d.until.toISOString(), days: Math.round((d.until.getTime() - d.since.getTime()) / DAY) },
+    window: { since: d.since.toISOString(), until: d.until.toISOString(), // Số ngày lịch VN cửa sổ phủ (cùng bảng chi phí theo ngày). Trước dùng Math.round(ms/ngày)
+    // nên vừa qua nửa đêm, cửa sổ 7 ngày bị báo thành 6.
+    days: spend.days.length },
     ai: {
       enabledNow: d.enabledNow,
       shadowNow: d.shadowNow,

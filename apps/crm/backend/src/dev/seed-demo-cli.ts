@@ -264,7 +264,7 @@ async function main() {
           ],
           guardrailHits: [
             { rule: 'knowledge', action: 'allow', detail: `auto:${sources.length}:hits=${sources.length}` },
-            { rule: 'delivery', action: 'block', detail: 'draft:autonomy_level' },
+            { rule: 'delivery', action: 'block', detail: 'draft:autonomy_0' },
           ],
         },
       });
