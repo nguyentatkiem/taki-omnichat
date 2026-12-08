@@ -120,6 +120,10 @@ describe('hàm thuần', () => {
     expect(() => S.validateSettingsPatch({ handoffSlaMinutes: 0 })).toThrow('từ 1 đến 1440');
     expect(() => S.validateSettingsPatch({ enabled: 'yes' })).toThrow('true/false');
     expect(() => S.validateSettingsPatch({})).toThrow('Không có gì');
+    expect(S.validateSettingsPatch({ brandVoice: '  Xưng em,\r\ngọi anh chị  ' })).toEqual({ brandVoice: 'Xưng em,\ngọi anh chị' });
+    expect(S.validateSettingsPatch({ brandVoice: '' })).toEqual({ brandVoice: '' });
+    expect(() => S.validateSettingsPatch({ brandVoice: 5 })).toThrow('phải là chữ');
+    expect(() => S.validateSettingsPatch({ brandVoice: 'a'.repeat(2001) })).toThrow('2000 ký tự');
   });
 
   it('validateAutonomyPatch: ngưỡng 60–99%, khiếu nại không bật được', () => {
@@ -191,6 +195,13 @@ describe('updateAiSettings', () => {
     expect(activity[0]).toMatchObject({ action: 'ai_settings_update', details: { changed: ['shadowMode', 'bannedPhrases'], shadowMode: { from: true, to: false }, bannedPhrasesCount: 2 } });
     expect(JSON.stringify(activity[0].details)).not.toContain('"x"');
     expect(emits[0]).toMatchObject({ e: 'agent:settings' });
+  });
+
+  it('giọng thương hiệu: lưu, nhật ký chỉ ghi độ dài (không chép nội dung)', async () => {
+    await S.updateAiSettings(ADMIN, { brandVoice: 'Giọng bí mật' }, deps);
+    expect(w.settings).toMatchObject({ brandVoice: 'Giọng bí mật' });
+    expect(activity[0]).toMatchObject({ details: { changed: ['brandVoice'], brandVoiceLength: 12 } });
+    expect(JSON.stringify(activity[0].details)).not.toContain('bí mật');
   });
 
   it('tổ chức chưa có dòng cài đặt → tạo mới', async () => {

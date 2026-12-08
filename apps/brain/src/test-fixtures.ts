@@ -23,7 +23,7 @@ export function ctx(over: { policy?: Partial<AgentContext["policy"]>; conversati
     lastInbound: lastIn ? { messageId: lastIn.id, sentAt: lastIn.sentAt } : null,
     policy: {
       enabled: true, shadowMode: true, activeHours: { from: "08:00", to: "21:00", timezone: "Asia/Ho_Chi_Minh" }, withinActiveHours: true,
-      humanHoldMinutes: 30, handoffSlaMinutes: 15, handoffOrderVnd: null, dailyBudgetUsd: 5, bannedPhrases: [], intents: [], ...over.policy,
+      humanHoldMinutes: 30, handoffSlaMinutes: 15, handoffOrderVnd: null, dailyBudgetUsd: 5, bannedPhrases: [], brandVoice: "", intents: [], ...over.policy,
     },
     openHandoff: over.openHandoff ?? null,
   });

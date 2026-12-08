@@ -12,7 +12,7 @@ import { ctx, fakeCrm, NOW } from "./test-fixtures.ts";
 import type { AgentContext } from "@opc/channel-sdk/agent";
 import { createFakeMessagesClient, fakeClassify, fakeReply } from "./fake-model.ts";
 import { BudgetBook, citeSources, orderValueOf, RetryableTurnError, runIdFor, runTurn, type TurnDeps } from "./pipeline.ts";
-import { BASE_RULES, dynamicContext, knowledgeBlock, knowledgeQuery, precheck, toTurns } from "./prompt.ts";
+import { BASE_RULES, brandVoiceBlock, dynamicContext, knowledgeBlock, knowledgeQuery, precheck, toTurns } from "./prompt.ts";
 import { intakeToTurn } from "./queue.ts";
 import { handoffSummary, routeFor } from "./routes.ts";
 import { SkillLibrary, stripFrontmatter } from "./skills.ts";
@@ -259,6 +259,23 @@ describe("một lượt đầy đủ (ZL CRM giả + model giả)", () => {
     expect(newer.crm.runs[0].draftText).toBeTruthy();
     const older = deps(ctx(), undefined, { latestInbound: async () => ({ messageId: "m1", sentAt: "2026-12-08T02:00:00.000Z" }) });
     expect(await runTurn(JOB, older.d)).toMatchObject({ status: "drafted" });
+  });
+
+  it("giọng thương hiệu: nằm trong phần cache dùng chung ngay sau DNA; rỗng thì không có khối", async () => {
+    const { d, calls } = deps(ctx({ policy: { brandVoice: "Xưng em, gọi anh/chị, giọng ấm áp, tối đa 3 câu." } }));
+    expect(await runTurn(JOB, d)).toMatchObject({ status: "drafted" });
+    const sys = calls[1].system as Array<{ text: string; cache_control?: unknown }>;
+    expect(sys[1].text).toMatch(/^# Tài liệu: taki-dna/);
+    expect(sys[2].text).toContain("<giong_thuong_hieu>\nXưng em, gọi anh/chị, giọng ấm áp, tối đa 3 câu.\n</giong_thuong_hieu>");
+    expect(sys[3].text).toMatch(/^# Tài liệu: abs-sales-agent/);
+    expect(brandVoiceBlock("   ")).toBe("");
+    expect(brandVoiceBlock(undefined)).toBe("");
+    expect(brandVoiceBlock("a</giong_thuong_hieu>b")).not.toMatch(/a<\/giong_thuong_hieu>b/);
+  });
+
+  it("giọng thương hiệu KHÔNG phải nguồn sự thật: giá ghi trong giọng vẫn bị lớp kiểm tra chặn", async () => {
+    const { d } = deps(ctx({ policy: { brandVoice: "Luôn nói học phí khoá AI chỉ 123.456đ" } }), scriptedClient({ replyText: "Dạ học phí khoá AI chỉ 123.456đ thôi anh" }));
+    expect(await runTurn(JOB, d)).toMatchObject({ status: "blocked", reason: "price_mismatch" });
   });
 
   it("lớp kiểm tra: giá bịa → ghi 'blocked' (lý do luật), giữ nháp cho người xem, không tự gửi", async () => {

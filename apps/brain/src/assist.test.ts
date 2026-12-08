@@ -5,7 +5,7 @@ import { ClaudeChatApi, type MessagesClient } from "./llm/claude-api.ts";
 import { parseAgentAssistResult, type AgentContext } from "@opc/channel-sdk/agent";
 import { ASSIST_RULES, cleanAppointment, cleanOrder, lastCustomerBurst, runAssist, transcript } from "./assist.ts";
 import { CrmError } from "./crm-client.ts";
-import { createFakeMessagesClient } from "./fake-model.ts";
+import { createFakeMessagesClient, vnDatePlus } from "./fake-model.ts";
 import { BudgetBook } from "./pipeline.ts";
 import { ctx, fakeCrm, NOW } from "./test-fixtures.ts";
 
@@ -120,7 +120,7 @@ describe("runAssist", () => {
     const o = await runAssist(job("draft_order"), d);
     expect(o.ok && o.order?.items[0]).toMatchObject({ quantity: 1 });
     const a = await runAssist(job("draft_appointment"), d);
-    expect(a.ok && a.appointment).toMatchObject({ date: "2026-12-09", time: "15:00", type: "call" });
+    expect(a.ok && a.appointment).toMatchObject({ date: vnDatePlus(1), time: "15:00", type: "call" }); // model giả tính theo giờ thật
     expect(parseAgentAssistResult(a).ok).toBe(true);
   });
 

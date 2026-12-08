@@ -14,7 +14,11 @@ export const DEFAULT_AGENT_SETTINGS = {
   handoffOrderVnd: null as number | null,
   dailyBudgetUsd: 5,
   bannedPhrases: [] as string[],
+  brandVoice: '',
 };
+
+/** Giọng thương hiệu tối đa bấy nhiêu ký tự (đủ cho 1 đoạn mô tả văn phong, không thành tài liệu). */
+export const BRAND_VOICE_MAX = 2000;
 
 export const AGENT_TIMEZONE = 'Asia/Ho_Chi_Minh';
 const VN_OFFSET_MIN = 7 * 60; // Việt Nam không đổi giờ mùa hè
@@ -30,6 +34,7 @@ export interface SettingsRow {
   handoffOrderVnd: number | null;
   dailyBudgetUsd: number | string | { toString(): string };
   bannedPhrases: unknown;
+  brandVoice?: string | null;
 }
 
 export interface IntentPolicyRow {
@@ -48,6 +53,8 @@ export interface AgentPolicy {
   handoffOrderVnd: number | null;
   dailyBudgetUsd: number;
   bannedPhrases: string[];
+  /** Giọng thương hiệu (văn phong) chủ doanh nghiệp đặt. Rỗng = dùng giọng mặc định. */
+  brandVoice: string;
   intents: IntentPolicyRow[];
 }
 
@@ -88,6 +95,7 @@ export function buildAgentPolicy(settings: SettingsRow | null, intents: IntentPo
     handoffOrderVnd: s.handoffOrderVnd ?? null,
     dailyBudgetUsd: Number.isFinite(budget) && budget >= 0 ? budget : 0,
     bannedPhrases: phrasesOf(s.bannedPhrases),
+    brandVoice: (s.brandVoice ?? '').trim().slice(0, BRAND_VOICE_MAX),
     intents: intents
       .map((i) => ({ intent: i.intent, autoSend: i.autoSend, minConfidence: Math.min(1, Math.max(0, i.minConfidence)) }))
       .sort((a, b) => a.intent.localeCompare(b.intent)),

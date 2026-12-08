@@ -203,6 +203,17 @@
           <div class="actions"><span class="grow"></span><button class="btn primary" :disabled="savingGeneral" @click="saveGeneral(['activeFrom', 'activeTo', 'humanHoldMinutes', 'handoffSlaMinutes', 'handoffOrderVnd', 'dailyBudgetUsd'])">{{ savingGeneral ? 'Đang lưu…' : 'Lưu' }}</button></div>
         </section>
 
+        <!-- ── Giọng thương hiệu ── -->
+        <section v-if="section === 'voice'" aria-label="Giọng thương hiệu" class="card form">
+          <h3>AI viết theo giọng nào</h3>
+          <p>Mô tả cách xưng hô, độ dài câu, mức trang trọng, cảm xúc. Chỉ là văn phong: giá, ưu đãi, cam kết vẫn chỉ lấy từ Kho tri thức, và các luật an toàn luôn được ưu tiên.</p>
+          <textarea v-model="voiceText" class="inp area" rows="8" :maxlength="VOICE_MAX" :placeholder="VOICE_PLACEHOLDER" aria-label="Giọng thương hiệu"></textarea>
+          <div class="actions"><span class="muted sm">{{ voiceText.trim().length }}/{{ VOICE_MAX }} ký tự</span><span class="grow"></span>
+            <button class="btn" :disabled="savingGeneral || !voiceDirty" @click="voiceText = data?.settings.brandVoice ?? ''">Hoàn tác</button>
+            <button class="btn primary" :disabled="savingGeneral || !voiceDirty" @click="saveGeneral(['brandVoice'])">{{ savingGeneral ? 'Đang lưu…' : 'Lưu giọng' }}</button></div>
+          <p class="hint">Để trống: AI dùng giọng mặc định (xưng em, gọi anh/chị, ngắn gọn 1 đến 4 câu).</p>
+        </section>
+
         <!-- ── Danh sách cấm ── -->
         <section v-if="section === 'banned'" aria-label="Danh sách cấm" class="card form">
           <h3>Danh sách cấm</h3>
@@ -279,6 +290,7 @@ interface ZaloNick { id: string; displayName: string | null; status: string; omn
 interface Settings {
   enabled: boolean; shadowMode: boolean; activeFrom: string; activeTo: string; humanHoldMinutes: number;
   handoffSlaMinutes: number; handoffOrderVnd: number | null; dailyBudgetUsd: number; bannedPhrases: string[];
+  brandVoice: string;
 }
 interface AiSettingsData {
   configured: boolean;
@@ -303,6 +315,7 @@ interface AiSettingsData {
 const SECTIONS = [
   { id: 'autonomy', label: 'Mức tự chủ', title: 'Mức tự chủ của AI', desc: 'Chọn mức AI được tự gửi tin cho từng kênh và từng loại câu hỏi.' },
   { id: 'knowledge', label: 'Kho tri thức', title: 'Kho tri thức', desc: 'AI chỉ trả lời giá, chính sách, thông tin sản phẩm theo kho này. Điều gì không có trong kho, AI nói sẽ hỏi lại nhân viên.' },
+  { id: 'voice', label: 'Giọng thương hiệu', title: 'Giọng thương hiệu', desc: 'AI trả lời khách bằng giọng của doanh nghiệp, trên mọi kênh.' },
   { id: 'hours', label: 'Giờ hoạt động', title: 'Giờ hoạt động và chuyển người', desc: 'AI làm việc lúc nào, im khi nào, và khi nào phải chuyển cho người.' },
   { id: 'banned', label: 'Danh sách cấm', title: 'Danh sách cấm', desc: 'Cụm từ AI không bao giờ được viết. Câu trả lời có cụm từ này bị chặn, giữ nháp cho người xem.' },
   { id: 'quality', label: 'Chất lượng AI', title: 'Chất lượng AI', desc: 'AI làm được gì tuần này, chi tiêu, và các điều kiện trước khi cho AI tự gửi thật.' },
@@ -336,6 +349,10 @@ const cells = ref<Record<string, Record<string, boolean>>>({});
 const threshold = ref(0.85);
 const general = reactive({ activeFrom: '08:00', activeTo: '22:00', humanHoldMinutes: 30, handoffSlaMinutes: 15, handoffOrderVnd: null as number | null, dailyBudgetUsd: 5 });
 const bannedText = ref('');
+const voiceText = ref('');
+const VOICE_MAX = 2000;
+const VOICE_PLACEHOLDER = 'VD: Xưng em, gọi khách là anh/chị.\nCâu ngắn, 1 đến 3 câu, thân thiện nhưng lịch sự.\nKhông dùng từ lóng, tối đa 1 biểu tượng cảm xúc.';
+const voiceDirty = computed(() => voiceText.value.trim() !== (data.value?.settings.brandVoice ?? ''));
 
 const a = computed(() => data.value!.autonomy);
 /** Ảnh B5: mặc định 4 loại câu hỏi chính; ô đang bật ở loại khác vẫn hiện để không giấu quyền tự gửi. */
@@ -393,6 +410,7 @@ function apply(d: AiSettingsData) {
     handoffOrderVnd: s.handoffOrderVnd, dailyBudgetUsd: s.dailyBudgetUsd,
   });
   bannedText.value = s.bannedPhrases.join('\n');
+  voiceText.value = s.brandVoice ?? '';
 }
 function resetAutonomy() { if (data.value) { cells.value = Object.fromEntries(data.value.autonomy.channels.map((c) => [c.id, { ...c.cells }])); threshold.value = data.value.autonomy.threshold; } }
 
@@ -440,11 +458,11 @@ async function setZaloOwner(z: ZaloNick, box: HTMLSelectElement) {
   } finally { savingZalo.value = null; }
 }
 
-async function saveGeneral(keys: (keyof typeof general | 'bannedPhrases')[]) {
+async function saveGeneral(keys: (keyof typeof general | 'bannedPhrases' | 'brandVoice')[]) {
   savingGeneral.value = true;
   try {
     const body: Record<string, unknown> = {};
-    for (const k of keys) body[k] = k === 'bannedPhrases' ? bannedList.value : general[k];
+    for (const k of keys) body[k] = k === 'bannedPhrases' ? bannedList.value : k === 'brandVoice' ? voiceText.value.trim() : general[k];
     const { data: d } = await api.put('/ai-settings', body);
     apply(d as AiSettingsData);
     toast.push('Đã lưu', 'success');

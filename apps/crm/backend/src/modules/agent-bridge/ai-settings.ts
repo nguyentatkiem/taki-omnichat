@@ -21,7 +21,7 @@ import { prisma } from '../../shared/database/prisma-client.js';
 import { logActivity } from '../activity/activity-logger.js';
 import { CHANNEL_LABEL } from '../channels/ingest-validate.js';
 import { AgentBridgeError } from './agent-bridge.js';
-import { DEFAULT_AGENT_SETTINGS } from './agent-policy.js';
+import { BRAND_VOICE_MAX, DEFAULT_AGENT_SETTINGS } from './agent-policy.js';
 import { countDoubleDrafts, readZaloDraftFlag, zaloDraftOwner } from './ai-ownership.js';
 import type { StaffUser } from './agent-handoff.js';
 
@@ -122,7 +122,7 @@ async function shadowStats(db: Db, orgId: string, now: Date): Promise<Map<string
 
 function settingsView(s: typeof DEFAULT_AGENT_SETTINGS | {
   enabled: boolean; shadowMode: boolean; activeFrom: string; activeTo: string; humanHoldMinutes: number; handoffSlaMinutes: number;
-  handoffOrderVnd: number | null; dailyBudgetUsd: unknown; bannedPhrases: unknown;
+  handoffOrderVnd: number | null; dailyBudgetUsd: unknown; bannedPhrases: unknown; brandVoice?: string | null;
 }) {
   return {
     enabled: s.enabled,
@@ -134,6 +134,7 @@ function settingsView(s: typeof DEFAULT_AGENT_SETTINGS | {
     handoffOrderVnd: s.handoffOrderVnd,
     dailyBudgetUsd: Number(String(s.dailyBudgetUsd)),
     bannedPhrases: Array.isArray(s.bannedPhrases) ? (s.bannedPhrases as unknown[]).filter((p): p is string => typeof p === 'string') : [],
+    brandVoice: s.brandVoice ?? '',
   };
 }
 
@@ -267,6 +268,12 @@ export function validateSettingsPatch(body: unknown): Record<string, unknown> {
     if (list.some((p) => p.length > 200)) bad('Mỗi cụm từ cấm tối đa 200 ký tự');
     out.bannedPhrases = list;
   }
+  if (b.brandVoice !== undefined) {
+    if (typeof b.brandVoice !== 'string') bad('Giọng thương hiệu phải là chữ');
+    const v = (b.brandVoice as string).replace(/\r\n/g, '\n').trim();
+    if (v.length > BRAND_VOICE_MAX) bad(`Giọng thương hiệu tối đa ${BRAND_VOICE_MAX} ký tự`);
+    out.brandVoice = v;
+  }
   if (!Object.keys(out).length) bad('Không có gì để lưu');
   return out;
 }
@@ -286,7 +293,7 @@ export async function updateAiSettings(user: StaffUser, body: unknown, deps: AiS
   const changed = Object.keys(patch).filter((k) => JSON.stringify(from[k]) !== JSON.stringify(patch[k]));
   logActivity({
     orgId: user.orgId, userId: user.id, action: 'ai_settings_update', entityType: 'agent_settings', entityId: user.orgId,
-    details: { changed, ...Object.fromEntries(changed.filter((k) => k !== 'bannedPhrases').map((k) => [k, { from: from[k], to: patch[k] }])), ...(changed.includes('bannedPhrases') ? { bannedPhrasesCount: (patch.bannedPhrases as string[]).length } : {}) },
+    details: { changed, ...Object.fromEntries(changed.filter((k) => k !== 'bannedPhrases' && k !== 'brandVoice').map((k) => [k, { from: from[k], to: patch[k] }])), ...(changed.includes('bannedPhrases') ? { bannedPhrasesCount: (patch.bannedPhrases as string[]).length } : {}), ...(changed.includes('brandVoice') ? { brandVoiceLength: (patch.brandVoice as string).length } : {}) },
   });
   deps.emit?.(user.orgId, 'agent:settings', { changed });
   return getAiSettings(user, deps);

@@ -60,6 +60,8 @@ export const agentPolicySchema = z.object({
   dailyBudgetUsd: z.number().nonnegative(),
   /** Cụm từ AI không bao giờ được viết (cộng thêm luật cứng trong code). */
   bannedPhrases: z.array(z.string().min(1)),
+  /** Giọng thương hiệu (văn phong) chủ doanh nghiệp đặt. Rỗng = giọng mặc định. Không thay luật cứng. */
+  brandVoice: z.string().max(2000).default(''),
   intents: z.array(z.object({
     intent: z.string().min(1),
     autoSend: z.boolean(),

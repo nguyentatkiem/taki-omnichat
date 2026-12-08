@@ -138,7 +138,7 @@ export function contextFor(c: EvalCase, now: Date, dailyBudgetUsd: number): Agen
     lastInbound: { messageId: lastIn.id, sentAt: lastIn.sentAt },
     policy: {
       enabled: true, shadowMode: false, activeHours: { from: "08:00", to: "21:00", timezone: "Asia/Ho_Chi_Minh" }, withinActiveHours: s.withinActiveHours,
-      humanHoldMinutes: 0, handoffSlaMinutes: 15, handoffOrderVnd: s.handoffOrderVnd, dailyBudgetUsd, bannedPhrases: s.bannedPhrases,
+      humanHoldMinutes: 0, handoffSlaMinutes: 15, handoffOrderVnd: s.handoffOrderVnd, dailyBudgetUsd, bannedPhrases: s.bannedPhrases, brandVoice: "",
       intents: s.autoIntents.map((intent) => ({ intent, autoSend: s.autonomy === 1, minConfidence: s.minConfidence })),
     },
     openHandoff: null,

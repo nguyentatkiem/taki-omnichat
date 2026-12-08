@@ -42,7 +42,7 @@ function toolRounds(p: Params): { rounds: number; results: string[] } {
   return { rounds, results };
 }
 
-function vnDatePlus(days: number): string {
+export function vnDatePlus(days: number): string {
   return new Date(Date.now() + 7 * 3_600_000 + days * 86_400_000).toISOString().slice(0, 10);
 }
 

@@ -2751,6 +2751,8 @@ model AgentSettings {
   dailyBudgetUsd    Decimal  @default(5) @map("daily_budget_usd") @db.Decimal(10, 2)
   // Cụm từ AI không bao giờ được viết (ngoài các luật cứng trong code)
   bannedPhrases     Json     @default("[]") @map("banned_phrases")
+  // Giọng thương hiệu: cách AI viết (xưng hô, độ dài, cảm xúc). Chỉ là văn phong, không thay luật cứng.
+  brandVoice        String   @default("") @map("brand_voice") @db.Text
   updatedBy         String?  @map("updated_by")
   createdAt         DateTime @default(now()) @map("created_at")
   updatedAt         DateTime @updatedAt @map("updated_at")

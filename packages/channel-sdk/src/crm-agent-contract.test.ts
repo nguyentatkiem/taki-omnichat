@@ -75,6 +75,14 @@ describe('hợp đồng ngữ cảnh: ZL CRM dựng → schema gốc nhận', ()
     expect(r.value.conversation.handledBy).toBe('ai');
   });
 
+  it('giọng thương hiệu: đi qua hợp đồng, cắt khoảng trắng; ngữ cảnh cũ thiếu trường vẫn đọc được (rỗng)', () => {
+    const policy = buildAgentPolicy({ ...DEFAULT_AGENT_SETTINGS, brandVoice: '  Xưng em, gọi anh chị, vui vẻ.  ' }, [], NOW);
+    expect(policy.brandVoice).toBe('Xưng em, gọi anh chị, vui vẻ.');
+    expect(agentPolicySchema.parse(policy).brandVoice).toBe('Xưng em, gọi anh chị, vui vẻ.');
+    const { brandVoice: _drop, ...old } = buildAgentPolicy(null, [], NOW);
+    expect(agentPolicySchema.parse(old).brandVoice).toBe('');
+  });
+
   it('mặc định an toàn của ZL CRM khớp schema gốc', () => {
     const p = agentPolicySchema.parse(buildAgentPolicy(null, [], NOW));
     expect(p).toMatchObject({ enabled: false, shadowMode: true });

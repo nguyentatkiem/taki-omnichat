@@ -103,7 +103,7 @@ export async function loadAgentContext(conversationId: string, now = new Date())
       where: { orgId: conv.orgId },
       select: {
         enabled: true, shadowMode: true, activeFrom: true, activeTo: true, humanHoldMinutes: true,
-        handoffSlaMinutes: true, handoffOrderVnd: true, dailyBudgetUsd: true, bannedPhrases: true,
+        handoffSlaMinutes: true, handoffOrderVnd: true, dailyBudgetUsd: true, bannedPhrases: true, brandVoice: true,
       },
     }),
     // Zalo cũ chưa có tài khoản kênh → không có chính sách ý định → mọi ý định chỉ nháp.
