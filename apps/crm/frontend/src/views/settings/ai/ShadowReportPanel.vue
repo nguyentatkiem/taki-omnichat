@@ -7,7 +7,7 @@
       <div class="head">
         <div>
           <h3>Điều kiện trước khi cho AI tự gửi thật</h3>
-          <p class="muted sm">Đủ cả 6 điều kiện mới sang giai đoạn sau. Số liệu đọc thẳng từ tin thật trong ZL CRM.</p>
+          <p class="muted sm">Đủ cả 6 điều kiện mới sang giai đoạn sau. Số liệu đọc thẳng từ tin thật trong OmniChat.</p>
         </div>
         <label class="days">Khoảng
           <select v-model.number="days" class="inp" aria-label="Số ngày" @change="load">

@@ -1,12 +1,10 @@
+<!-- Đã sửa bởi TAKI Academy — 09/12/2026 — Lô 5: logo đăng nhập TAKI OmniChat (dòng ghi công ZL CRM vẫn ở trang Báo cáo + NOTICE). -->
 <template>
   <v-card class="pa-8" style="backdrop-filter: blur(20px);" elevation="0">
     <div class="text-center mb-8">
-      <img
-        src="/brand/zalocrm-lockup-vertical.png"
-        alt="ZaloCRM — Quản lý nhiều tài khoản Zalo cá nhân"
-        class="mx-auto"
-        style="max-width: 240px; width: 100%; height: auto; display: block;"
-      />
+      <img src="/brand/omnichat.svg" alt="" width="64" height="64" class="mx-auto" style="display: block; border-radius: 16px;" />
+      <h1 class="login-brand">TAKI OmniChat</h1>
+      <p class="login-tag">Gom chat mọi kênh về một nơi, một trợ lý AI</p>
     </div>
 
     <v-form @submit.prevent="handleLogin">
@@ -80,3 +78,8 @@ async function handleLogin() {
   }
 }
 </script>
+
+<style scoped>
+.login-brand { font-size: 24px; font-weight: 700; margin: 14px 0 2px; letter-spacing: -0.01em; }
+.login-tag { font-size: 13px; opacity: .7; margin: 0; }
+</style>

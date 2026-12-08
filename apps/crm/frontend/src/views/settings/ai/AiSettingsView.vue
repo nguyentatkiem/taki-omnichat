@@ -145,7 +145,7 @@
             <div class="card-head">
               <h3>Nháp Zalo 1-1: AI nào soạn</h3>
               <span class="muted sm">
-                Mỗi tin khách chỉ một AI soạn nháp. Chọn “AI mới” thì AI cũ của ZL CRM ngừng soạn cho nick đó, và Agentic AI thôi đọc nick đó.
+                Mỗi tin khách chỉ một AI soạn nháp. Chọn “AI mới” thì AI cũ ngừng soạn cho nick đó, và Agentic AI thôi đọc nick đó.
                 AI mới chỉ nhận khi đã bật AI và tắt chạy bóng; trước đó AI cũ vẫn soạn, AI mới chạy bóng để đo. Zalo cá nhân luôn chỉ nháp.
               </span>
             </div>
@@ -157,7 +157,7 @@
                   <td>
                     <select class="cell" :class="{ auto: z.omnichat }" :value="z.omnichat ? 'omnichat' : 'legacy'" :disabled="!a.canEdit || savingZalo === z.id"
                       :aria-label="`AI soạn nháp cho ${z.displayName || 'nick Zalo'}`" @change="setZaloOwner(z, ($event.target as HTMLSelectElement))">
-                      <option value="legacy">AI cũ (ZL CRM)</option>
+                      <option value="legacy">AI cũ</option>
                       <option value="omnichat">AI mới</option>
                     </select>
                   </td>
