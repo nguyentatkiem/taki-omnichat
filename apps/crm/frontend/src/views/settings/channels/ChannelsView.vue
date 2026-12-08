@@ -108,15 +108,23 @@
 
           <div class="web-col">
             <h4 class="web-sub">Xem trước</h4>
-            <div class="preview">
-              <div>
-                <div class="pv-site">{{ siteName }}</div>
-                <div class="pv-head">{{ widget.widget!.welcomeTitle || 'Chào anh chị 👋' }}</div>
+            <!-- Xem trước gần đúng khung chat khách thấy trên website (ảnh B8): đầu khung, lời chào, ô nhập -->
+            <div class="wpv" :style="{ '--wpv': color }" aria-label="Xem trước khung chat trên website">
+              <div class="wpv-head">
+                <span class="wpv-av" aria-hidden="true">{{ (widget.displayName || siteName).charAt(0).toUpperCase() }}</span>
+                <div class="wpv-who">
+                  <b>{{ widget.displayName || siteName }}</b>
+                  <span>● Thường trả lời trong vài phút</span>
+                </div>
+                <span class="wpv-min" aria-hidden="true">–</span>
               </div>
-              <div class="pv-bubble" :style="{ background: color }" aria-hidden="true">
-                <svg viewBox="0 0 24 24" width="22" height="22"><path fill="#fff" d="M4 4h16v12H7l-3 3z" /></svg>
+              <div class="wpv-body">
+                <div class="wpv-msg">{{ widget.widget!.welcomeTitle || 'Chào anh chị 👋' }}<template v-if="widget.widget!.welcomeTagline"> {{ widget.widget!.welcomeTagline }}</template></div>
+                <div class="wpv-ai"><span class="wpv-ai-tag">✦ Trợ lý AI</span>Tin AI trả lời hiện ở đây, mang tên tài khoản gửi trong Chatwoot.</div>
               </div>
+              <div class="wpv-input"><span>Nhập tin nhắn…</span><i aria-hidden="true">➤</i></div>
             </div>
+            <p class="hint">Xem trước gần đúng. Chữ ở chân khung và tên người gửi do Chatwoot hiển thị; cách chỉnh xem docs/guides/CHAT-WEB-WIDGET.md.</p>
             <ul class="web-props">
               <li><span class="sw" :style="{ background: color }"></span>Màu chủ đạo <b>{{ color }}</b></li>
               <li>Lời chào: {{ widget.widget!.welcomeTitle || '—' }}<template v-if="widget.widget!.welcomeTagline"> — {{ widget.widget!.welcomeTagline }}</template></li>
@@ -406,10 +414,18 @@ a.card-ai:hover { text-decoration: underline; }
 .web-copy { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
 .hint { font-size: 12px; color: var(--omni-text-3); margin: 6px 0 0; }
 .hint code { background: var(--omni-surface-2); padding: 0 4px; border-radius: 4px; }
-.preview { background: var(--omni-primary-soft); border: 1px solid var(--omni-border); border-radius: 12px; padding: 18px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.pv-site { font-size: 12.5px; color: var(--omni-text-2); }
-.pv-head { font-size: 17px; font-weight: 700; margin-top: 4px; }
-.pv-bubble { width: 52px; height: 52px; border-radius: 50%; display: flex; align-items: center; justify-content: center; box-shadow: 0 6px 16px rgba(79, 70, 229, .35); flex-shrink: 0; }
+.wpv { border: 1px solid var(--omni-border); border-radius: 16px; overflow: hidden; background: var(--omni-surface); box-shadow: 0 10px 28px rgba(15, 23, 42, .10); max-width: 360px; }
+.wpv-head { background: var(--wpv); color: #fff; display: flex; align-items: center; gap: 10px; padding: 12px 14px; }
+.wpv-av { width: 34px; height: 34px; border-radius: 10px; background: rgba(255, 255, 255, .22); display: flex; align-items: center; justify-content: center; font-weight: 700; }
+.wpv-who { display: flex; flex-direction: column; line-height: 1.25; flex: 1; min-width: 0; }
+.wpv-who b { font-size: 14px; }
+.wpv-who span { font-size: 11.5px; opacity: .9; }
+.wpv-min { font-weight: 700; opacity: .9; }
+.wpv-body { padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+.wpv-msg, .wpv-ai { background: var(--omni-surface-2); border-radius: 14px; padding: 9px 12px; font-size: 13px; color: var(--omni-text); max-width: 92%; }
+.wpv-ai-tag { display: block; color: var(--omni-ai, #7c3aed); font-weight: 600; font-size: 12px; margin-bottom: 2px; }
+.wpv-input { margin: 0 12px 12px; border: 1px solid var(--omni-border); border-radius: 12px; padding: 8px 8px 8px 12px; display: flex; align-items: center; justify-content: space-between; font-size: 13px; color: var(--omni-text-3); }
+.wpv-input i { font-style: normal; width: 30px; height: 30px; border-radius: 9px; background: var(--wpv); color: #fff; display: flex; align-items: center; justify-content: center; font-size: 13px; }
 .web-props { list-style: none; padding: 0; margin: 12px 0 0; display: grid; gap: 8px; font-size: 13.5px; color: var(--omni-text); }
 .web-props li { display: flex; align-items: center; gap: 8px; }
 .sw { width: 14px; height: 14px; border-radius: 50%; }

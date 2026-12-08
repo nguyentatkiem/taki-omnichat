@@ -7,7 +7,8 @@
 <template>
   <aside class="c360" aria-label="Khách 360">
     <div class="c360-scroll">
-      <div class="c360-eyebrow">KHÁCH 360</div>
+      <h2 v-if="isMobile" class="c360-sheet-title">Hồ sơ khách</h2>
+      <div v-else class="c360-eyebrow">KHÁCH 360</div>
 
       <div v-if="loading && !data" class="c360-skeleton" aria-busy="true">
         <div class="sk sk-av" /><div class="sk sk-line" /><div class="sk sk-line short" />
@@ -100,6 +101,7 @@ import Avatar from '@/components/ui/Avatar.vue';
 import AiAssistantPanel from '@/components/chat/ai/AiAssistantPanel.vue';
 import { channelMeta } from '@/constants/channels';
 import { useCustomer360 } from '@/composables/use-customer-360';
+import { useMobile } from '@/composables/use-mobile';
 
 const props = defineProps<{ conversationId: string | null; platform?: string | null; aiAssistant?: boolean }>();
 defineEmits<{ 'open-full': [] }>();
@@ -107,6 +109,7 @@ defineEmits<{ 'open-full': [] }>();
 const TEMP_VI = { hot: 'Lead nóng', warm: 'Lead ấm', cold: 'Lead lạnh' } as const;
 
 const { data, loading, error } = useCustomer360(toRef(props, 'conversationId'));
+const { isMobile } = useMobile();
 const c = computed(() => data.value?.contact ?? null);
 
 function dotOf(t: string): string {
@@ -130,6 +133,7 @@ function when(iso: string): string {
 <style scoped>
 .c360 { height: 100%; background: var(--omni-surface); display: flex; flex-direction: column; min-width: 0; }
 .c360-scroll { flex: 1; overflow-y: auto; padding: 18px 18px 24px; display: flex; flex-direction: column; gap: 18px; }
+.c360-sheet-title { font-size: 24px; font-weight: 700; margin: 4px 0 -4px; color: var(--omni-text); }
 .c360-eyebrow { font-size: 11px; font-weight: 700; letter-spacing: 0.12em; color: var(--omni-text-3); margin-bottom: -6px; }
 
 .c360-head { display: flex; align-items: center; gap: 12px; }
