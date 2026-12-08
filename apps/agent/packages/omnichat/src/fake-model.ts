@@ -3,6 +3,9 @@
  * Phân loại bằng từ khoá đơn giản; câu trả lời là câu cố định có ghi rõ "bản thử". Usage giả để kiểm luồng tính tiền.
  * Bước 8: khách hỏi giá mà kho tri thức (trong system) có dòng giá "- Tên: 15.900.000đ" → câu trả lời nhắc đúng dòng đó
  * (để bản thử đầu-cuối kiểm lớp kiểm tra cho qua giá có trong kho và ghi nguồn trích dẫn).
+ * Bước 9: có công cụ thì gọi công cụ theo từ khoá — "hẹn"/"gọi lại" → xem hồ sơ rồi đặt lịch + đổi trạng thái + gắn
+ * nhãn; "đơn hàng" → tra đơn; "chốt đơn"/"đặt mua" → đơn nháp; "nhờ tư vấn viên" → chuyển người. Đọc kết quả công cụ
+ * rồi mới trả lời (để bản thử kiểm cả vòng công cụ).
  */
 import type Anthropic from "@anthropic-ai/sdk";
 import type { MessagesClient } from "@dotaka/llm-gateway/claude-api";
@@ -10,18 +13,86 @@ import type { MessagesClient } from "@dotaka/llm-gateway/claude-api";
 type Params = Anthropic.Beta.Messages.MessageCreateParamsNonStreaming;
 type Msg = Anthropic.Beta.Messages.BetaMessage;
 
+/** Tin khách cuối — bỏ qua tin chỉ chứa kết quả công cụ (vòng công cụ, bước 9). */
 function lastUserText(p: Params): string {
   for (let i = p.messages.length - 1; i >= 0; i--) {
     const m = p.messages[i];
-    if (m.role === "user") return typeof m.content === "string" ? m.content : "";
+    if (m.role !== "user") continue;
+    if (typeof m.content === "string") return m.content;
+    const text = m.content.filter((b) => b.type === "text").map((b) => (b as { text: string }).text).join("\n");
+    if (text) return text;
   }
   return "";
+}
+
+type ToolUse = { name: string; input: Record<string, unknown> };
+
+/** Số vòng công cụ đã chạy (tin người dùng dạng khối có tool_result) + chữ của các kết quả công cụ. */
+function toolRounds(p: Params): { rounds: number; results: string[] } {
+  const results: string[] = [];
+  let rounds = 0;
+  for (const m of p.messages) {
+    if (m.role !== "user" || typeof m.content === "string") continue;
+    const rs = m.content.filter((b) => b.type === "tool_result");
+    if (!rs.length) continue;
+    rounds++;
+    for (const r of rs) results.push(typeof r.content === "string" ? r.content : "");
+  }
+  return { rounds, results };
+}
+
+function vnDatePlus(days: number): string {
+  return new Date(Date.now() + 7 * 3_600_000 + days * 86_400_000).toISOString().slice(0, 10);
+}
+
+/** Công cụ model giả sẽ gọi ở vòng `round` (rỗng = trả lời bằng chữ). Thuần trừ ngày. */
+export function fakeToolUses(p: Params, round: number, results: string[]): ToolUse[] {
+  const names = new Set((p.tools ?? []).map((t) => (t as { name: string }).name));
+  if (!names.size) return [];
+  const t = lastUserText(p).toLowerCase();
+  const has = (...w: string[]) => w.some((x) => t.includes(x));
+  const ok = (u: ToolUse[]) => u.filter((x) => names.has(x.name));
+  if (has("nhờ tư vấn viên")) return round === 0 ? ok([{ name: "handoff", input: { reason: "customer_request", note: "Khách nhờ tư vấn viên gọi (bản thử)" } }]) : [];
+  if (has("hẹn", "gọi lại")) {
+    if (round === 0) return ok([{ name: "customer_profile", input: {} }]);
+    if (round === 1) {
+      let prof: { statusOptions?: string[]; tagOptions?: string[] } = {};
+      try { prof = JSON.parse(results[0] ?? "{}"); } catch { /* bỏ qua */ }
+      return ok([
+        { name: "create_appointment", input: { date: vnDatePlus(1), time: "15:00", type: "call", title: "Gọi lại tư vấn (bản thử)" } },
+        ...(prof.statusOptions?.[0] ? [{ name: "set_status", input: { status: prof.statusOptions[0] } }] : []),
+        ...(prof.tagOptions?.length ? [{ name: "add_tags", input: { tags: prof.tagOptions.slice(0, 1) } }] : []),
+      ]);
+    }
+    return [];
+  }
+  if (has("đơn hàng")) return round === 0 ? ok([{ name: names.has("lookup_orders") ? "lookup_orders" : "customer_profile", input: {} }]) : [];
+  if (has("chốt đơn", "đặt mua")) {
+    if (round > 0) return [];
+    const price = systemText(p).match(/^- ([^:\n]+): ([\d.]+)đ/m);
+    return ok([{ name: "draft_order", input: { items: [{ name: price?.[1] ?? "Khoá học", quantity: 1, ...(price ? { unitPriceVnd: Number(price[2].replace(/\./g, "")) } : {}) }] } }]);
+  }
+  return [];
+}
+
+/** Câu trả lời sau khi đã có kết quả công cụ. Thuần. */
+function fakeAfterTools(p: Params, results: string[]): string {
+  const t = lastUserText(p).toLowerCase();
+  if (t.includes("đơn hàng")) {
+    const line = results.join("\n").split("\n").find((l) => l.startsWith("- Đơn "));
+    return line ? `Dạ em kiểm tra rồi ạ: ${line.slice(2)} (bản thử, chưa dùng model thật).` : "Dạ em chưa thấy đơn nào theo số của anh/chị ạ (bản thử, chưa dùng model thật).";
+  }
+  if (t.includes("chốt đơn") || t.includes("đặt mua")) return "Dạ em đã ghi lại đơn, tư vấn viên sẽ xác nhận với anh/chị ngay ạ (bản thử, chưa dùng model thật).";
+  return "Dạ em đã ghi lịch gọi lại anh/chị lúc 15:00 ngày mai ạ (bản thử, chưa dùng model thật).";
 }
 
 export function fakeClassify(text: string) {
   const t = text.toLowerCase();
   const has = (...w: string[]) => w.some((x) => t.includes(x));
   const intent = has("hoàn tiền", "lừa", "bức xúc", "tệ") ? "khieu_nai"
+    : has("đơn hàng") ? "sau_ban"
+    : has("chốt đơn", "đặt mua") ? "chot_don"
+    : has("hẹn", "gọi lại") ? "dat_lich"
     : has("giá", "học phí", "bao nhiêu tiền", "chi phí") ? "hoi_gia"
     : has("đăng ký", "giữ chỗ") ? "mua"
     : has("đắt", "suy nghĩ") ? "phan_doi"
@@ -59,12 +130,17 @@ export function createFakeMessagesClient(): MessagesClient {
       messages: {
         async create(p: Params): Promise<Msg> {
           const isRouter = Boolean(p.output_config?.format);
+          const { rounds, results } = toolRounds(p);
+          const uses = isRouter || p.tool_choice?.type === "none" ? [] : fakeToolUses(p, rounds, results);
           const text = isRouter
             ? JSON.stringify(fakeClassify(lastUserText(p)))
-            : fakeReply(p);
+            : rounds > 0 ? fakeAfterTools(p, results) : fakeReply(p);
+          const content = uses.length
+            ? uses.map((u, i) => ({ type: "tool_use", id: `toolu_fake_${rounds}_${i}`, name: u.name, input: u.input, caller: { type: "direct" } }))
+            : [{ type: "text", text, citations: null }];
           return {
             id: `msg_fake_${Date.now()}`, type: "message", role: "assistant", model: p.model,
-            content: [{ type: "text", text, citations: null }], stop_reason: "end_turn", stop_sequence: null, stop_details: null,
+            content, stop_reason: uses.length ? "tool_use" : "end_turn", stop_sequence: null, stop_details: null,
             usage: {
               input_tokens: isRouter ? 300 : 900, output_tokens: isRouter ? 60 : 120, cache_read_input_tokens: isRouter ? 0 : 12_000,
               cache_creation_input_tokens: 0, cache_creation: null, iterations: null, server_tool_use: null,

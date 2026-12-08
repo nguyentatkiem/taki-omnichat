@@ -1,5 +1,6 @@
 // Đã sửa bởi TAKI Academy (09/2026): thêm tính năng AI trả lời tự động. Xem NGUON-GOC.md.
 // Đã sửa bởi TAKI Academy — 08/12/2026 — GĐ3 bước 2: Conversation.handledBy, cột AgentRun (sources, latencyMs, costUsd, shadow, reviewedAt), AgentSettings, AgentIntentPolicy, Handoff, KnowledgeDoc/Chunk. Chỉ cộng thêm. Xem opc/docs/plans/GD3.md.
+// Đã sửa bởi TAKI Academy — 08/12/2026 — GĐ3 bước 9: AgentAction (việc AI làm qua công cụ: đổi trạng thái, gắn tag, đặt lịch, đơn nháp). Chỉ cộng thêm.
 // Đã sửa bởi TAKI Academy — 08/12/2026 — GĐ3 bước 8: KnowledgeDoc.source (bản gốc bảng giá / FAQ dạng dòng).
 // Đã sửa bởi TAKI Academy — 07/12/2026 — đa kênh GĐ2: zaloAccountId của Conversation cho phép rỗng (hội thoại kênh ngoài Zalo), ChannelAccountAccess, ContactMergeSuggestion, Message.sendStatus/sendError. Xem opc/docs/plans/GD2.md.
 // Đã sửa bởi TAKI Academy — 07/12/2026 — đa kênh GĐ1 (ChannelAccount, ContactIdentity, AgentRun, cột kênh). Chỉ cộng thêm. Xem opc/docs/plans/GD1.md.
@@ -99,6 +100,7 @@ model Organization {
   agentIntentPolicies  AgentIntentPolicy[]
   handoffs             Handoff[]
   knowledgeDocs        KnowledgeDoc[]
+  agentActions         AgentAction[]
   knowledgeChunks      KnowledgeChunk[]
 
   @@map("organizations")
@@ -561,6 +563,7 @@ model Conversation {
   channelAccount ChannelAccount?     @relation(fields: [channelAccountId], references: [id], onDelete: SetNull)
   agentRuns     AgentRun[]
   handoffs      Handoff[]
+  agentActions  AgentAction[]
   contact       Contact?             @relation(fields: [contactId], references: [id])
   messages      Message[]
   aiSuggestions AiSuggestion[]
@@ -2805,6 +2808,36 @@ model Handoff {
   @@index([conversationId, createdAt])
   @@index([toUserId, resolvedAt])
   @@map("handoffs")
+}
+
+// GĐ3 bước 9 (ADR 0011): một việc bộ AI làm qua công cụ GHI — nhật ký + đơn nháp chờ người xác nhận.
+// Mỗi lượt AI gọi mỗi công cụ tối đa một lần (unique agent_run_id × tool) → chạy lại lượt không ghi hai lần.
+model AgentAction {
+  id             String    @id @default(uuid())
+  orgId          String    @map("org_id")
+  conversationId String    @map("conversation_id")
+  contactId      String?   @map("contact_id")
+  // Lượt AI (soft ref agent_runs.id): việc được ghi NGAY TRƯỚC khi lượt được ghi.
+  agentRunId     String    @map("agent_run_id")
+  // set_status | add_tags | create_appointment | draft_order (AGENT_WRITE_TOOLS)
+  tool           String
+  input          Json
+  // Kết quả: id lịch hẹn, trạng thái cũ/mới, tag đã thêm, tổng tiền đơn…
+  result         Json      @default("{}")
+  // done = đã ghi · proposed = đơn nháp chờ xác nhận · confirmed / dismissed = người đã bấm · shadow = chạy bóng, không đổi gì
+  status         String
+  summary        String
+  decidedBy      String?   @map("decided_by")
+  decidedAt      DateTime? @map("decided_at")
+  createdAt      DateTime  @default(now()) @map("created_at")
+
+  org          Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@unique([agentRunId, tool])
+  @@index([orgId, status, createdAt])
+  @@index([conversationId, createdAt])
+  @@map("agent_actions")
 }
 
 // Tài liệu trong kho tri thức (bảng giá, câu hỏi thường gặp, tài liệu tải lên…).

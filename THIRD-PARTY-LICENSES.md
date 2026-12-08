@@ -1,6 +1,6 @@
 # Giấy phép bên thứ ba — TAKI OmniChat (monorepo `opc`)
 
-Cập nhật: 08/12/2026 (GĐ 3 bước 8). Quy tắc: **không dùng mã AGPL**, **không dùng thư mục `enterprise/` của Chatwoot**.
+Cập nhật: 08/12/2026 (GĐ 3 bước 9). Quy tắc: **không dùng mã AGPL**, **không dùng thư mục `enterprise/` của Chatwoot**.
 Mỗi thư viện mới đưa vào phải thêm dòng ở đây trong cùng commit.
 
 ## Mã nguồn đưa vào repo
@@ -68,3 +68,7 @@ Phụ thuộc kéo theo (đều cho phép dùng thương mại):
 - MIT: `@xmldom/xmldom`, `bluebird`, `underscore`, `base64-js`, `argparse`, `xmlbuilder`, `path-is-absolute`, `@napi-rs/canvas` (tuỳ chọn, chỉ dùng khi vẽ trang — ở đây không dùng).
 - BSD: `lop`, `dingbat-to-unicode`, `option`, `duck`.
 - `jszip`: hai giấy phép, MIT hoặc GPL-3.0. TAKI dùng theo **MIT**. Test cũng dùng gói này để dựng tệp .docx mẫu.
+
+## GĐ 3 bước 9 — công cụ cho AI (08/12/2026) — không thêm thư viện
+
+- Tra đơn Pancake POS gọi bằng `fetch` có sẵn của Node (`apps/agent/packages/omnichat/src/pancake.ts`), không thêm gói.

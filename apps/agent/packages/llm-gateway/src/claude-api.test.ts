@@ -3,7 +3,7 @@
  */
 import Anthropic from "@anthropic-ai/sdk";
 import { describe, expect, it, vi } from "vitest";
-import { anthropicClientOptions, ClaudeChatApi, CLAUDE_CHAT_MODELS, claudeApiKeyFromEnv, DailyBudget, isOutageError, usageEntries, vnDay, type ClaudeCallInput, type MessagesClient } from "./claude-api.ts";
+import { anthropicClientOptions, ClaudeChatApi, CLAUDE_CHAT_MODELS, claudeApiKeyFromEnv, DailyBudget, isOutageError, stripThinking, usageEntries, vnDay, type ClaudeCallInput, type ClaudeTool, type MessagesClient } from "./claude-api.ts";
 import { costUsd, priceOf } from "./claude-pricing.ts";
 import { maskPii } from "./pii-mask.ts";
 
@@ -196,6 +196,114 @@ describe("call", () => {
     const c2 = fakeClient(reply());
     const general = new DailyBudget({ capUsd: () => 100 });
     expect(await new ClaudeChatApi({ client: c2.client, budget: general }).call(input({ budget: tight }))).toMatchObject({ reason: "budget" });
+  });
+});
+
+describe("vòng công cụ (GĐ3 bước 9)", () => {
+  const TOOLS: ClaudeTool[] = [
+    { name: "customer_profile", description: "xem hồ sơ", input_schema: { type: "object", properties: {} } },
+    { name: "handoff", description: "chuyển người", input_schema: { type: "object", properties: { note: { type: "string" } } } },
+  ];
+  const toolUse = (uses: Array<{ id: string; name: string; input?: unknown }>, model: string = CLAUDE_CHAT_MODELS.reply) => reply({
+    model,
+    stop_reason: "tool_use",
+    content: [
+      { type: "thinking", thinking: "nghĩ", signature: "sig" },
+      ...uses.map((u) => ({ type: "tool_use", id: u.id, name: u.name, input: u.input ?? {}, caller: { type: "direct" } })),
+    ] as unknown as Msg["content"],
+  });
+  type Body = { tools?: unknown[]; tool_choice?: unknown; messages: Array<{ role: string; content: unknown }>; model: string; fallbacks?: unknown };
+  const bodyOf = (create: ReturnType<typeof fakeClient>["create"], i: number) => create.mock.calls[i][0] as unknown as Body;
+
+  it("gọi công cụ → gửi lại NGUYÊN nội dung model (cả khối suy nghĩ) + tool_result; che dữ liệu khi mask; cộng dồn token/tiền", async () => {
+    const { client, create } = fakeClient(toolUse([{ id: "t1", name: "customer_profile" }]), reply({ text: "Dạ em đã xem ạ" }));
+    const runTool = vi.fn(async () => ({ text: '{"phone":"0912 345 678"}', mask: true }));
+    const r = await new ClaudeChatApi({ client }).call(input({ tools: TOOLS, runTool }));
+    expect(r.ok && r.text).toBe("Dạ em đã xem ạ");
+    expect(runTool).toHaveBeenCalledWith("customer_profile", {});
+    expect(create).toHaveBeenCalledTimes(2);
+    const b1 = bodyOf(create, 0), b2 = bodyOf(create, 1);
+    expect(b1.tools).toHaveLength(2);
+    expect(b2.tools).toEqual(b1.tools); // công cụ giữ nguyên giữa các vòng (cache)
+    const [asst, res] = b2.messages.slice(-2);
+    expect(asst.role).toBe("assistant");
+    expect((asst.content as Array<{ type: string }>).map((c) => c.type)).toEqual(["thinking", "tool_use"]);
+    expect(res).toEqual({ role: "user", content: [{ type: "tool_result", tool_use_id: "t1", content: '{"phone":"0912***678"}' }] });
+    expect(r.requests).toBe(2);
+    expect(r.toolCalls).toEqual([{ name: "customer_profile", isError: false }]);
+    expect(r.usage.inputTokens).toBe(2000);
+    expect(r.masked.phone).toBeGreaterThanOrEqual(2);
+    expect(r.costUsd).toBeCloseTo(costUsd([...usageEntries(reply(), CLAUDE_CHAT_MODELS.reply, "1h"), ...usageEntries(reply(), CLAUDE_CHAT_MODELS.reply, "1h")]).usd, 8);
+  });
+
+  it("công cụ báo lỗi → is_error cho model; stop (chuyển người) → dừng vòng, không gọi model nữa", async () => {
+    const { client, create } = fakeClient(
+      toolUse([{ id: "t1", name: "customer_profile" }]),
+      toolUse([{ id: "t2", name: "handoff", input: { note: "khách cần người" } }, { id: "t3", name: "customer_profile" }]),
+    );
+    const runTool = vi.fn(async (name: string) => (name === "handoff" ? { text: "ok", stop: true } : { text: "không có quyền", isError: true }));
+    const r = await new ClaudeChatApi({ client }).call(input({ tools: TOOLS, runTool }));
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.stoppedBy).toBe("handoff");
+    expect(r.text).toBe("");
+    expect(create).toHaveBeenCalledTimes(2);
+    expect(runTool).toHaveBeenCalledTimes(2); // t3 sau khi dừng: không chạy
+    expect(bodyOf(create, 1).messages.at(-1)!.content).toEqual([{ type: "tool_result", tool_use_id: "t1", content: "không có quyền", is_error: true }]);
+  });
+
+  it("hết số vòng → lời gọi cuối ép tool_choice none; quá số lần công cụ → báo lỗi, không chạy", async () => {
+    const { client, create } = fakeClient(
+      toolUse([{ id: "a", name: "customer_profile" }, { id: "b", name: "customer_profile" }]),
+      reply({ text: "xong" }),
+    );
+    const runTool = vi.fn(async () => ({ text: "hồ sơ" }));
+    const r = await new ClaudeChatApi({ client }).call(input({ tools: TOOLS, runTool, maxToolRounds: 1, maxToolCalls: 1 }));
+    expect(r.ok && r.text).toBe("xong");
+    expect(runTool).toHaveBeenCalledTimes(1);
+    expect(r.toolCalls).toEqual([{ name: "customer_profile", isError: false }, { name: "customer_profile", isError: true, limited: true }]);
+    expect(bodyOf(create, 0).tool_choice).toBeUndefined();
+    expect(bodyOf(create, 1).tool_choice).toEqual({ type: "none" });
+  });
+
+  it("vòng cuối model vẫn đòi công cụ → bad_output; không truyền runTool → không gửi tools, tool_use là lỗi", async () => {
+    const a = fakeClient(toolUse([{ id: "a", name: "customer_profile" }]), toolUse([{ id: "b", name: "customer_profile" }]));
+    const r = await new ClaudeChatApi({ client: a.client }).call(input({ tools: TOOLS, runTool: async () => ({ text: "x" }), maxToolRounds: 1 }));
+    expect(r.ok ? "" : r.reason).toBe("bad_output");
+    const b = fakeClient(toolUse([{ id: "a", name: "customer_profile" }]));
+    const r2 = await new ClaudeChatApi({ client: b.client }).call(input());
+    expect(bodyOf(b.create, 0).tools).toBeUndefined();
+    expect(r2.ok ? "" : r2.detail).toBe("stop_reason=tool_use");
+  });
+
+  it("model chính quá tải giữa vòng → đổi hẳn sang Sonnet cho phần còn lại, bỏ khối suy nghĩ của Opus", async () => {
+    const { client, create } = fakeClient(toolUse([{ id: "t1", name: "customer_profile" }]), overloaded(), reply({ model: CLAUDE_CHAT_MODELS.outage, text: "ok" }));
+    const r = await new ClaudeChatApi({ client }).call(input({ tools: TOOLS, runTool: async () => ({ text: "hồ sơ" }) }));
+    expect(r.ok && r.text).toBe("ok");
+    expect(r.outageFallback).toBe(true);
+    const last = bodyOf(create, 2);
+    expect(last.model).toBe(CLAUDE_CHAT_MODELS.outage);
+    expect(last.fallbacks).toBeUndefined();
+    const asst = last.messages.find((m) => m.role === "assistant" && Array.isArray(m.content))!;
+    expect((asst.content as Array<{ type: string }>).map((c) => c.type)).toEqual(["tool_use"]);
+    expect(stripThinking([{ role: "user", content: "x" }])).toEqual([{ role: "user", content: "x" }]);
+  });
+
+  it("trần ngày giữ chỗ theo từng vòng: hết tiền giữa vòng → budget, đã tiêu vẫn tính", async () => {
+    const budget = new DailyBudget({ capUsd: () => 0.1 });
+    const big = { ...reply().usage, input_tokens: 2_000_000 };
+    const first = toolUse([{ id: "t1", name: "customer_profile" }]);
+    (first as { usage: unknown }).usage = big;
+    const c2 = fakeClient(first, reply());
+    const r = await new ClaudeChatApi({ client: c2.client, budget }).call(input({ tools: TOOLS, runTool: async () => ({ text: "x" }) }));
+    expect(r.ok ? "" : r.reason).toBe("budget");
+    expect(r.costUsd).toBeGreaterThan(0.1);
+    expect(c2.create).toHaveBeenCalledTimes(1);
+  });
+
+  it("công cụ ném lỗi hạ tầng → call() ném theo (để lượt chạy lại)", async () => {
+    const { client } = fakeClient(toolUse([{ id: "t1", name: "customer_profile" }]));
+    await expect(new ClaudeChatApi({ client }).call(input({ tools: TOOLS, runTool: async () => { throw new Error("CRM sập"); } }))).rejects.toThrow("CRM sập");
   });
 });
 

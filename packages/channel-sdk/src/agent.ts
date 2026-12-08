@@ -145,6 +145,12 @@ export const guardrailHitSchema = z.object({
 });
 export type GuardrailHit = z.infer<typeof guardrailHitSchema>;
 
+/**
+ * Kết quả một lần gọi công cụ (bước 9): read = đọc xong · done = ĐÃ ghi vào ZL CRM · proposed = đề xuất chờ người xác nhận
+ * (đơn nháp) · shadow = chạy bóng, chỉ ghi lại · skipped = không chạy (nháp bị chặn / bị thay) · rejected = dữ liệu sai / bị từ chối.
+ */
+export const AGENT_TOOL_CALL_STATUSES = ['read', 'done', 'proposed', 'shadow', 'skipped', 'rejected'] as const;
+
 export const agentRunInputSchema = z.object({
   /** uuid do bộ AI sinh — KHOÁ CHỐNG TRÙNG: gửi lại cùng id → không tạo lượt thứ hai. */
   id: z.uuid(),
@@ -157,7 +163,16 @@ export const agentRunInputSchema = z.object({
   model: z.string().max(100).optional(),
   promptTokens: z.number().int().nonnegative().optional(),
   completionTokens: z.number().int().nonnegative().optional(),
-  toolsCalled: z.array(z.object({ name: z.string().min(1).max(64), ok: z.boolean() })).max(50).default([]),
+  /**
+   * Công cụ AI đã gọi trong lượt (bước 9). detail: tóm tắt tiếng Việt (không SĐT/email) — "việc AI đã làm" trên thanh nháp
+   * lấy từ đây với các công cụ ghi đã chạy (done) hoặc đề xuất (proposed).
+   */
+  toolsCalled: z.array(z.object({
+    name: z.string().min(1).max(64),
+    ok: z.boolean(),
+    status: z.enum(AGENT_TOOL_CALL_STATUSES).optional(),
+    detail: z.string().max(300).optional(),
+  })).max(50).default([]),
   draftText: z.string().max(20_000).optional(),
   status: z.enum(AGENT_RUN_CREATE_STATUSES),
   guardrailHits: z.array(guardrailHitSchema).max(50).default([]),
@@ -283,5 +298,95 @@ export function parseAgentContext(input: unknown): { ok: true; value: AgentConte
 
 export function parseAgentRunInput(input: unknown): { ok: true; value: z.output<typeof agentRunInputSchema> } | { ok: false; error: string } {
   const r = agentRunInputSchema.safeParse(input);
+  return r.success ? { ok: true, value: r.data } : { ok: false, error: z.prettifyError(r.error) };
+}
+
+/**
+ * ── Công cụ cho AI (bước 9, ADR 0011) ──
+ *
+ * Công cụ GHI chạy ở ZL CRM, luôn trên ĐÚNG khách của hội thoại (không nhận id khách từ model), có ghi nhật ký
+ * (agent_actions + activity_logs, người làm = "Trợ lý AI"). Mỗi công cụ ghi tối đa MỘT lần mỗi lượt (khoá: lượt × công cụ).
+ *
+ *   POST /api/internal/agent/actions  body: AgentActionInput → AgentActionResult
+ *     dryRun = true  → chỉ kiểm (khách, tag, trạng thái, ngày giờ…), không ghi gì — dùng khi model gọi công cụ
+ *     dryRun = false → thực hiện (sau khi nháp qua lớp kiểm tra) · shadow = true → chỉ ghi lại, không đổi gì
+ *   422 = dữ liệu không hợp lệ (tag không có, trạng thái không được đổi…) — lỗi đưa lại cho model, không thử lại.
+ *
+ *   GET /api/internal/agent/tools/profile/:conversationId → AgentCustomerProfile (SĐT/email chỉ dạng che)
+ *   GET /api/internal/agent/tools/phones/:conversationId  → { phones: string[] } — CHỈ để tra đơn, không đưa cho model
+ *   GET /api/internal/agent/knowledge/search?orgId=&q=    → { results: AgentKnowledge["chunks"] } (tối đa 5)
+ */
+export const AGENT_WRITE_TOOLS = ['set_status', 'add_tags', 'create_appointment', 'draft_order'] as const;
+export type AgentWriteTool = (typeof AGENT_WRITE_TOOLS)[number];
+export const APPOINTMENT_TYPES = ['call', 'meeting', 'message', 'follow_up'] as const;
+
+const ymd = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+export const agentActionArgsSchema = z.discriminatedUnion('tool', [
+  z.object({ tool: z.literal('set_status'), input: z.object({ status: z.string().trim().min(1).max(100) }) }),
+  z.object({ tool: z.literal('add_tags'), input: z.object({ tags: z.array(z.string().trim().min(1).max(100)).min(1).max(3) }) }),
+  z.object({
+    tool: z.literal('create_appointment'),
+    input: z.object({
+      date: ymd,
+      time: hhmm.optional(),
+      type: z.enum(APPOINTMENT_TYPES),
+      title: z.string().trim().min(1).max(200),
+      note: z.string().trim().max(1000).optional(),
+    }),
+  }),
+  z.object({
+    tool: z.literal('draft_order'),
+    input: z.object({
+      items: z.array(z.object({
+        name: z.string().trim().min(1).max(200),
+        quantity: z.number().int().min(1).max(100),
+        unitPriceVnd: z.number().int().nonnegative().max(10_000_000_000).optional(),
+      })).min(1).max(20),
+      note: z.string().trim().max(1000).optional(),
+    }),
+  }),
+]);
+
+export const agentActionInputSchema = z.object({
+  conversationId: z.string().min(1).max(100),
+  agentRunId: z.uuid(),
+  dryRun: z.boolean().default(false),
+  shadow: z.boolean().default(false),
+}).and(agentActionArgsSchema);
+export type AgentActionInput = z.input<typeof agentActionInputSchema>;
+
+/** valid: kiểm xong (dryRun) · done / proposed / shadow: như AGENT_TOOL_CALL_STATUSES · duplicate: lượt này đã gọi công cụ này. */
+export const AGENT_ACTION_STATUSES = ['valid', 'done', 'proposed', 'shadow', 'duplicate'] as const;
+export interface AgentActionResult {
+  actionId: string | null;
+  status: (typeof AGENT_ACTION_STATUSES)[number];
+  /** Tóm tắt tiếng Việt cho model và nhật ký — không SĐT / email. */
+  summary: string;
+}
+
+export function parseAgentActionInput(input: unknown): { ok: true; value: z.output<typeof agentActionInputSchema> } | { ok: false; error: string } {
+  const r = agentActionInputSchema.safeParse(input);
+  return r.success ? { ok: true, value: r.data } : { ok: false, error: z.prettifyError(r.error) };
+}
+
+/** Hồ sơ khách cho công cụ "xem hồ sơ khách" — SĐT / email chỉ dạng che (0912***678). */
+export const agentCustomerProfileSchema = z.object({
+  name: z.string().nullable(),
+  status: z.string().nullable(),
+  /** Trạng thái AI được phép đổi sang (chưa kết thúc, xếp sau trạng thái hiện tại). */
+  statusOptions: z.array(z.string()),
+  tags: z.array(z.string()),
+  /** Tag có sẵn AI được gắn (tối đa 60). AI không tạo tag mới. */
+  tagOptions: z.array(z.string()),
+  assignee: z.string().nullable(),
+  phoneMasked: z.string().nullable(),
+  emailMasked: z.string().nullable(),
+  upcomingAppointments: z.array(z.object({ date: ymd, time: z.string().nullable(), type: z.string().nullable(), title: z.string().nullable() })),
+  pendingOrderDrafts: z.number().int().nonnegative(),
+});
+export type AgentCustomerProfile = z.infer<typeof agentCustomerProfileSchema>;
+
+export function parseAgentCustomerProfile(input: unknown): { ok: true; value: AgentCustomerProfile } | { ok: false; error: string } {
+  const r = agentCustomerProfileSchema.safeParse(input);
   return r.success ? { ok: true, value: r.data } : { ok: false, error: z.prettifyError(r.error) };
 }

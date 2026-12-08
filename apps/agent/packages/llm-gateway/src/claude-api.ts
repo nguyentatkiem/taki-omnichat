@@ -12,6 +12,10 @@
  *
  * Mỗi lời gọi: che SĐT/email/số TK/OTP trong nội dung tin (pii-mask.ts), cache phần cố định (DNA, skill, bảng giá, tri
  * thức), giữ trần chi tiêu ngày, trả token + tiền + thời gian để ghi vào AgentRun. KHÔNG ghi log nội dung tin hay key.
+ *
+ * GĐ3 bước 9 (ADR 0011): vòng công cụ — có `tools` + `runTool` thì model gọi công cụ (tra khách, tra đơn, tìm tri
+ * thức, đề xuất việc ghi…), mỗi vòng một lời gọi API, cộng dồn token/tiền và giữ trần ngày theo từng vòng. Vòng cuối
+ * ép `tool_choice: none` để model phải trả lời. Kết quả công cụ có dữ liệu khách thì che như tin khách (`mask`).
  */
 import { createHash } from "node:crypto";
 import Anthropic from "@anthropic-ai/sdk";
@@ -118,6 +122,31 @@ export class DailyBudget {
 
 // ── Gọi model ──
 
+/** Định nghĩa công cụ gửi model. Giữ cố định trong một process (đổi là mất cache cả phần hệ thống). */
+export interface ClaudeTool {
+  name: string;
+  description: string;
+  input_schema: { type: "object"; properties?: Record<string, unknown>; required?: string[]; [k: string]: unknown };
+}
+
+/** Kết quả chạy một công cụ, trả về cho model. */
+export interface ClaudeToolOutcome {
+  text: string;
+  /** Công cụ báo lỗi (dữ liệu vào sai, bị từ chối…) — model đọc và tự sửa / trả lời khác. */
+  isError?: boolean;
+  /** Dừng vòng ngay sau công cụ này (vd. chuyển người) — không gọi model thêm. */
+  stop?: boolean;
+  /** Kết quả có dữ liệu của khách → che SĐT/email/số TK/OTP trước khi gửi model. */
+  mask?: boolean;
+}
+
+export interface ClaudeToolCallLog {
+  name: string;
+  isError: boolean;
+  /** Không chạy vì quá số lần trong một lượt. */
+  limited?: boolean;
+}
+
 export interface ClaudeTurn {
   role: "user" | "assistant";
   text: string;
@@ -150,6 +179,17 @@ export interface ClaudeCallInput {
   effort?: "low" | "medium" | "high";
   /** Id ẩn danh để Anthropic phát hiện lạm dụng — truyền id hội thoại, ở đây băm ra, không gửi nguyên. */
   endUserKey?: string;
+  /** Công cụ cho model (bước 9). Cần kèm `runTool`. */
+  tools?: ClaudeTool[];
+  /**
+   * Chạy một công cụ model gọi. Ném lỗi = lỗi hạ tầng (CRM sập…): `call()` ném theo để lượt được chạy lại; lỗi do
+   * dữ liệu thì trả `isError` để model đọc.
+   */
+  runTool?: (name: string, input: unknown) => Promise<ClaudeToolOutcome>;
+  /** Số vòng gọi công cụ tối đa (mặc định 4); hết vòng thì lời gọi cuối ép model trả lời bằng chữ. */
+  maxToolRounds?: number;
+  /** Số lần chạy công cụ tối đa trong một lượt (mặc định 6) — quá thì báo lỗi cho model, không chạy. */
+  maxToolCalls?: number;
   /** Trần chi tiêu riêng cho lượt này (mỗi tổ chức một trần) — thay `budget` của hàm dựng. */
   budget?: DailyBudget;
   signal?: AbortSignal;
@@ -176,10 +216,20 @@ interface CallBase {
   priceKnown: boolean;
   latencyMs: number;
   masked: PiiCounts;
+  /** Công cụ đã gọi, theo thứ tự (không kèm dữ liệu vào/ra). */
+  toolCalls: ClaudeToolCallLog[];
+  /** Số lời gọi API đã chạy (1 khi không dùng công cụ). */
+  requests: number;
 }
 
 export type ClaudeCallResult =
-  | (CallBase & { ok: true; text: string; json?: unknown })
+  | (CallBase & {
+      ok: true;
+      text: string;
+      json?: unknown;
+      /** Vòng dừng vì công cụ này trả `stop` (vd. chuyển người) — `text` có thể rỗng. */
+      stoppedBy?: string;
+    })
   | (CallBase & {
       ok: false;
       /**
@@ -250,6 +300,19 @@ export function usageEntries(msg: BetaMessage, requestedModel: string, ttl: "5m"
     model: msg.model ?? requestedModel, inputTokens: u.input_tokens ?? 0, outputTokens: u.output_tokens ?? 0,
     cacheReadTokens: u.cache_read_input_tokens ?? 0, cacheWrite5mTokens: w.w5, cacheWrite1hTokens: w.w1,
   }];
+}
+
+type ConvoMessage = Anthropic.Beta.Messages.BetaMessageParam;
+
+/** Bỏ khối suy nghĩ khỏi các lượt trợ lý — khi đổi model giữa vòng (model khác không đọc được khối của model trước). */
+export function stripThinking(convo: ConvoMessage[]): ConvoMessage[] {
+  return convo.map((m) => (m.role !== "assistant" || typeof m.content === "string"
+    ? m
+    : { ...m, content: m.content.filter((b) => b.type !== "thinking" && b.type !== "redacted_thinking") }));
+}
+
+function textOf(msg: BetaMessage): string {
+  return msg.content.filter((b) => b.type === "text").map((b) => (b as { text: string }).text).join("").trim();
 }
 
 function sumUsage(entries: UsageEntry[]): ClaudeUsage {
@@ -328,6 +391,7 @@ export class ClaudeChatApi {
         effort: input.effort ?? "low",
         ...(input.jsonSchema ? { format: { type: "json_schema", schema: input.jsonSchema } } : {}),
       },
+      ...(input.tools?.length ? { tools: input.tools.map((t) => ({ name: t.name, description: t.description, input_schema: t.input_schema })) } : {}),
       ...(input.endUserKey ? { metadata: { user_id: createHash("sha256").update(`taki-omnichat:${input.endUserKey}`).digest("hex").slice(0, 32) } } : {}),
       ...(withRefusalFallback ? { betas: [FALLBACK_BETA], fallbacks: "default" as const } : {}),
     };
@@ -338,9 +402,10 @@ export class ClaudeChatApi {
     const started = this.now();
     const base = (over: Partial<CallBase> = {}): CallBase => ({
       role: input.role, model: null, refusalFallback: false, outageFallback: false, usage: { ...ZERO_USAGE },
-      costUsd: 0, priceKnown: true, latencyMs: this.now() - started, masked: emptyPiiCounts(), ...over,
+      costUsd: 0, priceKnown: true, latencyMs: this.now() - started, masked: emptyPiiCounts(), toolCalls: [], requests: 0, ...over,
     });
     if (!this.client) return { ...base(), ok: false, reason: "no_key", detail: `chưa đặt ${CLAUDE_API_KEY_ENV}`, retryable: false };
+    const client = this.client;
 
     const primary = this.models[input.role];
     // Haiku không có model dự phòng phía server khi từ chối → chỉ bật cho lượt soạn trả lời.
@@ -348,63 +413,128 @@ export class ClaudeChatApi {
     if ("error" in req) return { ...base(), ok: false, reason: "bad_input", detail: req.error, retryable: false };
 
     const budget = input.budget ?? this.opts.budget;
-    const hold = budget ? await budget.reserve(RESERVE_USD[input.role]) : null;
-    if (budget && !hold) {
-      return { ...base({ masked: req.masked }), ok: false, reason: "budget", detail: "vượt trần chi tiêu ngày", retryable: false };
-    }
-
+    const runTool = input.tools?.length ? input.runTool : undefined;
+    const maxRounds = Math.max(0, Math.trunc(input.maxToolRounds ?? 4));
+    const maxCalls = Math.max(0, Math.trunc(input.maxToolCalls ?? 6));
     const options = { timeout: TIMEOUT_MS[input.role], maxRetries: this.maxRetries, ...(input.signal ? { signal: input.signal } : {}) };
-    let msg: BetaMessage | null = null;
+
+    let convo: ConvoMessage[] = [...req.body.messages];
+    let masked = req.masked;
+    let model = primary;
+    let withFallback = input.role === "reply";
     let outageFallback = false;
-    let lastModel = primary;
-    try {
-      try {
-        msg = await this.client.beta.messages.create(req.body, options);
-      } catch (err) {
-        if (!isOutageError(err) || this.models.outage === primary) throw err;
-        // Model chính lỗi / quá tải → thử một lần trên model dự phòng (không kèm fallbacks: chuỗi dự phòng phía server
-        // khác nhau theo model; Sonnet từ chối thì trả "refusal" như thường).
-        const alt = this.buildRequest(input, this.models.outage, false);
-        if ("error" in alt) throw err;
-        outageFallback = true;
-        lastModel = this.models.outage;
-        msg = await this.client.beta.messages.create(alt.body, options);
-      }
-    } catch (err) {
-      hold?.release(0);
+    let refusalFallback = false;
+    let rounds = 0;
+    let requests = 0;
+    const entries: UsageEntry[] = [];
+    const calls: ClaudeToolCallLog[] = [];
+    const sofar = (over: Partial<CallBase> = {}): CallBase => {
+      const cost = entries.length ? costUsd(entries) : { usd: 0, allKnown: true };
+      return base({
+        model, refusalFallback, outageFallback, usage: sumUsage(entries), costUsd: cost.usd, priceKnown: cost.allKnown,
+        masked, toolCalls: [...calls], requests, ...over,
+      });
+    };
+    // Cùng thân yêu cầu cho mọi vòng — chỉ đổi model / dự phòng / lịch sử; phần hệ thống + công cụ giữ nguyên để cache.
+    const bodyFor = (m: string, fb: boolean, finalRound: boolean): CreateParams => {
+      const { betas: _b, fallbacks: _f, ...rest } = req.body as CreateParams & { fallbacks?: unknown };
       return {
-        ...base({ model: lastModel, outageFallback, masked: req.masked }),
-        ok: false, reason: "error", detail: errorCode(err), retryable: isOutageError(err),
-      };
-    }
+        ...rest, model: m, messages: convo,
+        ...(fb ? { betas: [FALLBACK_BETA], fallbacks: "default" as const } : {}),
+        ...(runTool && finalRound ? { tool_choice: { type: "none" as const } } : {}),
+      } as CreateParams;
+    };
 
-    const entries = usageEntries(msg, lastModel, this.ttl);
-    const cost = costUsd(entries);
-    hold?.release(cost.usd);
-    const refusalFallback = (msg.usage.iterations ?? []).some((i) => i.type === "fallback_message");
-    const done = base({
-      model: msg.model ?? lastModel, refusalFallback, outageFallback, usage: sumUsage(entries),
-      costUsd: cost.usd, priceKnown: cost.allKnown, masked: req.masked,
-    });
+    for (;;) {
+      const finalRound = !!runTool && rounds >= maxRounds;
+      const hold = budget ? await budget.reserve(RESERVE_USD[input.role]) : null;
+      if (budget && !hold) return { ...sofar(), ok: false, reason: "budget", detail: "vượt trần chi tiêu ngày", retryable: false };
 
-    // Kiểm stop_reason TRƯỚC khi đọc nội dung.
-    if (msg.stop_reason === "refusal") {
-      return { ...done, ok: false, reason: "refusal", detail: msg.stop_details?.category ?? "unknown", retryable: false };
-    }
-    if (msg.stop_reason === "max_tokens") return { ...done, ok: false, reason: "max_tokens", retryable: false };
-    if (msg.stop_reason !== "end_turn" && msg.stop_reason !== "stop_sequence") {
-      return { ...done, ok: false, reason: "bad_output", detail: `stop_reason=${msg.stop_reason}`, retryable: false };
-    }
+      let msg: BetaMessage;
+      try {
+        try {
+          requests++;
+          msg = await client.beta.messages.create(bodyFor(model, withFallback, finalRound), options);
+        } catch (err) {
+          if (!isOutageError(err) || outageFallback || this.models.outage === model) throw err;
+          // Model chính lỗi / quá tải → đổi hẳn sang model dự phòng cho phần còn lại của lượt (không kèm fallbacks:
+          // chuỗi dự phòng phía server khác nhau theo model; Sonnet từ chối thì trả "refusal" như thường).
+          outageFallback = true;
+          model = this.models.outage;
+          withFallback = false;
+          if (rounds > 0) convo = stripThinking(convo);
+          requests++;
+          msg = await client.beta.messages.create(bodyFor(model, false, finalRound), options);
+        }
+      } catch (err) {
+        hold?.release(0);
+        return { ...sofar(), ok: false, reason: "error", detail: errorCode(err), retryable: isOutageError(err) };
+      }
 
-    const text = msg.content.filter((b) => b.type === "text").map((b) => (b as { text: string }).text).join("").trim();
-    if (!input.jsonSchema) {
-      if (!text) return { ...done, ok: false, reason: "bad_output", detail: "trả lời rỗng", retryable: false };
-      return { ...done, ok: true, text };
-    }
-    try {
-      return { ...done, ok: true, text, json: JSON.parse(text) };
-    } catch {
-      return { ...done, ok: false, reason: "bad_output", detail: "JSON không hợp lệ", retryable: false };
+      const its = usageEntries(msg, model, this.ttl);
+      entries.push(...its);
+      hold?.release(costUsd(its).usd);
+      if ((msg.usage.iterations ?? []).some((i) => i.type === "fallback_message")) {
+        // Server đã chạy lại trên model dự phòng: các vòng sau gọi thẳng model đó (khối suy nghĩ là của nó).
+        refusalFallback = true;
+        withFallback = false;
+      }
+      if (msg.model) model = msg.model;
+
+      // Kiểm stop_reason TRƯỚC khi đọc nội dung.
+      if (msg.stop_reason === "refusal") {
+        return { ...sofar(), ok: false, reason: "refusal", detail: msg.stop_details?.category ?? "unknown", retryable: false };
+      }
+      if (msg.stop_reason === "max_tokens") return { ...sofar(), ok: false, reason: "max_tokens", retryable: false };
+
+      if (msg.stop_reason === "tool_use" && runTool && !finalRound) {
+        const uses = msg.content.filter((b): b is Anthropic.Beta.Messages.BetaToolUseBlock => b.type === "tool_use");
+        if (!uses.length) return { ...sofar(), ok: false, reason: "bad_output", detail: "tool_use rỗng", retryable: false };
+        // Gửi lại NGUYÊN nội dung model (gồm khối suy nghĩ) — sửa là hỏng chuỗi.
+        convo = [...convo, { role: "assistant", content: msg.content as unknown as Anthropic.Beta.Messages.BetaContentBlockParam[] }];
+        const results: Anthropic.Beta.Messages.BetaToolResultBlockParam[] = [];
+        let stoppedBy: string | undefined;
+        for (const u of uses) {
+          if (stoppedBy) {
+            results.push({ type: "tool_result", tool_use_id: u.id, content: "Không chạy: lượt đã dừng.", is_error: true });
+            continue;
+          }
+          if (calls.length >= maxCalls) {
+            calls.push({ name: u.name, isError: true, limited: true });
+            results.push({ type: "tool_result", tool_use_id: u.id, content: "Đã dùng đủ số lần công cụ trong lượt này — hãy trả lời bằng thông tin đã có.", is_error: true });
+            continue;
+          }
+          const out = await runTool(u.name, u.input); // ném lỗi = lỗi hạ tầng → để lượt chạy lại
+          let text = out.text.trim() || "(không có dữ liệu)";
+          if (out.mask) {
+            const r = maskPii(text);
+            masked = addPiiCounts(masked, r.counts);
+            text = r.text;
+          }
+          calls.push({ name: u.name, isError: !!out.isError });
+          results.push({ type: "tool_result", tool_use_id: u.id, content: text, ...(out.isError ? { is_error: true } : {}) });
+          if (out.stop) stoppedBy = u.name;
+        }
+        if (stoppedBy) return { ...sofar(), ok: true, text: textOf(msg), stoppedBy };
+        convo = [...convo, { role: "user", content: results }];
+        rounds++;
+        continue;
+      }
+      if (msg.stop_reason !== "end_turn" && msg.stop_reason !== "stop_sequence") {
+        return { ...sofar(), ok: false, reason: "bad_output", detail: `stop_reason=${msg.stop_reason}`, retryable: false };
+      }
+
+      const text = textOf(msg);
+      const done = sofar();
+      if (!input.jsonSchema) {
+        if (!text) return { ...done, ok: false, reason: "bad_output", detail: "trả lời rỗng", retryable: false };
+        return { ...done, ok: true, text };
+      }
+      try {
+        return { ...done, ok: true, text, json: JSON.parse(text) };
+      } catch {
+        return { ...done, ok: false, reason: "bad_output", detail: "JSON không hợp lệ", retryable: false };
+      }
     }
   }
 }

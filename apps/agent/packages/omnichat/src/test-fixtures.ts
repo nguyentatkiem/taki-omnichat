@@ -1,6 +1,6 @@
 /** Dữ liệu giả dùng chung cho test bộ AI (không phải code chạy thật). */
 import { vi } from "vitest";
-import { agentContextSchema, type AgentContext, type AgentRunInput } from "@opc/channel-sdk/agent";
+import { agentContextSchema, type AgentActionInput, type AgentContext, type AgentCustomerProfile, type AgentRunInput } from "@opc/channel-sdk/agent";
 import type { CrmApi } from "./crm-client.ts";
 
 export const NOW = new Date("2026-12-08T03:00:00.000Z"); // 10:00 giờ VN
@@ -29,10 +29,18 @@ export function ctx(over: { policy?: Partial<AgentContext["policy"]>; conversati
   });
 }
 
+export const PROFILE: AgentCustomerProfile = {
+  name: "Anh Minh", status: "Quan tâm", statusOptions: ["Hẹn tư vấn", "Đã chốt"], tags: ["vip"], tagOptions: ["vip", "khoá AI", "ceo"],
+  assignee: "Chị Lan", phoneMasked: "0912***678", emailMasked: null, upcomingAppointments: [], pendingOrderDrafts: 0,
+};
+
 export function fakeCrm(c: AgentContext | Error) {
   const runs: AgentRunInput[] = [];
-  const crm: CrmApi & { runs: AgentRunInput[] } = {
+  /** Việc ghi đã làm thật (dryRun=false), theo thứ tự. */
+  const actions: AgentActionInput[] = [];
+  const crm: CrmApi & { runs: AgentRunInput[]; actions: AgentActionInput[] } = {
     runs,
+    actions,
     context: vi.fn(async () => { if (c instanceof Error) throw c; return c; }),
     createRun: vi.fn(async (input: AgentRunInput) => {
       if (runs.some((r) => r.id === input.id)) return "duplicate" as const;
@@ -42,6 +50,17 @@ export function fakeCrm(c: AgentContext | Error) {
     spentOnDay: vi.fn(async () => 0),
     sendRun: vi.fn(async (runId: string) => ({ runId, status: "sent" as const, messageId: runId })),
     knowledge: vi.fn(async () => ({ mode: "empty" as const, chunks: [], hits: [], totalChars: 0 })),
+    knowledgeSearch: vi.fn(async () => []),
+    profile: vi.fn(async () => PROFILE),
+    phones: vi.fn(async () => ["0912345678"]),
+    action: vi.fn(async (input: AgentActionInput) => {
+      const summary = `${input.tool}: ${JSON.stringify(input.input)}`;
+      if (actions.some((a) => a.agentRunId === input.agentRunId && a.tool === input.tool)) return { actionId: "a-dup", status: "duplicate" as const, summary };
+      if (input.dryRun) return { actionId: null, status: "valid" as const, summary };
+      actions.push(input);
+      const status = input.shadow ? "shadow" as const : input.tool === "draft_order" ? "proposed" as const : "done" as const;
+      return { actionId: `a-${actions.length}`, status, summary };
+    }),
     handoff: vi.fn(async () => ({ handoffId: "00000000-0000-4000-8000-0000000000f1", status: "created" as const, toUserId: "u-1", slaDueAt: "2026-12-08T03:15:00.000Z" })),
   };
   return crm;

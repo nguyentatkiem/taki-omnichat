@@ -1,5 +1,6 @@
 /**
  * agent-send.ts — TAKI OmniChat GĐ3 bước 6: nháp AI lên thanh nháp + bộ AI tự gửi (mức 1). ADR 0008.
+ * Bước 9: lý do nháp kèm "AI đã làm: …" (công cụ ghi, ADR 0011).
  *
  * Nháp (mức 0, hoặc không đủ điều kiện tự gửi): ghi AutoReplyDraft với id = id lượt AI → thanh nháp sẵn có của
  * khung chat hiện ngay (socket autoreply:draft), nhân viên bấm Dùng / Bỏ như nháp cũ. Bấm Dùng / Bỏ → lượt AI chuyển
@@ -46,6 +47,7 @@ const REASON_VI: Record<string, string> = {
   human_handling: 'nhân viên đang phụ trách',
   open_handoff: 'đang chờ người xử lý',
   send_failed: 'gửi tự động không thành công',
+  tool_rejected: 'có việc AI định làm bị ZL CRM từ chối',
 };
 
 const INTENT_VI: Record<string, string> = {
@@ -68,10 +70,11 @@ interface RunRow {
   guardrailHits: unknown;
   latencyMs: number | null;
   sources?: unknown;
+  toolsCalled?: unknown;
 }
 const RUN_SELECT = {
   id: true, orgId: true, conversationId: true, messageId: true, agent: true, intent: true, confidence: true, model: true,
-  draftText: true, status: true, shadow: true, guardrailHits: true, latencyMs: true, sources: true,
+  draftText: true, status: true, shadow: true, guardrailHits: true, latencyMs: true, sources: true, toolsCalled: true,
 } as const;
 
 /** Lý do "nháp" bộ AI đã ghi (guardrailHits rule=delivery, detail "draft:a,b"). */
@@ -90,12 +93,25 @@ export function sourceTitlesOf(sources: unknown): string[] {
   return [...new Set(t)].slice(0, 5);
 }
 
-export function draftRationale(run: Pick<RunRow, 'intent' | 'confidence' | 'agent'> & { sources?: unknown }, reasons: string[]): string {
+/** "Việc AI đã làm" (bước 9): công cụ ghi đã chạy (done) / đề xuất (proposed), từ AgentRun.toolsCalled. Thuần. */
+export function actionNotesOf(toolsCalled: unknown): string[] {
+  if (!Array.isArray(toolsCalled)) return [];
+  return toolsCalled
+    .filter((t): t is { status: string; detail: string } => !!t && typeof t === 'object'
+      && ((t as { status?: unknown }).status === 'done' || (t as { status?: unknown }).status === 'proposed')
+      && typeof (t as { detail?: unknown }).detail === 'string' && (t as { detail: string }).detail.trim().length > 0)
+    .map((t) => t.detail.trim())
+    .slice(0, 5);
+}
+
+export function draftRationale(run: Pick<RunRow, 'intent' | 'confidence' | 'agent'> & { sources?: unknown; toolsCalled?: unknown }, reasons: string[]): string {
   const parts = ['Trợ lý AI (OmniChat)'];
   if (run.intent) parts.push(`ý định: ${INTENT_VI[run.intent] ?? run.intent}`);
   if (typeof run.confidence === 'number') parts.push(`tự tin ${Math.round(run.confidence * 100)}%`);
   const src = sourceTitlesOf(run.sources);
   if (src.length) parts.push(`nguồn: ${src.join(', ')}`);
+  const acts = actionNotesOf(run.toolsCalled);
+  if (acts.length) parts.push(`AI đã làm: ${acts.join('; ')}`);
   const why = [...new Set(reasons)].map((r) => REASON_VI[r] ?? r);
   if (why.length) parts.push(`để nháp vì: ${why.join(', ')}`);
   return parts.join(' · ');

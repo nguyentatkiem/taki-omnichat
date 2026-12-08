@@ -71,7 +71,7 @@ const vnd = (n: number) => `${n.toLocaleString("vi-VN")}đ`;
  * Tóm tắt cho người nhận (≤ 1000 ký tự). Thuần. Lấy tóm tắt của bộ phân loại (không chép SĐT/email); không có thì
  * trích tin khách cuối.
  */
-export function handoffSummary(reason: HandoffReason, cls: Classification | null, lastInboundText: string | undefined, f: { orderVnd?: number; blockedBy?: string } = {}): string {
+export function handoffSummary(reason: HandoffReason, cls: Classification | null, lastInboundText: string | undefined, f: { orderVnd?: number; blockedBy?: string; note?: string } = {}): string {
   const parts = [`${REASON_VI[reason]}.`];
   const said = cls?.summary?.trim().replace(/^khách\s*:\s*/i, "");
   if (said) parts.push(`Khách: ${said}`);
@@ -79,5 +79,7 @@ export function handoffSummary(reason: HandoffReason, cls: Classification | null
   if (cls) parts.push(`(ý định ${cls.intent}, tự tin ${Math.round(cls.confidence * 100)}%${cls.sentiment === "tieu_cuc" ? ", tiêu cực" : ""})`);
   if (f.orderVnd && f.orderVnd > 0) parts.push(`Đơn khoảng ${vnd(f.orderVnd)}.`);
   if (f.blockedBy) parts.push(`Luật chặn: ${f.blockedBy}.`);
+  // Bước 9: AI tự chuyển người bằng công cụ → ghi chú của AI cho người nhận.
+  if (f.note?.trim()) parts.push(`Ghi chú của AI: ${f.note.replace(/\s+/g, " ").trim().slice(0, 300)}`);
   return parts.join(" ").slice(0, 1000);
 }

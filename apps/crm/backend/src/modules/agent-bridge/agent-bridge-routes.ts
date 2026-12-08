@@ -7,6 +7,10 @@
  *   POST /api/internal/agent/runs/:id/send            → tự gửi lượt AI (bước 6; kiểm lại mọi điều kiện, không đủ → thanh nháp)
  *   POST /api/internal/agent/handoff                  → chuyển người (bước 7): Handoff + giao người + handledBy=human
  *   GET  /api/internal/agent/knowledge?orgId=&q=      → kho tri thức cho một lượt (bước 8): nguyên kho nếu nhỏ, không thì đoạn tìm thấy
+ *   GET  /api/internal/agent/knowledge/search?orgId=&q= → công cụ "tìm tri thức" (bước 9): tối đa 5 đoạn
+ *   GET  /api/internal/agent/tools/profile/:conversationId → công cụ "xem hồ sơ khách" (SĐT / email dạng che)
+ *   GET  /api/internal/agent/tools/phones/:conversationId  → SĐT khách để tra đơn (không đưa model)
+ *   POST /api/internal/agent/actions                    → công cụ ghi: đổi trạng thái, gắn tag, đặt lịch, đơn nháp (ADR 0011)
  *
  * CHỈ cho bộ AI cùng máy — cùng 3 lớp bảo vệ với route nội bộ GĐ1–2:
  * token nội bộ (OPC_INTERNAL_TOKEN) · chỉ loopback · từ chối request đi qua proxy.
@@ -17,9 +21,10 @@ import type { Server } from 'socket.io';
 import { logger } from '../../shared/utils/logger.js';
 import { isDirectLoopback, tokenMatches } from '../channels/internal-send-routes.js';
 import { AgentBridgeError, createAgentRun, loadAgentContext, spentOnDay } from './agent-bridge.js';
-import { validateHandoffInput, validateRunInput } from './agent-bridge-validate.js';
+import { validateActionInput, validateHandoffInput, validateRunInput } from './agent-bridge-validate.js';
 import { createHandoff } from './agent-handoff.js';
-import { agentKnowledge } from '../knowledge/knowledge-service.js';
+import { agentKnowledge, searchKnowledge } from '../knowledge/knowledge-service.js';
+import { contactPhones, customerProfile, runAgentAction } from './agent-tools.js';
 import { draftRunToBar, sendAgentRun } from './agent-send.js';
 
 function guard(request: FastifyRequest, reply: FastifyReply): boolean {
@@ -113,6 +118,53 @@ export async function agentBridgeRoutes(app: FastifyInstance): Promise<void> {
       return await agentKnowledge(orgId, String(request.query.q ?? '').slice(0, 1000));
     } catch (err) {
       return fail(reply, err, 'đọc kho tri thức');
+    }
+  });
+
+  // ── Bước 9: công cụ cho AI ──
+  app.get<{ Querystring: { orgId?: string; q?: string } }>('/api/internal/agent/knowledge/search', async (request, reply) => {
+    if (!guard(request, reply)) return reply;
+    const orgId = String(request.query.orgId ?? '');
+    if (!orgId || orgId.length > 100) return reply.status(400).send({ error: 'Thiếu orgId' });
+    try {
+      const found = await searchKnowledge(orgId, String(request.query.q ?? '').slice(0, 500), 5);
+      return { results: found.map(({ chunkId, docId, title, kind, content }) => ({ chunkId, docId, title, kind, content })) };
+    } catch (err) {
+      return fail(reply, err, 'tìm tri thức');
+    }
+  });
+
+  app.get<{ Params: { conversationId: string } }>('/api/internal/agent/tools/profile/:conversationId', async (request, reply) => {
+    if (!guard(request, reply)) return reply;
+    const id = request.params.conversationId;
+    if (!id || id.length > 100) return reply.status(400).send({ error: 'conversationId không hợp lệ' });
+    try {
+      return await customerProfile(id);
+    } catch (err) {
+      return fail(reply, err, 'xem hồ sơ khách');
+    }
+  });
+
+  app.get<{ Params: { conversationId: string } }>('/api/internal/agent/tools/phones/:conversationId', async (request, reply) => {
+    if (!guard(request, reply)) return reply;
+    const id = request.params.conversationId;
+    if (!id || id.length > 100) return reply.status(400).send({ error: 'conversationId không hợp lệ' });
+    try {
+      return { phones: await contactPhones(id) };
+    } catch (err) {
+      return fail(reply, err, 'lấy SĐT khách');
+    }
+  });
+
+  app.post('/api/internal/agent/actions', { bodyLimit: 32 * 1024 }, async (request, reply) => {
+    if (!guard(request, reply)) return reply;
+    const parsed = validateActionInput(request.body);
+    if (!parsed.ok) return reply.status(400).send({ error: parsed.error });
+    try {
+      const r = await runAgentAction(parsed.value, { emit });
+      return reply.status(r.status === 'done' || r.status === 'proposed' || r.status === 'shadow' ? 201 : 200).send(r);
+    } catch (err) {
+      return fail(reply, err, 'thực hiện việc của AI');
     }
   });
 }

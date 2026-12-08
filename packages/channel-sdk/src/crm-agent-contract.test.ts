@@ -5,13 +5,16 @@
 import { describe, expect, it } from 'vitest';
 import {
   AGENT_CONTEXT_MESSAGES as CRM_MAX_MESSAGES, AGENT_CONTEXT_VERSION as CRM_VERSION, AGENT_RUN_CREATE_STATUSES as CRM_STATUSES,
-  buildAgentContext, HANDOFF_REASONS as CRM_HANDOFF_REASONS, validateHandoffInput, validateRunInput,
+  AGENT_ACTION_STATUSES as CRM_ACTION_STATUSES, AGENT_TOOL_CALL_STATUSES as CRM_TOOL_CALL_STATUSES, AGENT_WRITE_TOOLS as CRM_WRITE_TOOLS,
+  APPOINTMENT_TYPES as CRM_APPOINTMENT_TYPES, buildAgentContext, HANDOFF_REASONS as CRM_HANDOFF_REASONS, maskEmail, maskPhone,
+  validateActionInput, validateHandoffInput, validateRunInput,
 } from '../../../apps/crm/backend/src/modules/agent-bridge/agent-bridge-validate.ts';
 import { buildAgentPolicy, DEFAULT_AGENT_SETTINGS } from '../../../apps/crm/backend/src/modules/agent-bridge/agent-policy.ts';
 import { assembleKnowledge } from '../../../apps/crm/backend/src/modules/knowledge/knowledge-text.ts';
 import {
-  AGENT_CONTEXT_MESSAGES, AGENT_CONTEXT_VERSION, AGENT_RUN_CREATE_STATUSES,
-  agentHandoffInputSchema, agentPolicySchema, agentRunInputSchema, HANDOFF_REASONS, parseAgentContext, parseAgentHandoffInput, parseAgentKnowledge, parseAgentRunInput,
+  AGENT_ACTION_STATUSES, AGENT_CONTEXT_MESSAGES, AGENT_CONTEXT_VERSION, AGENT_RUN_CREATE_STATUSES, AGENT_TOOL_CALL_STATUSES, AGENT_WRITE_TOOLS, APPOINTMENT_TYPES,
+  agentActionInputSchema, agentHandoffInputSchema, agentPolicySchema, agentRunInputSchema, HANDOFF_REASONS, parseAgentActionInput, parseAgentContext,
+  parseAgentCustomerProfile, parseAgentHandoffInput, parseAgentKnowledge, parseAgentRunInput,
 } from './agent.ts';
 import { CHANNEL_TYPES } from './index.ts';
 
@@ -117,6 +120,9 @@ describe('hợp đồng ghi lượt: schema gốc ↔ kiểm tay của ZL CRM nh
     ['bước 6: nháp lên thanh nháp', { ...base, status: 'drafted', draftText: 'Dạ', delivery: 'draft' }],
     ['bước 6: được tự gửi', { ...base, status: 'drafted', draftText: 'Dạ', delivery: 'auto_send' }],
     ['SAI: delivery lạ', { ...base, status: 'drafted', draftText: 'Dạ', delivery: 'send_now' }],
+    ['bước 9: công cụ có trạng thái + chi tiết', { ...base, status: 'drafted', draftText: 'Dạ', toolsCalled: [{ name: 'customer_profile', ok: true, status: 'read' }, { name: 'create_appointment', ok: true, status: 'done', detail: 'Đặt lịch gọi điện 15:00 09/12/2026' }, { name: 'draft_order', ok: false, status: 'skipped' }] }],
+    ['SAI: trạng thái công cụ lạ', { ...base, status: 'skipped', toolsCalled: [{ name: 'x', ok: true, status: 'deleted' }] }],
+    ['SAI: chi tiết công cụ quá 300 ký tự', { ...base, status: 'skipped', toolsCalled: [{ name: 'x', ok: true, detail: 'x'.repeat(301) }] }],
   ];
 
   it.each(cases)('%s', (_name, body) => {
@@ -168,5 +174,54 @@ describe('hợp đồng kho tri thức (bước 8): ZL CRM dựng → schema g�
     if (!r.ok) throw new Error(r.error);
     expect(r.value.mode).toBe(all.length === 0 ? 'empty' : all.length > 40 ? 'search' : 'full');
     if (r.value.mode === 'full') expect(r.value.chunks.map((c) => c.chunkId)).toEqual(['p1', 'c1', 'c2']);
+  });
+});
+
+describe('hợp đồng công cụ (bước 9): bộ AI gửi việc ghi → ZL CRM nhận / từ chối giống schema gốc', () => {
+  it('cùng tập công cụ ghi, loại lịch hẹn, trạng thái việc, trạng thái công cụ', () => {
+    expect([...CRM_WRITE_TOOLS]).toEqual([...AGENT_WRITE_TOOLS]);
+    expect([...CRM_APPOINTMENT_TYPES]).toEqual([...APPOINTMENT_TYPES]);
+    expect([...CRM_ACTION_STATUSES]).toEqual([...AGENT_ACTION_STATUSES]);
+    expect([...CRM_TOOL_CALL_STATUSES]).toEqual([...AGENT_TOOL_CALL_STATUSES]);
+  });
+
+  const base = { conversationId: 'conv-1', agentRunId: '7c9e6679-7425-40de-944b-e07fc1f90ae7' };
+  const cases: Array<[string, Record<string, unknown>]> = [
+    ['đổi trạng thái (kiểm trước)', { ...base, dryRun: true, tool: 'set_status', input: { status: 'Hẹn tư vấn' } }],
+    ['gắn 3 tag, chạy bóng', { ...base, shadow: true, tool: 'add_tags', input: { tags: ['a', 'b', 'c'] } }],
+    ['đặt lịch đủ trường', { ...base, tool: 'create_appointment', input: { date: '2026-12-09', time: '15:00', type: 'call', title: 'Gọi lại', note: 'khách bận sáng' } }],
+    ['đặt lịch không giờ', { ...base, tool: 'create_appointment', input: { date: '2026-12-09', type: 'follow_up', title: 'Chăm sóc' } }],
+    ['đơn nháp có giá', { ...base, tool: 'draft_order', input: { items: [{ name: 'ABS', quantity: 2, unitPriceVnd: 15900000 }], note: 'x' } }],
+    ['đơn nháp không giá', { ...base, tool: 'draft_order', input: { items: [{ name: 'ABS', quantity: 1 }] } }],
+    ['SAI: công cụ lạ', { ...base, tool: 'delete_contact', input: {} }],
+    ['SAI: id lượt không phải uuid', { ...base, agentRunId: 'run-1', tool: 'set_status', input: { status: 'x' } }],
+    ['SAI: trạng thái rỗng', { ...base, tool: 'set_status', input: { status: '  ' } }],
+    ['SAI: 4 tag', { ...base, tool: 'add_tags', input: { tags: ['a', 'b', 'c', 'd'] } }],
+    ['SAI: không tag', { ...base, tool: 'add_tags', input: { tags: [] } }],
+    ['SAI: ngày sai dạng', { ...base, tool: 'create_appointment', input: { date: '9/12/2026', type: 'call', title: 'x' } }],
+    ['SAI: giờ sai dạng', { ...base, tool: 'create_appointment', input: { date: '2026-12-09', time: '25:00', type: 'call', title: 'x' } }],
+    ['SAI: loại lịch lạ', { ...base, tool: 'create_appointment', input: { date: '2026-12-09', type: 'party', title: 'x' } }],
+    ['SAI: đơn rỗng', { ...base, tool: 'draft_order', input: { items: [] } }],
+    ['SAI: số lượng 0', { ...base, tool: 'draft_order', input: { items: [{ name: 'A', quantity: 0 }] } }],
+    ['SAI: số lượng lẻ', { ...base, tool: 'draft_order', input: { items: [{ name: 'A', quantity: 1.5 }] } }],
+    ['SAI: giá âm', { ...base, tool: 'draft_order', input: { items: [{ name: 'A', quantity: 1, unitPriceVnd: -1 }] } }],
+    ['SAI: dryRun không phải boolean', { ...base, dryRun: 'yes', tool: 'set_status', input: { status: 'x' } }],
+  ];
+  it.each(cases)('%s', (_name, body) => {
+    const sdk = parseAgentActionInput(body);
+    const crm = validateActionInput(body);
+    expect(crm.ok).toBe(sdk.ok);
+    if (sdk.ok && crm.ok) expect(crm.value).toEqual(JSON.parse(JSON.stringify(agentActionInputSchema.parse(body))));
+  });
+
+  it('hồ sơ khách ZL CRM trả (SĐT / email dạng che) khớp schema gốc', () => {
+    const profile = {
+      name: 'Minh', status: null, statusOptions: ['Quan tâm'], tags: [], tagOptions: ['ceo'], assignee: null,
+      phoneMasked: maskPhone('0912 345 678'), emailMasked: maskEmail('minh@abc.vn'),
+      upcomingAppointments: [{ date: '2026-12-10', time: null, type: 'call', title: null }], pendingOrderDrafts: 0,
+    };
+    const r = parseAgentCustomerProfile(profile);
+    expect(r.ok).toBe(true);
+    expect(JSON.stringify(profile)).not.toContain('345 678');
   });
 });

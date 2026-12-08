@@ -1,5 +1,5 @@
 /**
- * agent-bridge-validate.ts — TAKI OmniChat GĐ3 bước 1 (+ bước 2: chính sách, chuyển người, cột lượt mới). Phần THUẦN của cầu nối bộ AI ↔ ZL CRM
+ * agent-bridge-validate.ts — TAKI OmniChat GĐ3 bước 1 (+ bước 2: chính sách, chuyển người, cột lượt mới; bước 9: công cụ AI). Phần THUẦN của cầu nối bộ AI ↔ ZL CRM
  * (không I/O, không Prisma): dựng ngữ cảnh từ các dòng DB + kiểm dữ liệu một lượt AI gửi về.
  *
  * Hợp đồng gốc (zod) ở opc/packages/channel-sdk/src/agent.ts; ZL CRM không dùng zod nên kiểm tay.
@@ -267,7 +267,7 @@ export interface AgentRunInput {
   model?: string;
   promptTokens?: number;
   completionTokens?: number;
-  toolsCalled: Array<{ name: string; ok: boolean }>;
+  toolsCalled: Array<{ name: string; ok: boolean; status?: AgentToolCallStatus; detail?: string }>;
   draftText?: string;
   status: AgentRunCreateStatus;
   guardrailHits: Array<{ rule: string; action: 'allow' | 'rewrite' | 'block'; detail?: string }>;
@@ -323,6 +323,10 @@ export function validateRunInput(body: unknown): { ok: true; value: AgentRunInpu
     if (!o || typeof o !== 'object' || !isStr(o.name) || !o.name || o.name.length > 64 || typeof o.ok !== 'boolean') {
       return { ok: false, error: 'toolsCalled: mỗi mục cần { name, ok }' };
     }
+    if (o.status !== undefined && !(AGENT_TOOL_CALL_STATUSES as readonly unknown[]).includes(o.status)) {
+      return { ok: false, error: `toolsCalled.status phải là ${AGENT_TOOL_CALL_STATUSES.join(' | ')}` };
+    }
+    if (o.detail !== undefined && (!isStr(o.detail) || o.detail.length > 300)) return { ok: false, error: 'toolsCalled.detail tối đa 300 ký tự' };
   }
   const hits = b.guardrailHits ?? [];
   if (!Array.isArray(hits) || hits.length > 50) return { ok: false, error: 'guardrailHits phải là mảng (tối đa 50)' };
@@ -365,7 +369,9 @@ export function validateRunInput(body: unknown): { ok: true; value: AgentRunInpu
       ...(model ? { model } : {}),
       ...(isNonNegInt(b.promptTokens) ? { promptTokens: b.promptTokens as number } : {}),
       ...(isNonNegInt(b.completionTokens) ? { completionTokens: b.completionTokens as number } : {}),
-      toolsCalled: (tools as Array<{ name: string; ok: boolean }>).map((t) => ({ name: t.name, ok: t.ok })),
+      toolsCalled: (tools as AgentRunInput['toolsCalled']).map((t) => ({
+        name: t.name, ok: t.ok, ...(t.status !== undefined ? { status: t.status } : {}), ...(t.detail !== undefined ? { detail: t.detail } : {}),
+      })),
       ...(draftText ? { draftText } : {}),
       status: b.status as AgentRunCreateStatus,
       guardrailHits: (hits as AgentRunInput['guardrailHits']).map((h) => ({ rule: h.rule, action: h.action, ...(h.detail !== undefined ? { detail: h.detail } : {}) })),
@@ -415,4 +421,102 @@ export function validateHandoffInput(body: unknown): { ok: true; value: AgentHan
       fromAgent: b.fromAgent,
     },
   };
+}
+
+// ── Bước 9: công cụ cho AI (ADR 0011) ──
+
+/** Kết quả một lần gọi công cụ ghi trong AgentRun.toolsCalled. Khớp AGENT_TOOL_CALL_STATUSES (channel-sdk). */
+export const AGENT_TOOL_CALL_STATUSES = ['read', 'done', 'proposed', 'shadow', 'skipped', 'rejected'] as const;
+export type AgentToolCallStatus = (typeof AGENT_TOOL_CALL_STATUSES)[number];
+export const AGENT_WRITE_TOOLS = ['set_status', 'add_tags', 'create_appointment', 'draft_order'] as const;
+export type AgentWriteTool = (typeof AGENT_WRITE_TOOLS)[number];
+export const APPOINTMENT_TYPES = ['call', 'meeting', 'message', 'follow_up'] as const;
+export const AGENT_ACTION_STATUSES = ['valid', 'done', 'proposed', 'shadow', 'duplicate'] as const;
+
+export type AgentActionArgs =
+  | { tool: 'set_status'; input: { status: string } }
+  | { tool: 'add_tags'; input: { tags: string[] } }
+  | { tool: 'create_appointment'; input: { date: string; time?: string; type: (typeof APPOINTMENT_TYPES)[number]; title: string; note?: string } }
+  | { tool: 'draft_order'; input: { items: Array<{ name: string; quantity: number; unitPriceVnd?: number }>; note?: string } };
+export type AgentActionInput = { conversationId: string; agentRunId: string; dryRun: boolean; shadow: boolean } & AgentActionArgs;
+
+const HHMM = /^([01]\d|2[0-3]):([0-5]\d)$/;
+const YMD = /^\d{4}-\d{2}-\d{2}$/;
+const str = (v: unknown, min: number, max: number): string | null => {
+  if (!isStr(v)) return null;
+  const t = v.trim();
+  return t.length >= min && t.length <= max ? t : null;
+};
+const isInt = (v: unknown, min: number, max: number): v is number => typeof v === 'number' && Number.isInteger(v) && v >= min && v <= max;
+
+/** Kiểm yêu cầu công cụ ghi của bộ AI (thuần). Khớp agentActionInputSchema (channel-sdk). */
+export function validateActionInput(body: unknown): { ok: true; value: AgentActionInput } | { ok: false; error: string } {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return { ok: false, error: 'Thiếu nội dung yêu cầu' };
+  const b = body as Record<string, unknown>;
+  if (!isStr(b.conversationId) || !b.conversationId || b.conversationId.length > 100) return { ok: false, error: 'Thiếu conversationId' };
+  if (!isStr(b.agentRunId) || !UUID.test(b.agentRunId)) return { ok: false, error: 'agentRunId phải là uuid' };
+  if (b.dryRun !== undefined && typeof b.dryRun !== 'boolean') return { ok: false, error: 'dryRun phải là true/false' };
+  if (b.shadow !== undefined && typeof b.shadow !== 'boolean') return { ok: false, error: 'shadow phải là true/false' };
+  const base = { conversationId: b.conversationId, agentRunId: b.agentRunId.toLowerCase(), dryRun: b.dryRun === true, shadow: b.shadow === true };
+  const i = b.input as Record<string, unknown> | undefined;
+  if (!i || typeof i !== 'object' || Array.isArray(i)) return { ok: false, error: 'Thiếu input' };
+  switch (b.tool) {
+    case 'set_status': {
+      const status = str(i.status, 1, 100);
+      if (!status) return { ok: false, error: 'input.status phải là chuỗi 1–100 ký tự' };
+      return { ok: true, value: { ...base, tool: 'set_status', input: { status } } };
+    }
+    case 'add_tags': {
+      if (!Array.isArray(i.tags) || i.tags.length < 1 || i.tags.length > 3) return { ok: false, error: 'input.tags phải có 1–3 tag' };
+      const tags = i.tags.map((t) => str(t, 1, 100));
+      if (tags.some((t) => t === null)) return { ok: false, error: 'input.tags: mỗi tag là chuỗi 1–100 ký tự' };
+      return { ok: true, value: { ...base, tool: 'add_tags', input: { tags: tags as string[] } } };
+    }
+    case 'create_appointment': {
+      if (!isStr(i.date) || !YMD.test(i.date)) return { ok: false, error: 'input.date phải dạng YYYY-MM-DD' };
+      if (i.time !== undefined && (!isStr(i.time) || !HHMM.test(i.time))) return { ok: false, error: 'input.time phải dạng HH:MM' };
+      if (!(APPOINTMENT_TYPES as readonly unknown[]).includes(i.type)) return { ok: false, error: `input.type phải là ${APPOINTMENT_TYPES.join(' | ')}` };
+      const title = str(i.title, 1, 200);
+      if (!title) return { ok: false, error: 'input.title phải là chuỗi 1–200 ký tự' };
+      const note = i.note === undefined ? undefined : str(i.note, 0, 1000);
+      if (note === null) return { ok: false, error: 'input.note tối đa 1000 ký tự' };
+      return {
+        ok: true,
+        value: {
+          ...base, tool: 'create_appointment',
+          input: { date: i.date, ...(isStr(i.time) ? { time: i.time } : {}), type: i.type as (typeof APPOINTMENT_TYPES)[number], title, ...(note ? { note } : {}) },
+        },
+      };
+    }
+    case 'draft_order': {
+      if (!Array.isArray(i.items) || i.items.length < 1 || i.items.length > 20) return { ok: false, error: 'input.items phải có 1–20 dòng' };
+      const items: Array<{ name: string; quantity: number; unitPriceVnd?: number }> = [];
+      for (const [n, raw] of i.items.entries()) {
+        const it = raw as Record<string, unknown> | null;
+        const name = it && typeof it === 'object' ? str(it.name, 1, 200) : null;
+        if (!name) return { ok: false, error: `input.items[${n}].name phải là chuỗi 1–200 ký tự` };
+        if (!isInt(it!.quantity, 1, 100)) return { ok: false, error: `input.items[${n}].quantity phải là số nguyên 1–100` };
+        if (it!.unitPriceVnd !== undefined && !isInt(it!.unitPriceVnd, 0, 10_000_000_000)) return { ok: false, error: `input.items[${n}].unitPriceVnd phải là số đồng nguyên ≥ 0` };
+        items.push({ name, quantity: it!.quantity as number, ...(it!.unitPriceVnd !== undefined ? { unitPriceVnd: it!.unitPriceVnd as number } : {}) });
+      }
+      const note = i.note === undefined ? undefined : str(i.note, 0, 1000);
+      if (note === null) return { ok: false, error: 'input.note tối đa 1000 ký tự' };
+      return { ok: true, value: { ...base, tool: 'draft_order', input: { items, ...(note ? { note } : {}) } } };
+    }
+    default:
+      return { ok: false, error: `tool phải là ${AGENT_WRITE_TOOLS.join(' | ')}` };
+  }
+}
+
+/** "0912345678" → "0912***678". Thuần. */
+export function maskPhone(p: string | null | undefined): string | null {
+  const d = (p ?? '').replace(/\D/g, '');
+  if (d.length < 6) return d ? '***' : null;
+  return `${d.slice(0, 4)}***${d.slice(-3)}`;
+}
+/** "nguyen.van.a@gmail.com" → "ng***@gmail.com". Thuần. */
+export function maskEmail(e: string | null | undefined): string | null {
+  const m = (e ?? '').trim().match(/^([^@\s]+)@([^@\s]+)$/);
+  if (!m) return e?.trim() ? '***' : null;
+  return `${m[1].slice(0, 2)}***@${m[2]}`;
 }

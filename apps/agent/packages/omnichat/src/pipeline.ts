@@ -4,6 +4,8 @@
  *
  * Bước 6: lượt được tự gửi → xin ZL CRM gửi. Bước 7: chuyển người / lớp kiểm tra chặn → xin ZL CRM tạo Handoff (ADR 0009).
  * Lớp kiểm tra đã quyết định "nháp hay được tự gửi" (ghi ở guardrailHits rule=delivery). Mọi lượt có gọi model đều ghi AgentRun.
+ * Bước 9 (ADR 0011): lượt soạn có công cụ (tools.ts). Việc ghi chỉ làm thật sau lớp kiểm tra và khi không có tin mới;
+ * AI gọi công cụ chuyển người → làm các việc đã xếp rồi chuyển. Kết quả công cụ ghi ở AgentRun.toolsCalled.
  */
 import { createHash } from "node:crypto";
 import type { AgentContext, AgentHandoffResult, AgentKnowledge, AgentRunInput, AgentSendStatus, GuardrailHit } from "@opc/channel-sdk/agent";
@@ -14,6 +16,10 @@ import { amountsIn, guard, type DeliveryMode } from "./guardrails.ts";
 import { BASE_RULES, dynamicContext, knowledgeBlock, knowledgeQuery, precheck, toTurns } from "./prompt.ts";
 import { handoffSummary, routeFor, type HandoffReason } from "./routes.ts";
 import { DNA_SKILL, type SkillLibrary } from "./skills.ts";
+import type { PancakeApi } from "./pancake.ts";
+import { RetryableTurnError, TurnTools } from "./tools.ts";
+
+export { RetryableTurnError };
 
 export interface TurnJob {
   conversationId: string;
@@ -101,8 +107,26 @@ export interface TurnDeps {
   autoSendsThisHour?: (channelAccountId: string) => Promise<number>;
   /** Đếm một tin AI đã tự gửi (bộ đếm tốc độ Redis). */
   noteAutoSend?: (channelAccountId: string) => Promise<unknown>;
+  /** Bước 9: tra đơn Pancake (không có → không có công cụ tra đơn). */
+  pancake?: PancakeApi | null;
+  /** Bước 9: tắt công cụ cho lượt soạn (mặc định bật). */
+  tools?: boolean;
+  /** Số vòng gọi công cụ tối đa mỗi lượt (mặc định 4). */
+  maxToolRounds?: number;
   now?: () => Date;
   log?: (line: string) => void;
+}
+
+/** Gộp đoạn tri thức do công cụ "tìm tri thức" đưa về vào kho của lượt (để trích nguồn). Thuần. */
+export function withFound(kb: AgentKnowledge | null, found: AgentKnowledge["chunks"]): AgentKnowledge | null {
+  if (!found.length) return kb;
+  const base: AgentKnowledge = kb ?? { mode: "search", chunks: [], hits: [], totalChars: 0 };
+  const have = new Set(base.chunks.map((c) => c.chunkId));
+  return {
+    ...base,
+    chunks: [...base.chunks, ...found.filter((c) => !have.has(c.chunkId))],
+    hits: [...new Set([...base.hits, ...found.map((c) => c.chunkId)])],
+  };
 }
 
 /** id lượt cố định theo (hội thoại, tin kích hoạt): job chạy lại sau lỗi → CRM trả "duplicate", không ghi hai lần. */
@@ -112,8 +136,6 @@ export function runIdFor(conversationId: string, messageId: string): string {
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-8${h.slice(13, 16)}-${variant}${h.slice(17, 20)}-${h.slice(20, 32)}`;
 }
 
-/** Lỗi đáng thử lại cả lượt (ZL CRM tạm lỗi). Lỗi model đã được xử lý bằng chuyển người. */
-export class RetryableTurnError extends Error {}
 
 interface Acc {
   costUsd: number;
@@ -162,6 +184,9 @@ export async function runTurn(job: TurnJob, deps: TurnDeps): Promise<TurnOutcome
   const runId = runIdFor(ctx.conversation.id, lastIn!.messageId);
   const acc: Acc = { costUsd: 0, promptTokens: 0, completionTokens: 0, hits: [] };
   let cls: Classification | null = null;
+  const tools = deps.tools === false ? null : new TurnTools({
+    crm: deps.crm, pancake: deps.pancake ?? null, conversationId: ctx.conversation.id, orgId: ctx.conversation.orgId, runId, log,
+  });
 
   const record = async (status: Exclude<TurnStatus, "off">, agent: string, extra: Partial<AgentRunInput> = {}, reason?: string, delivery?: DeliveryMode): Promise<TurnOutcome> => {
     const input: AgentRunInput = {
@@ -172,7 +197,7 @@ export async function runTurn(job: TurnJob, deps: TurnDeps): Promise<TurnOutcome
       ...(cls ? { intent: cls.intent, confidence: cls.confidence } : {}),
       ...(acc.model ? { model: acc.model } : {}),
       ...(acc.promptTokens || acc.completionTokens ? { promptTokens: acc.promptTokens, completionTokens: acc.completionTokens } : {}),
-      toolsCalled: [],
+      toolsCalled: (tools?.calls ?? []).slice(0, 50),
       status,
       guardrailHits: acc.hits,
       latencyMs: Date.now() - started,
@@ -202,7 +227,7 @@ export async function runTurn(job: TurnJob, deps: TurnDeps): Promise<TurnOutcome
   const budget = deps.budgets.for(ctx.conversation.orgId, ctx.policy.dailyBudgetUsd);
   const lastInText = ctx.messages.find((m) => m.id === lastIn!.messageId)?.text;
   // Bước 7: xin ZL CRM tạo Handoff (giao người, handledBy=human, thông báo). Chạy bóng / chưa ghi được lượt → không chuyển.
-  const escalate = async (out: TurnOutcome, agent: string, reason: HandoffReason, f: { orderVnd?: number; blockedBy?: string } = {}): Promise<TurnOutcome> => {
+  const escalate = async (out: TurnOutcome, agent: string, reason: HandoffReason, f: { orderVnd?: number; blockedBy?: string; note?: string } = {}): Promise<TurnOutcome> => {
     if (ctx.policy.shadowMode || out.recorded === "no") return out;
     try {
       const h = await deps.crm.handoff({
@@ -221,7 +246,7 @@ export async function runTurn(job: TurnJob, deps: TurnDeps): Promise<TurnOutcome
       return { ...out, handoff: "error" };
     }
   };
-  const handoff = async (agent: string, reason: HandoffReason, extra: Partial<AgentRunInput> = {}, f: { orderVnd?: number } = {}) => {
+  const handoff = async (agent: string, reason: HandoffReason, extra: Partial<AgentRunInput> = {}, f: { orderVnd?: number; note?: string } = {}) => {
     acc.hits.push({ rule: "handoff", action: "block", detail: reason });
     return escalate(await record("handoff", agent, extra, reason), agent, reason, f);
   };
@@ -294,11 +319,23 @@ export async function runTurn(job: TurnJob, deps: TurnDeps): Promise<TurnOutcome
     effort: "low",
     endUserKey: ctx.conversation.id,
     budget,
+    // Bước 9: công cụ. Lỗi hạ tầng trong công cụ (ZL CRM tạm lỗi) → call() ném RetryableTurnError → chạy lại cả lượt.
+    ...(tools ? { tools: tools.defs(), runTool: (name: string, input: unknown) => tools.run(name, input), maxToolRounds: deps.maxToolRounds ?? 4 } : {}),
   });
   addCall(acc, replyCall);
+  if (replyCall.toolCalls.some((c) => c.limited)) acc.hits.push({ rule: "tools", action: "allow", detail: "quá số lần công cụ" });
   if (!replyCall.ok) {
+    tools?.skip("model lỗi");
     acc.hits.push({ rule: "model", action: "block", detail: `reply:${replyCall.reason}${replyCall.detail ? `:${replyCall.detail}` : ""}` });
     return handoff(agent, failReason(replyCall));
+  }
+  if (replyCall.stoppedBy === "handoff" && tools?.handoff) {
+    // AI tự chuyển người: làm các việc đã xếp (vd. hẹn gọi lại) — không có câu trả lời nào gửi khách.
+    const h = tools.handoff;
+    const c = await tools.commit(ctx.policy.shadowMode);
+    if (c.failed.length) acc.hits.push({ rule: "tools", action: "block", detail: `bị từ chối:${c.failed.join(",")}` });
+    acc.hits.push({ rule: "tools", action: "allow", detail: `handoff:${h.reason}` });
+    return handoff(agent, h.reason, {}, h.note ? { note: h.note } : {});
   }
   const draft = replyCall.text.trim();
 
@@ -309,15 +346,17 @@ export async function runTurn(job: TurnJob, deps: TurnDeps): Promise<TurnOutcome
     draft,
     ctx,
     cls,
-    facts: [dna?.text ?? "", kbText, ...skillTexts.map((s) => s.text)].join("\n\n"),
+    facts: [dna?.text ?? "", kbText, ...skillTexts.map((s) => s.text), ...(tools?.facts ?? [])].join("\n\n"),
     autoSendsThisHour: sentThisHour,
     now: now(),
   });
   acc.hits.push(...g.hits);
   if (acc.hits.length > 50) acc.hits.splice(49, acc.hits.length - 49, { rule: "truncated", action: "allow", detail: "quá 50 mục" });
+  const kbAll = withFound(kb, tools?.found ?? []);
   if (g.verdict === "block") {
-    // Khách vẫn chờ câu trả lời → người lo (nháp bị chặn vẫn lưu ở lượt cho người xem).
-    const out = await record("blocked", agent, { draftText: g.text.slice(0, 20_000), sources: citeSources(kb, g.text) }, g.blockedBy, "draft");
+    // Khách vẫn chờ câu trả lời → người lo (nháp bị chặn vẫn lưu ở lượt cho người xem). Việc ghi đang chờ → bỏ.
+    tools?.skip("câu trả lời bị chặn");
+    const out = await record("blocked", agent, { draftText: g.text.slice(0, 20_000), sources: citeSources(kbAll, g.text) }, g.blockedBy, "draft");
     return escalate(out, agent, "guardrail", g.blockedBy ? { blockedBy: g.blockedBy } : {});
   }
 
@@ -325,12 +364,28 @@ export async function runTurn(job: TurnJob, deps: TurnDeps): Promise<TurnOutcome
   const latest = await deps.latestInbound?.(ctx.conversation.id).catch(() => null);
   if (latest && latest.messageId !== lastIn!.messageId && Date.parse(latest.sentAt) > Date.parse(lastIn!.sentAt)) {
     acc.hits.push({ rule: "skip", action: "block", detail: "superseded" });
+    tools?.skip("có tin mới");
     return record("skipped", agent, { draftText: g.text }, "superseded");
   }
 
-  // 7. Ghi nháp. delivery = draft → ZL CRM đưa lên thanh nháp. auto_send → xin ZL CRM tự gửi (kiểm lại lần nữa).
-  const out = await record("drafted", agent, { draftText: g.text, sources: citeSources(kb, g.text) }, g.verdict === "rewrite" ? "rewritten" : undefined, g.delivery.mode);
-  if (g.delivery.mode !== "auto_send" || out.recorded === "no") return out;
+  // 7. Làm thật các việc ghi đã xếp (chạy bóng → ZL CRM chỉ ghi lại). Có việc bị từ chối → chỉ để nháp cho người xem.
+  let delivery = g.delivery.mode;
+  if (tools?.pendingCount) {
+    const c = await tools.commit(ctx.policy.shadowMode);
+    if (c.failed.length) {
+      acc.hits.push({ rule: "tools", action: "block", detail: `bị từ chối:${c.failed.join(",")}` });
+      if (delivery === "auto_send") {
+        delivery = "draft";
+        const i = acc.hits.findIndex((h) => h.rule === "delivery");
+        const hit = { rule: "delivery", action: "block" as const, detail: "draft:tool_rejected" };
+        if (i >= 0) acc.hits[i] = hit; else acc.hits.push(hit);
+      }
+    }
+  }
+
+  // 8. Ghi nháp. delivery = draft → ZL CRM đưa lên thanh nháp. auto_send → xin ZL CRM tự gửi (kiểm lại lần nữa).
+  const out = await record("drafted", agent, { draftText: g.text, sources: citeSources(kbAll, g.text) }, g.verdict === "rewrite" ? "rewritten" : undefined, delivery);
+  if (delivery !== "auto_send" || out.recorded === "no") return out;
   try {
     const sent = await deps.crm.sendRun(runId);
     if ((sent.status === "sent" || sent.status === "unknown") && accountId) await deps.noteAutoSend?.(accountId).catch(() => {});

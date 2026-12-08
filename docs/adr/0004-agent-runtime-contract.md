@@ -124,6 +124,16 @@ Diễn tập trên bản sao DB thật (483 hội thoại, 15.154 tin, 4.357 kh�
 
 `POST /runs` nhận thêm `sources: [{ docId, chunkId, title }]` (đã có từ bước 2, nay bộ AI điền).
 
-## 10. Để các bước sau
+## 10. Bước 9: công cụ cho AI (08/12/2026) — chi tiết ở ADR 0011
+
+- `GET /api/internal/agent/tools/profile/:conversationId` → `AgentCustomerProfile` (SĐT / email dạng che; `statusOptions`, `tagOptions`). Bộ AI kiểm bằng `parseAgentCustomerProfile`.
+- `GET /api/internal/agent/tools/phones/:conversationId` → `{ phones: string[] }` (chỉ số, ≤ 5). Chỉ để tra đơn, không vào prompt.
+- `GET /api/internal/agent/knowledge/search?orgId=&q=` → `{ results: chunk[] }` (≤ 5, cùng dạng `AgentKnowledge.chunks`).
+- `POST /api/internal/agent/actions` `{ conversationId, agentRunId (uuid), dryRun = false, shadow = false, tool, input }` → `AgentActionResult { actionId, status: valid | done | proposed | shadow | duplicate, summary }`.
+  - `tool`: `set_status` · `add_tags` · `create_appointment` · `draft_order` (`agentActionArgsSchema`).
+  - 400 dữ liệu sai · 404 không có hội thoại · 422 luật từ chối (kèm lý do cho model) · 201 đã ghi · 200 kiểm / trùng.
+- `POST /runs`: `toolsCalled[]` nhận thêm `status` (`read | done | proposed | shadow | skipped | rejected`) và `detail` (≤ 300 ký tự). Lý do mới của `delivery`: `tool_rejected`.
+
+## 11. Để các bước sau
 
 - Trang Cài đặt AI (`agent_settings`, `agent_intent_policies`): bước 11.
