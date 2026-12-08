@@ -1,0 +1,214 @@
+<!--
+  AiConversationBar.vue — TAKI OmniChat GĐ3 bước 10 (ảnh B1, B3), nằm ngay dưới đầu khung chat.
+
+  - Công tắc "✦ AI cho hội thoại này: Bật / Tắt" (tắt = nhân viên tự lo, AI im lặng; bật lại = Trả lại cho AI).
+  - Nút "Trả lại cho AI" và "Xong".
+  - Thẻ cam "✦ AI đã chuyển hội thoại này cho bạn" khi có chuyển người đang mở: lý do, hạn xử lý, tóm tắt của AI,
+    "Nhận xử lý" / "Trả lại cho AI" / "Xong", "Xem lượt AI".
+  Không nút nào ở đây gửi tin cho khách. Bộ AI chưa bật và hội thoại chưa từng có AI → không hiện gì (màn chat như cũ).
+-->
+<template>
+  <div v-if="visible && info" class="acb" :class="`tab-${info.tab}`">
+    <div class="acb-row">
+      <button
+        type="button"
+        class="acb-switch"
+        :class="{ on: aiOn }"
+        :disabled="busy"
+        :title="aiOn ? 'Tắt AI cho hội thoại này — bạn tự trả lời, AI im lặng' : 'Trả lại cho AI — AI lo từ tin tiếp theo của khách'"
+        @click="setMode(aiOn ? 'human' : 'ai')"
+      >
+        <span class="acb-spark" aria-hidden="true">✦</span>
+        {{ isZaloPersonal ? 'AI soạn nháp' : 'AI tự trả lời' }}:
+        <strong>{{ aiOn ? 'Bật' : 'Tắt' }}</strong>
+        <span class="acb-knob" aria-hidden="true"><span /></span>
+      </button>
+      <span v-if="info.ai.shadow && info.ai.enabled" class="acb-note" title="AI chỉ soạn để đo, không hiện nháp, không gửi">Đang chạy bóng</span>
+      <span v-else-if="!info.ai.enabled" class="acb-note" title="Công tắc tổng của trợ lý AI đang tắt">AI đang tắt toàn hệ thống</span>
+      <span class="acb-spacer" />
+      <button v-if="info.tab !== 'ai'" type="button" class="acb-btn" :disabled="busy" @click="setMode('ai')">
+        <span class="acb-spark" aria-hidden="true">✦</span> Trả lại cho AI
+      </button>
+      <button v-if="info.tab !== 'done'" type="button" class="acb-btn acb-done" :disabled="busy" @click="setMode('done')">
+        ✓ Xong
+      </button>
+    </div>
+
+    <!-- B3: AI đã chuyển hội thoại cho người -->
+    <div v-if="info.handoff" class="acb-card" :class="{ overdue: sla?.overdue, collapsed }">
+      <div class="acb-card-head" @click="collapsed = !collapsed">
+        <span class="acb-spark" aria-hidden="true">✦</span>
+        <strong>AI đã chuyển hội thoại này cho {{ handoffTarget }}</strong>
+        <span class="acb-reason">{{ info.handoff.reasonText }}</span>
+        <span v-if="info.handoff.acceptedAt" class="acb-sla ok">Đã nhận{{ info.handoff.toUserName ? ` · ${info.handoff.toUserName}` : '' }}</span>
+        <span v-else-if="sla" class="acb-sla" :class="{ bad: sla.overdue }">{{ sla.text }}</span>
+        <span class="acb-spacer" />
+        <button type="button" class="acb-ghost" :aria-label="collapsed ? 'Mở thẻ' : 'Thu gọn thẻ'">{{ collapsed ? '▾' : '▴' }}</button>
+      </div>
+      <template v-if="!collapsed">
+        <div class="acb-label">Tóm tắt</div>
+        <div class="acb-summary">{{ info.handoff.summary }}</div>
+        <div class="acb-actions">
+          <button
+            v-if="!info.handoff.acceptedAt || !info.handoff.mine"
+            type="button"
+            class="acb-primary"
+            :disabled="busy"
+            @click="accept"
+          >Nhận xử lý</button>
+          <button type="button" class="acb-btn" :disabled="busy" @click="setMode('ai')">
+            <span class="acb-spark" aria-hidden="true">✦</span> Trả lại cho AI
+          </button>
+          <button type="button" class="acb-btn acb-done" :disabled="busy" @click="setMode('done')">✓ Xong</button>
+          <span class="acb-spacer" />
+          <button v-if="info.handoff.agentRunId" type="button" class="acb-link" @click="drawer.open(info.handoff.agentRunId)">
+            Vì sao AI chuyển?
+          </button>
+        </div>
+      </template>
+    </div>
+  </div>
+</template>
+
+<script setup lang="ts">
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
+import { apiErrorText, onAiEvent, slaText, useAiHandling, type ConversationAi, type HandlingMode } from '@/composables/use-ai-handling';
+import { useAiRunDrawer } from '@/composables/use-ai-run-drawer';
+import { useToast } from '@/composables/use-toast';
+
+const props = defineProps<{ conversationId: string; channelType?: string | null; zaloPersonal?: boolean }>();
+
+const { now, fetchConversationAi, setHandling, acceptHandoff } = useAiHandling();
+const drawer = useAiRunDrawer();
+const toast = useToast();
+const info = ref<ConversationAi | null>(null);
+const busy = ref(false);
+const collapsed = ref(false);
+
+const isZaloPersonal = computed(() => props.zaloPersonal || props.channelType === 'zalo_personal');
+const aiOn = computed(() => info.value?.tab === 'ai');
+const visible = computed(() => !!info.value && (info.value.ai.enabled || !!info.value.handledBy || !!info.value.handoff));
+const sla = computed(() => (info.value?.handoff && !info.value.handoff.acceptedAt ? slaText(info.value.handoff.slaDueAt, now.value) : null));
+const handoffTarget = computed(() => {
+  const h = info.value?.handoff;
+  if (!h) return '';
+  if (h.mine) return 'bạn';
+  return h.toUserName ?? 'người phụ trách';
+});
+
+async function load() {
+  const id = props.conversationId;
+  const r = await fetchConversationAi(id);
+  if (id === props.conversationId) info.value = r;
+  collapsed.value = !!r?.handoff?.acceptedAt;
+}
+
+const DONE_TEXT: Record<HandlingMode, string> = {
+  human: 'Đã tắt AI cho hội thoại này — bạn tự trả lời',
+  ai: 'Đã trả lại cho AI — AI lo từ tin tiếp theo của khách',
+  done: 'Đã đánh dấu Xong',
+};
+
+async function setMode(mode: HandlingMode) {
+  if (busy.value) return;
+  busy.value = true;
+  try {
+    await setHandling(props.conversationId, mode);
+    toast.push(DONE_TEXT[mode], 'success');
+    await load();
+  } catch (err) {
+    toast.push(apiErrorText(err, 'Chưa đổi được, thử lại'), 'error', 4500);
+  } finally {
+    busy.value = false;
+  }
+}
+
+async function accept() {
+  const h = info.value?.handoff;
+  if (!h || busy.value) return;
+  busy.value = true;
+  try {
+    await acceptHandoff(h.id);
+    toast.push('Đã nhận xử lý', 'success');
+    await load();
+  } catch (err) {
+    toast.push(apiErrorText(err, 'Chưa nhận được, thử lại'), 'error', 4500);
+  } finally {
+    busy.value = false;
+  }
+}
+
+watch(() => props.conversationId, () => { info.value = null; void load(); }, { immediate: true });
+
+const off = onAiEvent((ev, p) => {
+  if (p.conversationId !== props.conversationId) return;
+  if (ev === 'conversation:handling' || ev.startsWith('handoff:') || ev === 'agent:run') void load();
+});
+onBeforeUnmount(off);
+</script>
+
+<style scoped>
+.acb {
+  flex-shrink: 0;
+  padding: 6px 14px;
+  background: #fff;
+  border-bottom: 1px solid var(--smax-grey-200, #e5e7eb);
+  font-family: 'Be Vietnam Pro', inherit;
+  font-size: 12.5px;
+}
+.acb-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.acb-spacer { flex: 1; }
+.acb-spark {
+  background: linear-gradient(135deg, #7c3aed, #06b6d4);
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+.acb-switch {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 4px 6px 4px 10px;
+  border: 1px solid var(--smax-grey-200, #e5e7eb); border-radius: 999px;
+  background: #fff; color: #374151; cursor: pointer; font-size: 12.5px;
+}
+.acb-switch strong { color: #6b7280; }
+.acb-switch.on { border-color: rgba(79, 70, 229, 0.35); background: rgba(79, 70, 229, 0.05); }
+.acb-switch.on strong { color: #4f46e5; }
+.acb-knob {
+  width: 26px; height: 15px; border-radius: 8px; background: #d1d5db; position: relative; transition: background 0.15s;
+}
+.acb-knob span {
+  position: absolute; top: 2px; left: 2px; width: 11px; height: 11px; border-radius: 50%; background: #fff; transition: left 0.15s;
+}
+.acb-switch.on .acb-knob { background: linear-gradient(90deg, #7c3aed, #06b6d4); }
+.acb-switch.on .acb-knob span { left: 13px; }
+.acb-note { font-size: 11px; color: #92400e; background: #fef3c7; border-radius: 6px; padding: 1px 7px; }
+.acb-btn, .acb-primary {
+  display: inline-flex; align-items: center; gap: 4px;
+  padding: 4px 11px; border-radius: 7px; font-size: 12.5px; font-weight: 600; cursor: pointer;
+}
+.acb-btn { border: 1px solid var(--smax-grey-200, #e5e7eb); background: #fff; color: #374151; }
+.acb-btn:hover:not(:disabled) { background: #f9fafb; }
+.acb-done { color: #047857; }
+.acb-primary { border: none; background: #4f46e5; color: #fff; }
+.acb-primary:hover:not(:disabled) { background: #4338ca; }
+.acb-btn:disabled, .acb-primary:disabled, .acb-switch:disabled { opacity: 0.55; cursor: default; }
+.acb-btn:focus-visible, .acb-primary:focus-visible, .acb-switch:focus-visible, .acb-link:focus-visible { outline: 2px solid #4f46e5; outline-offset: 2px; }
+
+.acb-card {
+  margin-top: 7px;
+  border: 1px solid #fdba74; border-left: 4px solid #f97316;
+  background: #fff7ed; border-radius: 10px;
+  padding: 8px 11px;
+}
+.acb-card.overdue { border-color: #fca5a5; border-left-color: #dc2626; background: #fef2f2; }
+.acb-card-head { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; cursor: pointer; }
+.acb-card-head strong { color: #9a3412; }
+.acb-card.overdue .acb-card-head strong { color: #991b1b; }
+.acb-reason { font-size: 11px; font-weight: 600; color: #c2410c; background: #ffedd5; border-radius: 6px; padding: 1px 7px; }
+.acb-sla { font-size: 11px; color: #9a3412; }
+.acb-sla.bad { color: #b91c1c; font-weight: 700; }
+.acb-sla.ok { color: #047857; }
+.acb-ghost { border: none; background: transparent; cursor: pointer; color: #9a3412; font-size: 12px; }
+.acb-label { margin-top: 6px; font-size: 11px; font-weight: 700; color: #7c2d12; text-transform: uppercase; letter-spacing: 0.3px; }
+.acb-summary { white-space: pre-wrap; line-height: 1.5; color: #431407; margin-top: 2px; max-height: 120px; overflow: auto; }
+.acb-actions { display: flex; align-items: center; gap: 7px; margin-top: 8px; flex-wrap: wrap; }
+.acb-link { border: none; background: none; color: #4f46e5; font-size: 12px; cursor: pointer; text-decoration: underline; }
+</style>

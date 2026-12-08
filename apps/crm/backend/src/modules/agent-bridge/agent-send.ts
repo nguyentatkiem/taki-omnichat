@@ -1,6 +1,6 @@
 /**
  * agent-send.ts — TAKI OmniChat GĐ3 bước 6: nháp AI lên thanh nháp + bộ AI tự gửi (mức 1). ADR 0008.
- * Bước 9: lý do nháp kèm "AI đã làm: …" (công cụ ghi, ADR 0011).
+ * Bước 9: lý do nháp kèm "AI đã làm: …" (công cụ ghi, ADR 0011). Bước 10: gói socket nháp ghi provider.
  *
  * Nháp (mức 0, hoặc không đủ điều kiện tự gửi): ghi AutoReplyDraft với id = id lượt AI → thanh nháp sẵn có của
  * khung chat hiện ngay (socket autoreply:draft), nhân viên bấm Dùng / Bỏ như nháp cũ. Bấm Dùng / Bỏ → lượt AI chuyển
@@ -29,7 +29,7 @@ export interface AgentSendResult {
 type Emit = (orgId: string, event: string, payload: unknown) => void;
 
 /** Lý do không tự gửi → câu tiếng Việt cho thanh nháp ("vì sao là nháp"). */
-const REASON_VI: Record<string, string> = {
+export const REASON_VI: Record<string, string> = {
   zalo_personal_never_auto: 'Zalo cá nhân luôn để người duyệt',
   content_blocked: 'nội dung bị lớp kiểm tra chặn',
   shadow: 'đang chạy bóng',
@@ -50,7 +50,7 @@ const REASON_VI: Record<string, string> = {
   tool_rejected: 'có việc AI định làm bị ZL CRM từ chối',
 };
 
-const INTENT_VI: Record<string, string> = {
+export const INTENT_VI: Record<string, string> = {
   chao_hoi: 'chào hỏi', hoi_gia: 'hỏi giá', tu_van: 'cần tư vấn', mua: 'muốn đăng ký', phan_doi: 'do dự / phản đối',
   chot_don: 'chốt đơn', dat_lich: 'đặt lịch', sau_ban: 'hỗ trợ sau mua', khac: 'khác',
 };
@@ -156,6 +156,7 @@ export async function draftToBar(run: RunRow, reasons: string[], emit?: Emit, db
   }
   emit?.(run.orgId, 'autoreply:draft', {
     draftId: draft.id, conversationId: run.conversationId, content: draft.content, rationale, playbookUsed, createdAt: draft.createdAt.toISOString(),
+    provider: 'omnichat', // bước 10: thanh nháp AI mới (độ tự tin, nguồn, Gửi / Sửa / Bỏ)
   });
   return true;
 }

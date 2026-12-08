@@ -1,4 +1,5 @@
 <!-- Đã sửa bởi TAKI Academy — 07/12/2026 — GĐ2: trạng thái gửi của kênh ngoài Zalo lấy từ sendStatus (có "Gửi lỗi") -->
+<!-- Đã sửa bởi TAKI Academy — 08/12/2026 — GĐ3 bước 10: nhãn "AI" bấm được → ngăn "Vì sao AI trả lời vậy". -->
 <!-- Đã sửa bởi TAKI Academy — 08/12/2026 — GĐ3 bước 6: nhãn "AI" cho tin bộ AI tự gửi (origin='ai') -->
 <template>
   <div class="msg-row" :class="{ self: isSelf }">
@@ -209,11 +210,18 @@
         <!-- Timestamp -->
         <div class="bubble-time" :class="{ 'text-end': isSelf }">
           {{ formatTime(message.sentAt) }}
+          <button
+            v-if="message.origin === 'ai' && message.agentRunId"
+            type="button"
+            class="ai-badge ai-badge-btn"
+            title="Trợ lý AI tự gửi tin này — bấm xem vì sao AI trả lời vậy"
+            @click.stop="aiDrawer.open(message.agentRunId)"
+          >✦ AI</button>
           <span
-            v-if="message.origin === 'ai'"
+            v-else-if="message.origin === 'ai'"
             class="ai-badge"
             title="Trợ lý AI tự gửi tin này"
-          >AI</span>
+          >✦ AI</span>
           <!-- Bug 3 fix: badge "(đã sửa)" + tooltip hover xem nội dung gốc.
                Edit không sync Zalo — KH ở Zalo vẫn thấy bản cũ. Tooltip giúp sale tự verify. -->
           <span
@@ -284,6 +292,7 @@ import SpecialMessageRenderer from '@/components/chat/special-message-renderer.v
 import ReactionDisplay from '@/components/chat/reaction-display.vue';
 import ReactionPicker from '@/components/chat/reaction-picker.vue';
 import Avatar from '@/components/ui/Avatar.vue';
+import { useAiRunDrawer } from '@/composables/use-ai-run-drawer'; // GĐ3 bước 10
 
 const props = defineProps<{
   message: Message;
@@ -299,6 +308,7 @@ const props = defineProps<{
    *  chốt 2026-05-22). Tin cuối seen ⇒ ngầm hiểu mọi tin trên cũng seen. */
   isLastSelf?: boolean;
 }>();
+const aiDrawer = useAiRunDrawer(); // GĐ3 bước 10
 
 const emit = defineEmits<{
   contextmenu: [event: MouseEvent];
@@ -808,6 +818,10 @@ function openFile(href: string) {
   background: #ede9fe;
   cursor: help;
 }
+/* GĐ3 bước 10: nhãn "AI" bấm được */
+.ai-badge-btn { border: none; font-family: inherit; cursor: pointer; }
+.ai-badge-btn:hover { background: #ddd6fe; }
+.ai-badge-btn:focus-visible { outline: 2px solid #4f46e5; outline-offset: 1px; }
 /* Badge "đã sửa" — italic xám nhạt, hover xem nội dung gốc qua title attr */
 .edited-badge {
   font-style: italic;

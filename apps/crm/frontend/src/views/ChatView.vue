@@ -1,3 +1,4 @@
+<!-- Đã sửa bởi TAKI Academy — 08/12/2026 — GĐ3 bước 10: 3 tab AI đang xử lý · Cần người (đếm, ghim việc chuyển người lên đầu) · Xong; làm mới theo sự kiện AI; giữ khung chat khi hội thoại rời tab. -->
 <!-- Đã sửa bởi TAKI Academy — 07/12/2026 — GĐ2: đổi chip kênh thì tải lại danh sách ngay; gửi tin lỗi thì báo (trước đây im lặng). -->
 <template>
   <MobileChatView v-if="isMobile" />
@@ -20,7 +21,7 @@
          giữa CRM tag bar và conv list (đúng order user yêu cầu) -->
     <div class="smax-conv-col">
       <ConversationList
-        :conversations="conversations"
+        :conversations="listConversations"
         :selected-id="selectedConvId"
         :loading="loadingConvs"
         :accounts="accountList"
@@ -34,6 +35,13 @@
         @compose-opened="onComposeOpened"
       >
         <template #filters>
+          <!-- GĐ3 bước 10: AI đang xử lý · Cần người · Xong (ảnh B1, B3) -->
+          <AiHandlingTabs
+            v-if="handlingCounts && (handlingCounts.configured || handlingCounts.human > 0 || inboxFilters.state.handling)"
+            :model-value="inboxFilters.state.handling"
+            :counts="handlingCounts"
+            @update:model-value="inboxFilters.setHandling"
+          />
           <ConversationFilterBar
             :filters="inboxFilters"
             :total-count="conversations.length"
@@ -45,7 +53,7 @@
 
     <!-- COL 3: message thread (giữ nguyên — handles header/messages/input bên trong) -->
     <MessageThread
-      :conversation="selectedConv"
+      :conversation="threadConv"
       :messages="messages"
       :loading="loadingMsgs"
       :sending="sendingMsg"
@@ -87,13 +95,13 @@
 
     <!-- COL 4: contact info panel (chỉ hiện khi có contact) -->
     <ChatContactPanel
-      v-if="showContactPanel && selectedConv?.contact"
-      :contact-id="selectedConv.contact.id"
-      :contact="selectedConv.contact"
-      :friendship="selectedConv.friendship ?? null"
-      :active-zalo-account-id="selectedConv.zaloAccount?.id ?? null"
-      :friend-id="selectedConv.friendship?.id ?? null"
-      :conversation-id="selectedConv.id ?? null"
+      v-if="showContactPanel && threadConv?.contact"
+      :contact-id="threadConv.contact.id"
+      :contact="threadConv.contact"
+      :friendship="threadConv.friendship ?? null"
+      :active-zalo-account-id="threadConv.zaloAccount?.id ?? null"
+      :friend-id="threadConv.friendship?.id ?? null"
+      :conversation-id="threadConv.id ?? null"
       :ai-summary="aiSummary"
       :ai-summary-loading="aiSummaryLoading"
       :ai-sentiment="aiSentiment"
@@ -124,6 +132,9 @@ import { usePrivacyStore } from '@/stores/privacy';
 import { useChatOperations } from '@/composables/use-chat-operations';
 import { useZaloAccounts } from '@/composables/use-zalo-accounts';
 import MobileChatView from '@/views/MobileChatView.vue';
+import AiHandlingTabs from '@/components/chat/ai/AiHandlingTabs.vue'; // GĐ3 bước 10
+import { onAiEvent, useAiHandling } from '@/composables/use-ai-handling'; // GĐ3 bước 10
+import type { Conversation } from '@/composables/use-chat';
 import { useMobile } from '@/composables/use-mobile';
 
 const { isMobile } = useMobile();
@@ -200,8 +211,8 @@ let filterApplyTimer: ReturnType<typeof setTimeout> | null = null;
 // cảm giác lag 280-420ms thay vì <100ms. Filter khác (tags/pills) vẫn debounce
 // để tránh refetch khi user gõ nhiều ký tự.
 watch(
-  // GĐ2: chip kênh cũng cần phản hồi ngay như tab.
-  () => [inboxFilters.state.activeTab, inboxFilters.state.channel],
+  // GĐ2: chip kênh cũng cần phản hồi ngay như tab. GĐ3 bước 10: tab AI cũng vậy.
+  () => [inboxFilters.state.activeTab, inboxFilters.state.channel, inboxFilters.state.handling],
   () => {
     if (filterApplyTimer) clearTimeout(filterApplyTimer);
     const params = inboxFilters.buildQueryParams();
@@ -243,6 +254,47 @@ watch(
     if (selectedConvId.value) fetchMessages(selectedConvId.value);
   },
 );
+
+// ════════ GĐ3 bước 10: tab AI ════════
+const { counts: handlingCounts, fetchCounts: fetchHandlingCounts } = useAiHandling();
+
+/** Số đếm 3 tab theo cùng chip kênh / nick / loại hội thoại đang lọc. */
+function refreshHandlingCounts() {
+  const p = inboxFilters.buildQueryParams();
+  void fetchHandlingCounts({
+    channel: p.channel,
+    threadType: p.threadType,
+    accountIds: selectedAccountIds.value.length ? selectedAccountIds.value.join(',') : (accountFilter.value ?? undefined),
+  });
+}
+watch(
+  () => [inboxFilters.state.activeTab, inboxFilters.state.channel, accountFilter.value, selectedAccountIds.value.join(',')],
+  refreshHandlingCounts,
+);
+
+/** Tab "Cần người": việc AI chuyển người lên đầu — quá hạn trước, rồi hạn gần nhất; sau đó hội thoại đã tắt AI. */
+const listConversations = computed<Conversation[]>(() => {
+  if (inboxFilters.state.handling !== 'human') return conversations.value;
+  const rank = (c: Conversation) => (c.ai?.state === 'handoff' ? (c.ai.accepted ? 1 : 0) : 2);
+  const due = (c: Conversation) => (c.ai?.slaDueAt ? Date.parse(c.ai.slaDueAt) : Number.MAX_SAFE_INTEGER);
+  return [...conversations.value].sort((a, b) => rank(a) - rank(b) || (rank(a) < 2 ? due(a) - due(b) : 0));
+});
+
+/** Hội thoại đang mở rời khỏi tab (vừa bấm Xong / Trả lại cho AI…) → giữ khung chat, không trắng màn. */
+const stickyConv = ref<Conversation | null>(null);
+watch(selectedConv, (c) => { if (c) stickyConv.value = c; });
+const threadConv = computed(() => selectedConv.value ?? (stickyConv.value && stickyConv.value.id === selectedConvId.value ? stickyConv.value : null));
+
+/** Sự kiện AI (chuyển người, lượt AI, nháp, đổi người lo) → làm mới danh sách + số đếm, gom 800ms. */
+let aiRefreshTimer: ReturnType<typeof setTimeout> | null = null;
+const offAiEvents = onAiEvent(() => {
+  if (aiRefreshTimer) clearTimeout(aiRefreshTimer);
+  aiRefreshTimer = setTimeout(() => {
+    aiRefreshTimer = null;
+    void fetchConversations({ bypassCache: true });
+    refreshHandlingCounts();
+  }, 800);
+});
 
 // ════════ Existing handlers ════════
 // currentTypers: sale collab typing (typingUsers từ presence) + KH typing
@@ -412,6 +464,7 @@ onMounted(async () => {
   if (!isMobile.value) {
     await fetchZaloAccounts();
     fetchConversations();
+    refreshHandlingCounts(); // GĐ3 bước 10
     fetchAiConfig();
     initSocket();
     registerSocketListeners(getSocket());
@@ -424,6 +477,8 @@ onMounted(async () => {
   }
 });
 onUnmounted(() => {
+  offAiEvents(); // GĐ3 bước 10
+  if (aiRefreshTimer) clearTimeout(aiRefreshTimer);
   if (!isMobile.value) {
     destroySocket();
     window.removeEventListener('zalo-labels-synced', onLabelsSynced);

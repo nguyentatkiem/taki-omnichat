@@ -1,4 +1,5 @@
 // Đã sửa bởi TAKI Academy — 07/12/2026 — GĐ2: kiểu hội thoại/tin có kênh (channelType, channelAccount, sendStatus) + sự kiện chat:message-status.
+// Đã sửa bởi TAKI Academy — 08/12/2026 — GĐ3 bước 10: hội thoại có handledBy + trạng thái AI từng dòng (ai); tin có agentRunId.
 // Đã sửa bởi TAKI Academy — 08/12/2026 — GĐ3 bước 6: tin có origin ('human' | 'ai') để gắn nhãn "AI".
 import { ref, computed } from 'vue';
 import { api } from '@/api/index';
@@ -115,6 +116,24 @@ export interface Conversation {
   channelType?: string | null;
   channelAccountId?: string | null;
   channelAccount?: { id: string; type: string; displayName: string | null } | null;
+  /** GĐ3 bước 10 — ai đang lo: ai | human | done (rỗng = hội thoại cũ, coi như AI) */
+  handledBy?: string | null;
+  /** GĐ3 bước 10 — trạng thái AI trên dòng (backend aiRowStates) */
+  ai?: AiRowState | null;
+}
+
+/** GĐ3 bước 10 — trạng thái AI của một hội thoại trong danh sách. */
+export interface AiRowState {
+  state: 'handoff' | 'human' | 'done' | 'awaiting' | 'sent' | 'composing';
+  tab: 'ai' | 'human' | 'done';
+  runId?: string;
+  confidence?: number | null;
+  handoffId?: string;
+  reason?: string;
+  reasonText?: string;
+  slaDueAt?: string;
+  accepted?: boolean;
+  overdue?: boolean;
 }
 
 export interface MessageReactionView {
@@ -153,6 +172,8 @@ export interface Message {
   sendError?: string | null;
   /** GĐ3 bước 6 — 'ai' = bộ AI tự gửi (nhãn "AI"); 'human' / trống = người gửi */
   origin?: string | null;
+  /** GĐ3 bước 10 — lượt AI đã gửi tin này (mở ngăn "Vì sao AI trả lời vậy") */
+  agentRunId?: string | null;
 }
 
 /** Sort comparator: primary by zaloMsgIdNum (Zalo Snowflake), fallback sentAt cho row chưa echo */

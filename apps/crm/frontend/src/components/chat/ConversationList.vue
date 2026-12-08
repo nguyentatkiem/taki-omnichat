@@ -1,3 +1,4 @@
+<!-- Đã sửa bởi TAKI Academy — 08/12/2026 — GĐ3 bước 10: nhãn trạng thái AI trên từng dòng (đang soạn / chờ duyệt / AI đã trả lời / đã chuyển người · còn X phút). -->
 <!-- Đã sửa bởi TAKI Academy — 07/12/2026 — GĐ2: huy hiệu kênh trên avatar + nhãn kênh (Chat web/Messenger/Instagram) cho hội thoại ngoài Zalo. -->
 <template>
   <div class="conv-list">
@@ -111,6 +112,8 @@
                Merge Contact.tags + Friend.crmTagsPerNick (Zalo-mirrored 🔵 X).
                Show 3 tag đầu + "+N" chip click xem rest qua v-menu. -->
           <div class="ci-tag-row">
+            <!-- GĐ3 bước 10: trạng thái AI (ảnh B1, B3) -->
+            <AiStatusChip v-if="conv.ai" :ai="conv.ai" />
             <!-- Nick nhận tin — chỉ hiện khi inbox gộp nhiều nick (≥2 nick trong list).
                  Giúp sale biết hội thoại thuộc nick nào mà không cần mở ra xem.
                  Auto-ẩn khi đã lọc về 1 nick (distinctNickCount <= 1). -->
@@ -253,6 +256,7 @@ import ZaloBrandIcon from '@/components/icons/ZaloBrandIcon.vue';
 import { loadTagDefs, isZaloManaged, cleanTagName, tagColor } from '@/composables/use-crm-tag-defs';
 import { getOrgParts } from '@/composables/use-org-timezone';
 import PrivateBlur from '@/components/privacy/PrivateBlur.vue';
+import AiStatusChip from '@/components/chat/ai/AiStatusChip.vue'; // GĐ3 bước 10
 import { usePrivacyVisibility } from '@/composables/use-privacy-visibility';
 
 const privacyVisibility = usePrivacyVisibility();

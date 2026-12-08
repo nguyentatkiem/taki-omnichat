@@ -1,3 +1,4 @@
+// Đã sửa bởi TAKI Academy — 08/12/2026 — GĐ3 bước 10: gói socket nháp có provider ('omnichat' = nháp bộ AI mới → thanh nháp AI mới).
 /**
  * use-auto-reply.ts — nháp trả lời tự động cho hội thoại đang mở.
  *
@@ -28,6 +29,8 @@ export interface DraftPush {
   rationale: string | null;
   playbookUsed: string[];
   createdAt: string;
+  /** GĐ3 bước 10 — 'omnichat' = nháp của bộ AI mới */
+  provider?: string | null;
 }
 
 /* Một socket dùng chung cho mọi nơi gọi composable này. */
@@ -120,7 +123,7 @@ export function useAutoReply(conversationId: () => string | null) {
       content: payload.content,
       rationale: payload.rationale ?? null,
       playbookUsed: payload.playbookUsed ?? [],
-      provider: null,
+      provider: payload.provider ?? null,
       model: null,
       createdAt: payload.createdAt,
     };

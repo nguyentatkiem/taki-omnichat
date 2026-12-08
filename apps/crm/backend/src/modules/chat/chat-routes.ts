@@ -1,4 +1,5 @@
 // Đã sửa bởi TAKI Academy — 07/12/2026 — GĐ2: danh sách hội thoại gồm kênh ngoài Zalo + lọc theo kênh (conversation-scope); hội thoại kênh ngoài Zalo (zaloAccountId rỗng) — bỏ qua phần riêng Zalo; gửi tin kênh mới rẽ sang Gateway (channel-send, bước 7 — nhánh Zalo giữ nguyên); gửi ảnh kênh mới vẫn 422.
+// Đã sửa bởi TAKI Academy — 08/12/2026 — GĐ3 bước 10: lọc theo tab AI (?handling=ai|human|done), mỗi dòng kèm trạng thái AI (ai), tin kèm agentRunId (mở ngăn "Vì sao AI trả lời vậy").
 // Đã sửa bởi TAKI Academy — 08/12/2026 — GĐ3 bước 6: danh sách tin trả thêm origin để giao diện gắn nhãn "AI" cho tin bộ AI tự gửi.
 /**
  * chat-routes.ts — REST API for conversations and messages.
@@ -17,6 +18,7 @@ import { logger } from '../../shared/utils/logger.js';
 import { randomUUID } from 'node:crypto';
 import type { Server } from 'socket.io';
 import { applyContactAggregateFromMessage, applyFriendAggregate } from '../contacts/contact-aggregate.js';
+import { aiRowStates, handlingFilter, rowInputOf } from '../agent-bridge/conversation-ai.js';
 
 type QueryParams = Record<string, string>;
 
@@ -153,12 +155,15 @@ export async function chatRoutes(app: FastifyInstance) {
       zaloLabels = '',          // CSV: filter by Zalo Real labels
       engagementPattern = '',   // Phase 8 — CSV: hot,champion,stable,cooling,cold
       channel = '',             // GĐ2: all | zalo | webchat | messenger | instagram …
+      handling = '',            // GĐ3 bước 10: ai | human | done — 3 tab AI đang xử lý · Cần người · Xong
     } = request.query as QueryParams;
 
     // GĐ2: gồm cả hội thoại kênh ngoài Zalo (zaloAccountId rỗng) + lọc theo chip kênh.
     const where: any = { orgId: user.orgId, AND: [visibleConversations()] };
     const chFilter = channelFilter(channel);
     if (chFilter) where.AND.push(chFilter);
+    const hFilter = handlingFilter(handling); // GĐ3 bước 10
+    if (hFilter) where.AND.push(hFilter);
     if (tab) where.tab = tab;
     if (threadType === 'user' || threadType === 'group') where.threadType = threadType;
 
@@ -515,12 +520,18 @@ export async function chatRoutes(app: FastifyInstance) {
     // cho preview text ở cột 2 khi conv thuộc nick privacy='main' + non-owner.
     const { buildPrivacyContext, redactConversationRow, redactMessage } = await import('../privacy/redact.js');
     const privacyCtx = await buildPrivacyContext(request);
+    // GĐ3 bước 10: trạng thái AI từng dòng (đang soạn / chờ duyệt / AI đã trả lời / đã chuyển người…). Lỗi → bỏ qua, không chặn danh sách.
+    const aiStates = await aiRowStates(user.orgId, conversations.map(rowInputOf)).catch((err) => {
+      logger.warn('[chat] trạng thái AI cho danh sách lỗi:', err);
+      return new Map();
+    });
 
     return {
       conversations: conversations.map((c) => {
         const base = {
           ...c,
           isPinned: c.pins.length > 0,
+          ai: aiStates.get(c.id) ?? null, // GĐ3 bước 10
           friendship: c.contactId && c.externalThreadId
             ? friendMap.get(`${c.zaloAccountId}:${c.externalThreadId}`) || null
             : null,
@@ -783,6 +794,7 @@ export async function chatRoutes(app: FastifyInstance) {
           sendError: true,
           // GĐ3 bước 6: 'ai' = bộ AI tự gửi → FE gắn nhãn "AI"
           origin: true,
+          agentRunId: true, // GĐ3 bước 10: nhãn "AI" mở ngăn "Vì sao AI trả lời vậy"
           quote: true,
           attachments: true,
           albumKey: true,

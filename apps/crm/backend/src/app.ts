@@ -2,6 +2,7 @@
 // Đã sửa bởi TAKI Academy — 08/12/2026 — GĐ3 bước 1: đăng ký API nội bộ cho bộ AI (agent-bridge-routes).
 // Đã sửa bởi TAKI Academy — 08/12/2026 — GĐ3 bước 8: route Kho tri thức AI (knowledge-routes).
 // Đã sửa bởi TAKI Academy — 08/12/2026 — GĐ3 bước 9: route việc AI đã làm / đơn nháp (agent-action-routes).
+// Đã sửa bởi TAKI Academy — 08/12/2026 — GĐ3 bước 10: route giao diện chat AI (3 tab, người lo hội thoại, chi tiết lượt AI).
 // Đã sửa bởi TAKI Academy — 08/12/2026 — GĐ3 bước 7: route việc "Cần người" (handoff-routes) + quét chuyển người quá hạn.
 // Đã sửa bởi TAKI Academy — 07/12/2026 — GĐ2 bước 10: đăng ký route trang Kênh kết nối (channel-settings-routes).
 // Đã sửa bởi TAKI Academy — 07/12/2026 — GĐ2: đăng ký route nhận tin kênh ngoài Zalo (internal-ingest-routes) + gợi ý gộp khách (merge-suggestion-routes).
@@ -94,6 +95,7 @@ import { channelSettingsRoutes } from './modules/channels/channel-settings-route
 import { agentBridgeRoutes } from './modules/agent-bridge/agent-bridge-routes.js';
 import { handoffRoutes } from './modules/agent-bridge/handoff-routes.js';
 import { agentActionRoutes } from './modules/agent-bridge/agent-action-routes.js';
+import { conversationAiRoutes } from './modules/agent-bridge/conversation-ai-routes.js';
 import { knowledgeRoutes } from './modules/knowledge/knowledge-routes.js';
 import { startHandoffOverdueSweep } from './modules/agent-bridge/agent-handoff.js';
 import { eventBuffer } from './shared/event-buffer.js';
@@ -269,6 +271,7 @@ async function bootstrap() {
   await app.register(handoffRoutes); // GĐ3 bước 7: việc Cần người — Nhận / Xong
   await app.register(knowledgeRoutes); // GĐ3 bước 8: Kho tri thức AI (owner/admin)
   await app.register(agentActionRoutes); // GĐ3 bước 9: việc AI đã làm, xác nhận / bỏ đơn nháp
+  await app.register(conversationAiRoutes); // GĐ3 bước 10: 3 tab AI, tắt AI / Trả lại cho AI / Xong, ngăn "Vì sao AI trả lời vậy"
 
   // Liveness/readiness probe — also checks DB connectivity
   app.get('/health', async () => {

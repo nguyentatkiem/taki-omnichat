@@ -1,3 +1,4 @@
+<!-- Đã sửa bởi TAKI Academy — 08/12/2026 — GĐ3 bước 10: thanh AI đầu khung (tắt AI / Trả lại cho AI / Xong, thẻ chuyển người), thanh nháp AI có nút Gửi, ngăn "Vì sao AI trả lời vậy". -->
 <!-- Đã sửa bởi TAKI Academy — 07/12/2026 — GĐ2: đầu khung chat ghi kênh, ẩn tính năng riêng Zalo với kênh khác, cảnh báo cửa sổ 24h; bước 7: trả lời kênh mới ngay tại đây (văn bản), khoá ô nhập khi cửa sổ 24h đã đóng. -->
 <!-- Đã sửa bởi TAKI Academy (09/2026): thêm tính năng AI trả lời tự động. Xem NGUON-GOC.md. -->
 <template>
@@ -263,6 +264,14 @@
         </div>
       </header>
 
+      <!-- GĐ3 bước 10: AI cho hội thoại này — tắt AI / Trả lại cho AI / Xong + thẻ "AI đã chuyển cho bạn" (ảnh B1, B3) -->
+      <AiConversationBar
+        v-if="conversation.threadType === 'user'"
+        :conversation-id="conversation.id"
+        :channel-type="conversation.channelType ?? null"
+        :zalo-personal="isZaloConv"
+      />
+
       <!-- ════════ Messages ════════ -->
       <div ref="messagesContainer" class="messages chat-messages-area">
         <v-progress-linear v-if="loading" indeterminate color="primary" class="mb-2" />
@@ -361,7 +370,10 @@
       <AutoReplyDraftBar
         v-if="conversation.threadType === 'user'"
         :conversation-id="conversation.id"
+        :composer-empty="!inputText.trim()"
+        :sending="sending"
         @use="applySuggestion"
+        @send="onDraftSend"
       />
 
       <!-- AI suggest bar -->
@@ -563,6 +575,9 @@
       </div>
     </template>
 
+    <!-- GĐ3 bước 10: ngăn "Vì sao AI trả lời vậy" (ảnh B4) — một bản cho cả khung chat -->
+    <AiRunDrawer />
+
     <!-- Context menu -->
     <MessageContextMenu
       v-model="showContextMenu"
@@ -683,6 +698,8 @@ import { api } from '@/api/index';
 import AISuggestBar from '@/components/chat/AISuggestBar.vue';
 import AutoReplyDraftBar from '@/components/chat/AutoReplyDraftBar.vue';
 import GroupAutoReplyToggle from '@/components/chat/GroupAutoReplyToggle.vue';
+import AiConversationBar from '@/components/chat/ai/AiConversationBar.vue'; // GĐ3 bước 10
+import AiRunDrawer from '@/components/chat/ai/AiRunDrawer.vue'; // GĐ3 bước 10
 import CareStatusBadge from '@/components/ui/CareStatusBadge.vue';
 import Avatar from '@/components/ui/Avatar.vue';
 import { channelMeta, channelOf, isZaloConversation, messagingWindow } from '@/constants/channels';
@@ -2059,6 +2076,21 @@ function handleSend() {
   inputText.value = '';
   editorRef.value?.clear();
   emit('cancel-reply-edit');
+}
+
+/** GĐ3 bước 10: nhân viên bấm "Gửi" trên nháp AI → gửi đúng câu đó qua đường gửi tin thường (như tự gõ rồi Enter). */
+function onDraftSend(text: string) {
+  if (messageWindow.value?.closed) {
+    toast.push(`Đã quá ${messageWindow.value.windowHours} giờ kể từ tin cuối của khách — ${channelInfo.value?.label} không cho gửi`, 'error', 4500);
+    return;
+  }
+  const max = !isZaloConv.value ? channelInfo.value?.maxText : null;
+  if (max && text.trim().length > max) {
+    toast.push(`Nháp dài ${text.trim().length} ký tự, ${channelInfo.value?.label} chỉ nhận ${max} — đã chèn vào ô soạn tin để bạn rút gọn`, 'warning', 5000);
+    void applySuggestion(text);
+    return;
+  }
+  emit('send', text, null, undefined);
 }
 
 // Áp dụng suggestion: chèn text vào editor + focus caret cuối → user Enter gửi luôn.
