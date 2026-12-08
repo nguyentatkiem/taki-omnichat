@@ -251,7 +251,7 @@ async function main() {
           conversationId: conv.id, senderType: m.from === 'contact' ? 'contact' : 'self',
           senderName: m.from === 'contact' ? s.name : m.from === 'ai' ? 'Trợ lý AI' : 'Mai Anh',
           content: m.text, contentType: 'text', sentAt: new Date(m.at.getTime() + i * 1000), channelType: s.ch,
-          origin: m.from, agentRunId: runId, sentVia: m.from === 'ai' ? 'ai' : 'user',
+          origin: m.from, agentRunId: runId, sentVia: m.from === 'ai' ? 'ai' : 'user', repliedByUserId: m.from === 'human' ? owner.id : null,
           externalId: `demo-${randomUUID().slice(0, 12)}`, sendStatus: m.from === 'contact' ? null : 'sent',
         },
       });
@@ -295,6 +295,72 @@ async function main() {
           summary: s.handoff.summary, slaDueAt: minutesFromNow(s.handoff.slaMin),
         },
       });
+    }
+  }
+
+  // ── Lịch sử 6 ngày trước (cho trang Báo cáo). Số giả lập, cố định theo hạt giống → chạy lại ra cùng kết quả. ──
+  let seed = 20261209;
+  const rnd = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
+  const pick = <T,>(xs: readonly T[]) => xs[Math.floor(rnd() * xs.length)];
+  const HIST_CH: Ch[] = ['zalo_personal', 'zalo_personal', 'messenger', 'messenger', 'instagram', 'webchat', 'shopee', 'tiktok_shop', 'telegram'];
+  const HIST_NAMES = ['Anh Bình', 'Chị Thu', 'Anh Khoa', 'Chị Mai', 'Anh Dũng', 'Chị Hằng', 'Anh Phúc', 'Chị Vy', 'Anh Long', 'Chị Trang', 'Anh Sơn', 'Chị Yến'];
+  const HIST_ASK = ['Khoá AI học bao lâu ạ?', 'Có lớp online không em?', 'Cho chị xin lịch khai giảng', 'Học phí có trả góp không?', 'Em tư vấn giúp anh lộ trình', 'Shop còn suất không em?'];
+  const HIST_REASON = ['complaint', 'complaint', 'customer_request', 'low_confidence', 'negative_sentiment', 'high_value_order'];
+  const staffIds = [owner.id, hung.id];
+  for (let back = 6; back >= 1; back--) {
+    const n = 5 + Math.floor(rnd() * 4) + (6 - back);
+    const aiShare = 0.35 + (6 - back) * 0.05;
+    for (let k = 0; k < n; k++) {
+      const ch = pick(HIST_CH);
+      const name = pick(HIST_NAMES);
+      const inAt = today(`${String(8 + Math.floor(rnd() * 12)).padStart(2, '0')}:${String(Math.floor(rnd() * 60)).padStart(2, '0')}`, -back);
+      const byAi = rnd() < aiShare;
+      const staff = pick(staffIds);
+      const replyAt = new Date(inAt.getTime() + (byAi ? 6 + Math.floor(rnd() * 20) : 30 + Math.floor(rnd() * 150)) * 1000);
+      const contact = await prisma.contact.create({ data: { orgId, fullName: name, crmName: name, firstContactDate: inAt, lastActivity: replyAt } });
+      const conv = await prisma.conversation.create({
+        data: {
+          orgId, contactId: contact.id, threadType: 'user', externalThreadId: `demo-${randomUUID().slice(0, 12)}`,
+          zaloAccountId: ch === 'zalo_personal' ? zalo.id : null, channelAccountId: accounts[ch]!, channelType: ch,
+          lastMessageAt: replyAt, unreadCount: 0, isReplied: true, handledBy: 'done',
+        },
+      });
+      const inMsg = await prisma.message.create({
+        data: { conversationId: conv.id, senderType: 'contact', senderName: name, content: pick(HIST_ASK), contentType: 'text', sentAt: inAt, channelType: ch, origin: 'contact', externalId: `demo-${randomUUID().slice(0, 12)}` },
+      });
+      const runId = randomUUID();
+      if (byAi) {
+        await prisma.agentRun.create({
+          data: {
+            id: runId, orgId, conversationId: conv.id, messageId: inMsg.id, agent: 'sales:abs-sales-agent', intent: 'tu_van', confidence: 0.9,
+            model: 'claude-sonnet-5-5', draftText: 'Dạ em gửi anh/chị thông tin ạ.', finalText: 'Dạ em gửi anh/chị thông tin ạ.', status: 'sent',
+            reviewedBy: 'ai:auto', reviewedAt: replyAt, createdAt: replyAt, costUsd: 0.003,
+          },
+        });
+      } else if (rnd() < 0.6) {
+        await prisma.handoff.create({
+          data: {
+            orgId, conversationId: conv.id, reason: pick(HIST_REASON), fromAgent: 'sales', toUserId: staff, summary: 'Lịch sử mẫu',
+            slaDueAt: new Date(inAt.getTime() + 15 * 60_000), acceptedAt: replyAt, resolvedAt: new Date(replyAt.getTime() + 600_000), resolvedBy: staff, createdAt: inAt,
+          },
+        });
+      }
+      await prisma.message.create({
+        data: {
+          conversationId: conv.id, senderType: 'self', senderName: byAi ? 'Trợ lý AI' : staff === owner.id ? 'Mai Anh' : 'Hùng (CSKH)',
+          content: byAi ? 'Dạ em gửi anh/chị thông tin ạ.' : 'Dạ em chào anh/chị, em hỗ trợ ngay ạ.', contentType: 'text', sentAt: replyAt, channelType: ch,
+          origin: byAi ? 'ai' : 'human', agentRunId: byAi ? runId : null, sentVia: byAi ? 'ai' : 'user', repliedByUserId: byAi ? null : staff,
+          externalId: `demo-${randomUUID().slice(0, 12)}`, sendStatus: 'sent',
+        },
+      });
+      if (rnd() < 0.2) {
+        await prisma.agentAction.create({
+          data: {
+            orgId, conversationId: conv.id, contactId: contact.id, agentRunId: runId, tool: 'draft_order', input: {}, result: {},
+            status: 'confirmed', summary: 'Đơn nháp mẫu', decidedBy: staff, decidedAt: new Date(replyAt.getTime() + 1800_000), createdAt: replyAt,
+          },
+        });
+      }
     }
   }
 
