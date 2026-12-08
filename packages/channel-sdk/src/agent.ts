@@ -172,6 +172,12 @@ export const agentRunInputSchema = z.object({
   costUsd: z.number().nonnegative().max(1000).optional(),
   /** Lượt chạy bóng: chỉ để đo, không hiện cho nhân viên. */
   shadow: z.boolean().default(false),
+  /**
+   * Bước 6 — quyết định của lớp kiểm tra (ADR 0007) cho lượt "drafted" không chạy bóng:
+   * draft → ZL CRM đưa nháp lên thanh nháp; auto_send → bộ AI gọi POST /runs/:id/send ngay sau đó
+   * (ZL CRM kiểm lại lần nữa; không gửi được thì tự đưa về thanh nháp). Thiếu = draft.
+   */
+  delivery: z.enum(['draft', 'auto_send']).optional(),
 }).refine((r) => r.status !== 'drafted' || (r.draftText !== undefined && r.draftText.trim().length > 0), {
   message: 'Lượt "drafted" phải có draftText',
 });
@@ -180,6 +186,23 @@ export type AgentRunInput = z.input<typeof agentRunInputSchema>;
 export interface AgentRunResult {
   id: string;
   status: 'created' | 'duplicate';
+}
+
+/**
+ * POST /api/internal/agent/runs/:id/send (bước 6) — kết quả tự gửi một lượt AI:
+ * - sent: đã tới kênh · unknown: chưa rõ (webhook vọng lại sẽ xác nhận) — đều KHÔNG gửi lại
+ * - drafted: ZL CRM không cho tự gửi (reason) → đã đưa nháp lên thanh nháp cho người duyệt
+ * - failed: kênh từ chối → đã đưa nháp lên thanh nháp
+ * - stale: hội thoại đã có tin mới / người đã trả lời → bỏ, không nháp
+ * - duplicate: lượt này đã xử lý trước đó
+ */
+export const AGENT_SEND_STATUSES = ['sent', 'unknown', 'drafted', 'failed', 'stale', 'duplicate'] as const;
+export type AgentSendStatus = (typeof AGENT_SEND_STATUSES)[number];
+export interface AgentSendResult {
+  runId: string;
+  status: AgentSendStatus;
+  reason?: string;
+  messageId?: string;
 }
 
 export function parseAgentContext(input: unknown): { ok: true; value: AgentContext } | { ok: false; error: string } {

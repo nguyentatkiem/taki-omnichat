@@ -113,6 +113,9 @@ describe('hợp đồng ghi lượt: schema gốc ↔ kiểm tay của ZL CRM nh
     ['SAI: chi phí quá trần', { ...base, status: 'skipped', costUsd: 1001 }],
     ['SAI: shadow không phải boolean', { ...base, status: 'skipped', shadow: 1 }],
     ['kiểm tra có detail rỗng', { ...base, status: 'skipped', guardrailHits: [{ rule: 'x', action: 'allow', detail: '' }] }],
+    ['bước 6: nháp lên thanh nháp', { ...base, status: 'drafted', draftText: 'Dạ', delivery: 'draft' }],
+    ['bước 6: được tự gửi', { ...base, status: 'drafted', draftText: 'Dạ', delivery: 'auto_send' }],
+    ['SAI: delivery lạ', { ...base, status: 'drafted', draftText: 'Dạ', delivery: 'send_now' }],
   ];
 
   it.each(cases)('%s', (_name, body) => {

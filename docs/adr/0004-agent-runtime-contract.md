@@ -18,7 +18,7 @@ Bộ AI là **process riêng** trong `apps/agent`, đọc hàng đợi `agent-in
 ```
 Gateway ──agent-inbound──► bộ AI ──GET  /api/internal/agent/context/:conversationId──► ZL CRM
    (tin khách, mọi kênh)          ──POST /api/internal/agent/runs───────────────────► ZL CRM (AgentRun)
-                                  ──POST Gateway /send  origin=ai, agentRunId─────────► kênh  (bước 6, chỉ mức ≥ 1)
+                                  ──POST /api/internal/agent/runs/:id/send──────────► ZL CRM ──Gateway /send origin=ai──► kênh  (bước 6, chỉ mức ≥ 1; ADR 0008)
 ```
 
 ## 2. Bảo vệ (giống route nội bộ GĐ 1–2)
@@ -106,8 +106,12 @@ Diễn tập trên bản sao DB thật (483 hội thoại, 15.154 tin, 4.357 kh�
 - Ngày theo giờ Việt Nam: cộng `agent_runs.cost_usd` có `created_at` trong `[day 00:00 +07:00, +24 giờ)`.
 - Bộ AI đọc một lần mỗi ngày để dựng trần chi tiêu (`DailyBudget`, ADR 0005), rồi cộng dồn trong process.
 
-## 7. Để các bước sau
+## 7. Bước 6: nháp và tự gửi (08/12/2026) — chi tiết ở ADR 0008
+
+- `POST /runs` nhận thêm `delivery?: 'draft' | 'auto_send'` (kết quả lớp kiểm tra). Lượt `drafted`, không chạy bóng, không xin tự gửi → ZL CRM đưa lên thanh nháp.
+- `POST /api/internal/agent/runs/:id/send` → `AgentSendResult { runId, status, reason?, messageId? }`, `status` ∈ `sent` · `unknown` · `drafted` · `failed` · `stale` · `duplicate`. Cùng ba lớp bảo vệ. **404** không có lượt; **409** lượt không có nháp / chạy bóng / thiếu tin kích hoạt (bộ AI không thử lại); 5xx thử lại. Gọi lại an toàn (`duplicate`).
+
+## 8. Để các bước sau
 
 - `POST /api/internal/agent/handoff` (bước 7): ghi `handoffs`, đặt `handled_by = human`.
-- Gửi tin AI (`origin=ai`, `agentRunId`): bước 6. Chốt chặn thứ hai (`autonomyLevel < 1` thì từ chối) đã có ở route gửi nội bộ từ GĐ 1.
 - Nạp kho tri thức: bước 8. Trang Cài đặt AI (`agent_settings`, `agent_intent_policies`): bước 11.

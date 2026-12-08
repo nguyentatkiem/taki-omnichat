@@ -1,4 +1,5 @@
 <!-- Đã sửa bởi TAKI Academy — 07/12/2026 — GĐ2: trạng thái gửi của kênh ngoài Zalo lấy từ sendStatus (có "Gửi lỗi") -->
+<!-- Đã sửa bởi TAKI Academy — 08/12/2026 — GĐ3 bước 6: nhãn "AI" cho tin bộ AI tự gửi (origin='ai') -->
 <template>
   <div class="msg-row" :class="{ self: isSelf }">
     <!-- Avatar bên trái cho tin nhắn đến (cả group + 1-1) — click → mở Zalo user info -->
@@ -208,6 +209,11 @@
         <!-- Timestamp -->
         <div class="bubble-time" :class="{ 'text-end': isSelf }">
           {{ formatTime(message.sentAt) }}
+          <span
+            v-if="message.origin === 'ai'"
+            class="ai-badge"
+            title="Trợ lý AI tự gửi tin này"
+          >AI</span>
           <!-- Bug 3 fix: badge "(đã sửa)" + tooltip hover xem nội dung gốc.
                Edit không sync Zalo — KH ở Zalo vẫn thấy bản cũ. Tooltip giúp sale tự verify. -->
           <span
@@ -789,6 +795,19 @@ function openFile(href: string) {
   padding: 0 2px;
 }
 .bubble-time.text-end { text-align: right; }
+/* GĐ3 bước 6: nhãn "AI" cho tin bộ AI tự gửi */
+.ai-badge {
+  display: inline-block;
+  margin-left: 4px;
+  padding: 0 4px;
+  border-radius: 4px;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 14px;
+  color: #6d28d9;
+  background: #ede9fe;
+  cursor: help;
+}
 /* Badge "đã sửa" — italic xám nhạt, hover xem nội dung gốc qua title attr */
 .edited-badge {
   font-style: italic;

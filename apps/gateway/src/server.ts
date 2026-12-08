@@ -74,6 +74,10 @@ export function buildServer(deps: ServerDeps): FastifyInstance {
     if (!head.success) return reply.status(400).send({ error: 'Thiếu hoặc sai channelType' });
     const body = sendRequestSchema.safeParse(req.body);
     if (!body.success) return reply.status(400).send({ error: z.prettifyError(body.error) });
+    // GĐ3 bước 6 — chốt chặn thứ ba: AI không bao giờ tự gửi Zalo cá nhân (quyết định 5), dù phía trước cấu hình sai.
+    if (body.data.origin === 'ai' && head.data.channelType === 'zalo_personal') {
+      return reply.status(403).send({ error: 'AI không được tự gửi tin Zalo cá nhân — chỉ soạn nháp', kind: 'permanent' });
+    }
     const adapter = deps.adapters.get(head.data.channelType);
     if (!adapter) return reply.status(501).send({ error: `Chưa có adapter cho kênh ${head.data.channelType}` });
     const idem = IDEMPOTENT_ELSEWHERE.has(head.data.channelType) ? undefined : deps.sendIdempotency;

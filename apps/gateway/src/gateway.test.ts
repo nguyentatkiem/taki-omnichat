@@ -88,6 +88,16 @@ describe('HTTP', () => {
     expect(r.json()).toEqual({ externalMessageId: '7398', sentAt: '2026-12-07T03:00:00.000Z' });
   });
 
+  it('GĐ3: AI tự gửi Zalo cá nhân → 403, không tới adapter (agentRunId có hay không đều vậy)', async () => {
+    vi.mocked(adapter.send).mockClear();
+    for (const extra of [{}, { agentRunId: 'run-1' }]) {
+      const r = await app.inject({ method: 'POST', url: '/send', payload: { ...body, origin: 'ai', idempotencyKey: 'idem-ai-0001', ...extra }, headers: H });
+      expect(r.statusCode).toBe(403);
+      expect(r.json()).toMatchObject({ kind: 'permanent' });
+    }
+    expect(adapter.send).not.toHaveBeenCalled();
+  });
+
   it('/send kênh chưa có adapter → 501, thiếu idempotencyKey → 400', async () => {
     expect((await app.inject({ method: 'POST', url: '/send', payload: { ...body, channelType: 'messenger' }, headers: H })).statusCode).toBe(501);
     expect((await app.inject({ method: 'POST', url: '/send', payload: { ...body, idempotencyKey: undefined }, headers: H })).statusCode).toBe(400);

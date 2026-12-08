@@ -7,7 +7,7 @@ import { describe, expect, it, vi } from "vitest";
 import { parseAgentRunInput } from "@opc/channel-sdk/agent";
 import { ClaudeChatApi, type MessagesClient } from "@dotaka/llm-gateway/claude-api";
 import { parseClassification } from "./classify.ts";
-import { CrmError } from "./crm-client.ts";
+import { CrmError, createCrmClient } from "./crm-client.ts";
 import { ctx, fakeCrm, NOW } from "./test-fixtures.ts";
 import type { AgentContext } from "@opc/channel-sdk/agent";
 import { createFakeMessagesClient, fakeClassify } from "./fake-model.ts";
@@ -292,6 +292,66 @@ describe("một lượt đầy đủ (ZL CRM giả + model giả)", () => {
     const z = ctx({ conversation: { channelType: "zalo_personal" }, channel: { autonomyLevel: 2, draftOnly: false }, policy: { shadowMode: false, intents: [{ intent: "chao_hoi", autoSend: true, minConfidence: 0 }] } });
     const { d } = deps(z, scriptedClient({ cls: { intent: "chao_hoi", confidence: 1 }, replyText: "Dạ em chào anh ạ" }));
     expect(await runTurn(JOB, d)).toMatchObject({ status: "drafted", delivery: "draft" });
+  });
+
+  describe("bước 6: nháp / tự gửi", () => {
+    const open = () => ctx({ channel: { autonomyLevel: 1 }, policy: { shadowMode: false, intents: [{ intent: "chao_hoi", autoSend: true, minConfidence: 0.5 }] } });
+    const model = () => scriptedClient({ cls: { intent: "chao_hoi", confidence: 0.9 }, replyText: "Dạ em chào anh, anh cần em hỗ trợ gì ạ?" });
+
+    it("auto_send → ghi lượt (delivery=auto_send) rồi xin ZL CRM gửi; gửi được → đếm tốc độ", async () => {
+      const note = vi.fn(async () => 1);
+      const { d, crm } = deps(open(), model(), { noteAutoSend: note });
+      expect(await runTurn(JOB, d)).toMatchObject({ status: "drafted", delivery: "auto_send", send: "sent" });
+      expect(crm.runs[0].delivery).toBe("auto_send");
+      expect(crm.sendRun).toHaveBeenCalledWith(runIdFor("conv-1", "m2"));
+      expect(note).toHaveBeenCalledWith("ca-1");
+    });
+    it("ZL CRM không cho gửi (đưa về nháp) → không đếm tốc độ", async () => {
+      const note = vi.fn(async () => 1);
+      const { d, crm } = deps(open(), model(), { noteAutoSend: note });
+      crm.sendRun = vi.fn(async (runId: string) => ({ runId, status: "drafted" as const, reason: "outside_hours" }));
+      expect(await runTurn(JOB, d)).toMatchObject({ send: "drafted" });
+      expect(note).not.toHaveBeenCalled();
+    });
+    it("nháp (mức 0) → delivery=draft, KHÔNG xin gửi; chạy bóng → không có delivery, không xin gửi", async () => {
+      const a = deps(ctx({ policy: { shadowMode: false } }), model());
+      expect(await runTurn(JOB, a.d)).toMatchObject({ delivery: "draft" });
+      expect(a.crm.runs[0].delivery).toBe("draft");
+      expect(a.crm.sendRun).not.toHaveBeenCalled();
+      const b = deps(ctx(), model());
+      await runTurn(JOB, b.d);
+      expect(b.crm.runs[0].delivery).toBeUndefined();
+      expect(b.crm.sendRun).not.toHaveBeenCalled();
+    });
+    it("job chạy lại (lượt đã ghi) vẫn xin gửi — ZL CRM tự chống gửi đôi", async () => {
+      const { d, crm } = deps(open(), model());
+      await runTurn(JOB, d);
+      crm.sendRun = vi.fn(async (runId: string) => ({ runId, status: "duplicate" as const }));
+      expect(await runTurn(JOB, d)).toMatchObject({ recorded: "duplicate", send: "duplicate" });
+    });
+    it("xin gửi: ZL CRM 503 → thử lại cả lượt; 409 → ghi 'error', không ném", async () => {
+      const a = deps(open(), model());
+      a.crm.sendRun = vi.fn(async () => { throw new CrmError(503, "x", true); });
+      await expect(runTurn(JOB, a.d)).rejects.toBeInstanceOf(RetryableTurnError);
+      const b = deps(open(), model());
+      b.crm.sendRun = vi.fn(async () => { throw new CrmError(409, "x", false); });
+      expect(await runTurn(JOB, b.d)).toMatchObject({ status: "drafted", send: "error" });
+    });
+    it("nội dung bị chặn → không bao giờ xin gửi", async () => {
+      const { d, crm } = deps(open(), scriptedClient({ cls: { intent: "chao_hoi", confidence: 0.9 }, replyText: "Học phí 123.456đ" }));
+      expect(await runTurn(JOB, d)).toMatchObject({ status: "blocked" });
+      expect(crm.sendRun).not.toHaveBeenCalled();
+    });
+  });
+
+  it("crm-client sendRun: đúng đường dẫn, đọc kết quả; kết quả lạ → lỗi", async () => {
+    const calls: string[] = [];
+    const fetchOk = (async (url: string) => { calls.push(url); return new Response(JSON.stringify({ runId: "r", status: "sent", messageId: "r" }), { status: 200 }); }) as unknown as typeof fetch;
+    const c = createCrmClient({ baseUrl: "http://127.0.0.1:1/", token: "t", fetch: fetchOk });
+    expect(await c.sendRun("r-1")).toEqual({ runId: "r-1", status: "sent", messageId: "r" });
+    expect(calls).toEqual(["http://127.0.0.1:1/api/internal/agent/runs/r-1/send"]);
+    const bad = createCrmClient({ baseUrl: "http://x", token: "t", fetch: (async () => new Response(JSON.stringify({ status: "boom" }), { status: 200 })) as unknown as typeof fetch });
+    await expect(bad.sendRun("r")).rejects.toMatchObject({ status: 502, retryable: false });
   });
 
   it("ZL CRM: 404 → bỏ; 503 → thử lại cả lượt; ghi lượt 503 → thử lại; ghi lượt 422 → bỏ (không ném)", async () => {

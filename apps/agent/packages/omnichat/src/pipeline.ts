@@ -6,7 +6,7 @@
  * Lớp kiểm tra đã quyết định "nháp hay được tự gửi" (ghi ở guardrailHits rule=delivery). Mọi lượt có gọi model đều ghi AgentRun.
  */
 import { createHash } from "node:crypto";
-import type { AgentContext, AgentRunInput, GuardrailHit } from "@opc/channel-sdk/agent";
+import type { AgentContext, AgentRunInput, AgentSendStatus, GuardrailHit } from "@opc/channel-sdk/agent";
 import { DailyBudget, type ClaudeCallResult, type ClaudeChatApi } from "@dotaka/llm-gateway/claude-api";
 import { CLASSIFY_JSON_SCHEMA, parseClassification, ROUTER_RULES, type Classification } from "./classify.ts";
 import { CrmError, type CrmApi } from "./crm-client.ts";
@@ -29,8 +29,10 @@ export interface TurnOutcome {
   runId?: string;
   recorded: "created" | "duplicate" | "no";
   costUsd: number;
-  /** Lớp kiểm tra cho phép tự gửi hay chỉ nháp (chỉ có khi đã soạn). Bước 6 mới gửi thật. */
+  /** Lớp kiểm tra cho phép tự gửi hay chỉ nháp (chỉ có khi đã soạn). */
   delivery?: DeliveryMode;
+  /** Bước 6: kết quả xin ZL CRM tự gửi (chỉ khi delivery = auto_send). "error" = ZL CRM từ chối yêu cầu. */
+  send?: AgentSendStatus | "error";
 }
 
 /** Một trần chi tiêu cho mỗi tổ chức; trần đọc lại từ ngữ cảnh mỗi lượt. */
@@ -62,6 +64,8 @@ export interface TurnDeps {
   latestInbound?: (conversationId: string) => Promise<{ messageId: string; sentAt: string } | null>;
   /** Số tin AI đã tự gửi qua tài khoản kênh trong giờ này (giới hạn tốc độ). Không có → 0. */
   autoSendsThisHour?: (channelAccountId: string) => Promise<number>;
+  /** Đếm một tin AI đã tự gửi (bộ đếm tốc độ Redis). */
+  noteAutoSend?: (channelAccountId: string) => Promise<unknown>;
   now?: () => Date;
   log?: (line: string) => void;
 }
@@ -139,6 +143,7 @@ export async function runTurn(job: TurnJob, deps: TurnDeps): Promise<TurnOutcome
       latencyMs: Date.now() - started,
       ...(acc.costUsd > 0 ? { costUsd: acc.costUsd } : {}),
       shadow: ctx.policy.shadowMode,
+      ...(status === "drafted" && delivery && !ctx.policy.shadowMode ? { delivery } : {}),
       ...extra,
     };
     let recorded: "created" | "duplicate";
@@ -245,6 +250,18 @@ export async function runTurn(job: TurnJob, deps: TurnDeps): Promise<TurnOutcome
     return record("skipped", agent, { draftText: g.text }, "superseded");
   }
 
-  // 6. Ghi nháp. Bước 6: delivery = auto_send → gửi qua Gateway (origin=ai, agentRunId); còn lại hiện thanh nháp.
-  return record("drafted", agent, { draftText: g.text }, g.verdict === "rewrite" ? "rewritten" : undefined, g.delivery.mode);
+  // 6. Ghi nháp. delivery = draft → ZL CRM đưa lên thanh nháp. auto_send → xin ZL CRM tự gửi (kiểm lại lần nữa).
+  const out = await record("drafted", agent, { draftText: g.text }, g.verdict === "rewrite" ? "rewritten" : undefined, g.delivery.mode);
+  if (g.delivery.mode !== "auto_send" || out.recorded === "no") return out;
+  try {
+    const sent = await deps.crm.sendRun(runId);
+    if ((sent.status === "sent" || sent.status === "unknown") && accountId) await deps.noteAutoSend?.(accountId).catch(() => {});
+    log(`[omnichat] ${ctx.conversation.id.slice(0, 8)} tự gửi → ${sent.status}${sent.reason ? ` (${sent.reason})` : ""}`);
+    return { ...out, send: sent.status };
+  } catch (err) {
+    // ZL CRM tạm lỗi → chạy lại cả lượt (ghi lượt trùng id, gửi lại an toàn vì ZL CRM giành quyền theo trạng thái).
+    if (err instanceof CrmError && err.retryable) throw new RetryableTurnError(err.message);
+    log(`[omnichat] tự gửi lượt ${runId} bị từ chối: ${(err as Error).message}`);
+    return { ...out, send: "error" };
+  }
 }

@@ -2,7 +2,7 @@
  * crm-client.ts — gọi API nội bộ của ZL CRM cho bộ AI (ADR 0004). Chỉ 127.0.0.1 + token nội bộ.
  * Ngữ cảnh được kiểm bằng schema gốc ở channel-sdk: ZL CRM trả sai hợp đồng → lỗi rõ ràng, không đoán.
  */
-import { parseAgentContext, type AgentContext, type AgentRunInput } from "@opc/channel-sdk/agent";
+import { AGENT_SEND_STATUSES, parseAgentContext, type AgentContext, type AgentRunInput, type AgentSendResult } from "@opc/channel-sdk/agent";
 
 export class CrmError extends Error {
   constructor(readonly status: number, message: string, readonly retryable: boolean) {
@@ -15,6 +15,8 @@ export interface CrmApi {
   context(conversationId: string): Promise<AgentContext>;
   createRun(input: AgentRunInput): Promise<"created" | "duplicate">;
   spentOnDay(orgId: string, day: string): Promise<number>;
+  /** Bước 6: xin ZL CRM tự gửi một lượt (ZL CRM kiểm lại; không đủ điều kiện → tự đưa về thanh nháp). */
+  sendRun(runId: string): Promise<AgentSendResult>;
 }
 
 export interface CrmClientOptions {
@@ -27,14 +29,14 @@ export interface CrmClientOptions {
 export function createCrmClient(opts: CrmClientOptions): CrmApi {
   const f = opts.fetch ?? fetch;
   const base = opts.baseUrl.replace(/\/+$/, "");
-  async function call(method: "GET" | "POST", path: string, body?: unknown): Promise<{ status: number; json: unknown }> {
+  async function call(method: "GET" | "POST", path: string, body?: unknown, timeoutMs?: number): Promise<{ status: number; json: unknown }> {
     let res: Response;
     try {
       res = await f(`${base}${path}`, {
         method,
         headers: { "x-opc-internal-token": opts.token, ...(body !== undefined ? { "content-type": "application/json" } : {}) },
         ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
-        signal: AbortSignal.timeout(opts.timeoutMs ?? 15_000),
+        signal: AbortSignal.timeout(timeoutMs ?? opts.timeoutMs ?? 15_000),
       });
     } catch (err) {
       throw new CrmError(0, `Không gọi được ZL CRM: ${(err as Error).name}`, true);
@@ -60,6 +62,13 @@ export function createCrmClient(opts: CrmClientOptions): CrmApi {
       const { json } = await call("GET", `/api/internal/agent/spend?orgId=${encodeURIComponent(orgId)}&day=${encodeURIComponent(day)}`);
       const v = Number((json as { costUsd?: unknown } | null)?.costUsd);
       return Number.isFinite(v) ? v : 0;
+    },
+    async sendRun(runId) {
+      // Gửi qua Gateway mất tới 20 giây → chờ lâu hơn. Hết giờ thì thử lại an toàn: ZL CRM giành quyền gửi theo trạng thái lượt.
+      const { json } = await call("POST", `/api/internal/agent/runs/${encodeURIComponent(runId)}/send`, {}, 45_000);
+      const r = json as Partial<AgentSendResult> | null;
+      if (!r || !(AGENT_SEND_STATUSES as readonly unknown[]).includes(r.status)) throw new CrmError(502, "Kết quả tự gửi sai hợp đồng", false);
+      return { runId, status: r.status!, ...(r.reason ? { reason: r.reason } : {}), ...(r.messageId ? { messageId: r.messageId } : {}) };
     },
   };
 }

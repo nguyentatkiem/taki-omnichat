@@ -1,4 +1,5 @@
 // Đã sửa bởi TAKI Academy — 07/12/2026 — GĐ2: kiểu hội thoại/tin có kênh (channelType, channelAccount, sendStatus) + sự kiện chat:message-status.
+// Đã sửa bởi TAKI Academy — 08/12/2026 — GĐ3 bước 6: tin có origin ('human' | 'ai') để gắn nhãn "AI".
 import { ref, computed } from 'vue';
 import { api } from '@/api/index';
 import { io, Socket } from 'socket.io-client';
@@ -150,6 +151,8 @@ export interface Message {
   /** GĐ2 — trạng thái gửi qua kênh ngoài Zalo: sending | sent | delivered | read | failed */
   sendStatus?: string | null;
   sendError?: string | null;
+  /** GĐ3 bước 6 — 'ai' = bộ AI tự gửi (nhãn "AI"); 'human' / trống = người gửi */
+  origin?: string | null;
 }
 
 /** Sort comparator: primary by zaloMsgIdNum (Zalo Snowflake), fallback sentAt cho row chưa echo */

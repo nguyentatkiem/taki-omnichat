@@ -1,4 +1,5 @@
 // Đã sửa bởi TAKI Academy — 07/12/2026 — GĐ2: danh sách hội thoại gồm kênh ngoài Zalo + lọc theo kênh (conversation-scope); hội thoại kênh ngoài Zalo (zaloAccountId rỗng) — bỏ qua phần riêng Zalo; gửi tin kênh mới rẽ sang Gateway (channel-send, bước 7 — nhánh Zalo giữ nguyên); gửi ảnh kênh mới vẫn 422.
+// Đã sửa bởi TAKI Academy — 08/12/2026 — GĐ3 bước 6: danh sách tin trả thêm origin để giao diện gắn nhãn "AI" cho tin bộ AI tự gửi.
 /**
  * chat-routes.ts — REST API for conversations and messages.
  * All routes require JWT auth and are scoped to the user's org.
@@ -780,6 +781,8 @@ export async function chatRoutes(app: FastifyInstance) {
           // GĐ2: trạng thái gửi tin kênh ngoài Zalo (sending|sent|delivered|read|failed) — Zalo để trống
           sendStatus: true,
           sendError: true,
+          // GĐ3 bước 6: 'ai' = bộ AI tự gửi → FE gắn nhãn "AI"
+          origin: true,
           quote: true,
           attachments: true,
           albumKey: true,

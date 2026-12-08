@@ -40,6 +40,7 @@ export function fakeCrm(c: AgentContext | Error) {
       return "created" as const;
     }),
     spentOnDay: vi.fn(async () => 0),
+    sendRun: vi.fn(async (runId: string) => ({ runId, status: "sent" as const, messageId: runId })),
   };
   return crm;
 }

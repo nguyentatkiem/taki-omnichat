@@ -4,6 +4,7 @@
  *   GET  /api/internal/agent/context/:conversationId  → ngữ cảnh (30 tin, hồ sơ gộp, mức tự chủ, cửa sổ 24h)
  *   POST /api/internal/agent/runs                     body: lượt AI → { id, status: created | duplicate }
  *   GET  /api/internal/agent/spend?orgId=&day=        → { orgId, day, costUsd } tiền đã tiêu trong ngày VN (bước 4)
+ *   POST /api/internal/agent/runs/:id/send            → tự gửi lượt AI (bước 6; kiểm lại mọi điều kiện, không đủ → thanh nháp)
  *
  * CHỈ cho bộ AI cùng máy — cùng 3 lớp bảo vệ với route nội bộ GĐ1–2:
  * token nội bộ (OPC_INTERNAL_TOKEN) · chỉ loopback · từ chối request đi qua proxy.
@@ -15,6 +16,7 @@ import { logger } from '../../shared/utils/logger.js';
 import { isDirectLoopback, tokenMatches } from '../channels/internal-send-routes.js';
 import { AgentBridgeError, createAgentRun, loadAgentContext, spentOnDay } from './agent-bridge.js';
 import { validateRunInput } from './agent-bridge-validate.js';
+import { draftRunToBar, sendAgentRun } from './agent-send.js';
 
 function guard(request: FastifyRequest, reply: FastifyReply): boolean {
   const token = process.env.OPC_INTERNAL_TOKEN ?? '';
@@ -53,10 +55,26 @@ export async function agentBridgeRoutes(app: FastifyInstance): Promise<void> {
     const parsed = validateRunInput(request.body);
     if (!parsed.ok) return reply.status(400).send({ error: parsed.error });
     try {
-      const result = await createAgentRun(parsed.value, { emit });
+      const input = parsed.value;
+      const result = await createAgentRun(input, { emit });
+      // Bước 6: nháp không xin tự gửi → lên thanh nháp (lỗi ở đây không làm hỏng việc ghi lượt; ghi lại cùng id → không tạo thêm).
+      if (input.status === 'drafted' && !input.shadow && input.delivery !== 'auto_send') {
+        await draftRunToBar(input.id, emit).catch((err) => logger.error('[agent-bridge] đưa nháp lên thanh nháp lỗi:', err));
+      }
       return reply.status(result.status === 'created' ? 201 : 200).send(result);
     } catch (err) {
       return fail(reply, err, 'ghi lượt AI');
+    }
+  });
+
+  app.post<{ Params: { id: string } }>('/api/internal/agent/runs/:id/send', async (request, reply) => {
+    if (!guard(request, reply)) return reply;
+    const id = request.params.id;
+    if (!/^[0-9a-f-]{36}$/i.test(id)) return reply.status(400).send({ error: 'id lượt không hợp lệ' });
+    try {
+      return await sendAgentRun(id.toLowerCase(), { emit });
+    } catch (err) {
+      return fail(reply, err, 'tự gửi lượt AI');
     }
   });
 

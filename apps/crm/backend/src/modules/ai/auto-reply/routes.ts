@@ -1,3 +1,4 @@
+// Đã sửa bởi TAKI Academy — 08/12/2026 — GĐ3 bước 6: nháp của bộ AI OmniChat dùng thanh nháp này; Dùng/Bỏ ghi vào lượt AI.
 /**
  * routes.ts — API cho tính năng trả lời tự động theo ngữ cảnh.
  *
@@ -84,7 +85,9 @@ export async function autoReplyRoutes(app: FastifyInstance) {
           provider: true, model: true, createdAt: true,
         },
       });
-      return { draft, enabled: config.enabled };
+      // GĐ3 bước 6: nháp của bộ AI OmniChat (provider "omnichat") hiện cả khi auto-reply cũ đang tắt.
+      const omnichat = await prisma.agentSettings.findUnique({ where: { orgId }, select: { enabled: true, shadowMode: true } });
+      return { draft, enabled: config.enabled || (!!omnichat?.enabled && !omnichat.shadowMode) || draft?.provider === 'omnichat' };
     } catch (err) {
       logger.error('[auto-reply] đọc nháp lỗi:', err);
       return reply.status(500).send({ error: 'Không đọc được nháp' });
@@ -119,6 +122,11 @@ export async function autoReplyRoutes(app: FastifyInstance) {
           usedAt: state === 'used' ? new Date() : null,
         },
         select: { id: true, state: true },
+      });
+      // GĐ3 bước 6: nháp của bộ AI có id = id lượt AI → ghi người duyệt vào lượt (dùng = approved, bỏ = rejected).
+      await prisma.agentRun.updateMany({
+        where: { id, orgId: user.orgId, status: 'drafted', shadow: false },
+        data: { status: state === 'used' ? 'approved' : 'rejected', reviewedBy: user.id, reviewedAt: new Date() },
       });
       return updated;
     } catch (err) {

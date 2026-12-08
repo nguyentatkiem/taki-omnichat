@@ -275,6 +275,8 @@ export interface AgentRunInput {
   latencyMs?: number;
   costUsd?: number;
   shadow: boolean;
+  /** Bước 6: draft → lên thanh nháp; auto_send → bộ AI sẽ gọi /runs/:id/send. Thiếu = draft. */
+  delivery?: 'draft' | 'auto_send';
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -348,6 +350,7 @@ export function validateRunInput(body: unknown): { ok: true; value: AgentRunInpu
     return { ok: false, error: 'costUsd phải trong 0–1000' };
   }
   if (b.shadow !== undefined && typeof b.shadow !== 'boolean') return { ok: false, error: 'shadow phải là true/false' };
+  if (b.delivery !== undefined && b.delivery !== 'draft' && b.delivery !== 'auto_send') return { ok: false, error: 'delivery phải là draft | auto_send' };
   if (b.status === 'drafted' && (!isStr(draftText) || !draftText.trim())) return { ok: false, error: 'Lượt "drafted" phải có draftText' };
 
   return {
@@ -372,6 +375,7 @@ export function validateRunInput(body: unknown): { ok: true; value: AgentRunInpu
       ...(typeof b.latencyMs === 'number' ? { latencyMs: b.latencyMs } : {}),
       ...(typeof b.costUsd === 'number' ? { costUsd: b.costUsd } : {}),
       shadow: b.shadow === true,
+      ...(b.delivery !== undefined ? { delivery: b.delivery as 'draft' | 'auto_send' } : {}),
     },
   };
 }

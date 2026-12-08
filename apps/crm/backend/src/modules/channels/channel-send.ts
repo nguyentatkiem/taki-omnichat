@@ -1,3 +1,4 @@
+// Đã sửa bởi TAKI Academy — 08/12/2026 — GĐ3 bước 6: cho bộ AI tự gửi (origin=ai, agentRunId, id tin cố định); mặc định vẫn là nhân viên.
 /**
  * channel-send.ts — TAKI OmniChat GĐ2 bước 7 (12/2026). Xem opc/docs/plans/GD2.md mục 2.2–2.3.
  *
@@ -36,8 +37,14 @@ export class ChannelSendRejected extends Error {
 export interface SendToChannelInput {
   conversationId: string;
   orgId: string;
-  userId: string;
+  /** Nhân viên gửi. Bỏ trống khi origin = ai. */
+  userId?: string | null;
   content: string;
+  /** GĐ3 bước 6: "ai" = bộ AI tự gửi (chỉ gọi từ agent-bridge sau khi đã kiểm đủ). Mặc định "human". */
+  origin?: 'human' | 'ai';
+  agentRunId?: string;
+  /** id tin CRM cố định (bộ AI dùng id lượt) → gọi lại không tạo tin thứ hai; cũng là idempotencyKey gửi Gateway. */
+  messageId?: string;
 }
 
 export interface ChannelSendDeps {
@@ -140,20 +147,24 @@ export async function sendToChannel(input: SendToChannelInput, deps: ChannelSend
   }
 
   // ── 2. Lưu tin "đang gửi" ──
-  const sender = await db.user.findUnique({ where: { id: input.userId }, select: { fullName: true } });
+  const isAi = input.origin === 'ai';
+  if (!isAi && !input.userId) throw new ChannelSendRejected(400, 'NO_SENDER', 'Thiếu người gửi');
+  const sender = isAi ? null : await db.user.findUnique({ where: { id: input.userId! }, select: { fullName: true } });
   const message = await db.message.create({
     data: {
-      id: randomUUID(),
+      id: input.messageId ?? randomUUID(),
       conversationId: conv.id,
       senderType: 'self',
-      senderName: sender?.fullName || 'Nhân viên',
+      senderName: isAi ? 'Trợ lý AI' : (sender?.fullName || 'Nhân viên'),
       content: text,
       contentType: 'text',
       sentAt: now(),
-      sentVia: 'user',
-      repliedByUserId: input.userId,
+      // 'automation' = tin máy gửi: các bộ học từ câu nhân viên (brain-service) tự bỏ qua.
+      sentVia: isAi ? 'automation' : 'user',
+      repliedByUserId: isAi ? null : input.userId!,
       channelType,
-      origin: 'human',
+      origin: isAi ? 'ai' : 'human',
+      ...(isAi && input.agentRunId ? { agentRunId: input.agentRunId } : {}),
       sendStatus: 'sending',
     },
   });
@@ -168,7 +179,8 @@ export async function sendToChannel(input: SendToChannelInput, deps: ChannelSend
     threadType: conv.threadType === 'group' ? 'group' : 'direct',
     text,
     idempotencyKey: message.id,
-    origin: 'human',
+    origin: isAi ? 'ai' : 'human',
+    ...(isAi && input.agentRunId ? { agentRunId: input.agentRunId } : {}),
   });
 
   // ── 4. Ghi kết quả — chỉ đổi khi tin còn "sending" (webhook vọng lại có thể đã kịp đổi sang sent) ──

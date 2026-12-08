@@ -61,7 +61,7 @@ export interface OmnichatRuntimeOptions {
   redis: Redis;
   /** Kết nối riêng cho Worker (BullMQ bắt buộc maxRetriesPerRequest: null). Mỗi Worker một kết nối. */
   workerConnection: () => Redis;
-  deps: Omit<TurnDeps, "latestInbound" | "autoSendsThisHour">;
+  deps: Omit<TurnDeps, "latestInbound" | "autoSendsThisHour" | "noteAutoSend">;
   debounceMs?: number;
   concurrency?: number;
   /** Tiền tố khoá BullMQ (mặc định "bull" như Gateway). Chỉ test đổi để tách biệt. */
@@ -104,7 +104,7 @@ export function startOmnichat(opts: OmnichatRuntimeOptions) {
     TURN_QUEUE,
     async (job) => {
       try {
-        return await runTurn(job.data as TurnJob, { ...opts.deps, latestInbound, autoSendsThisHour, log });
+        return await runTurn(job.data as TurnJob, { ...opts.deps, latestInbound, autoSendsThisHour, noteAutoSend: (id: string) => noteAutoSend(opts.redis, id), log });
       } catch (err) {
         if (err instanceof RetryableTurnError) throw err; // BullMQ thử lại (3 lần, giãn dần)
         throw new UnrecoverableError((err as Error).message);

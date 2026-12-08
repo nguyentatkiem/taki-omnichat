@@ -83,6 +83,26 @@ describe('sendToChannel — gửi thành công', () => {
   });
 });
 
+describe('sendToChannel — GĐ3 bước 6: bộ AI tự gửi', () => {
+  it('origin=ai: tin "Trợ lý AI", sentVia automation, gắn agentRunId, id tin = id lượt; Gateway nhận origin ai + agentRunId', async () => {
+    const { db } = makeDb();
+    const f = gateway(200, { externalMessageId: '9002' });
+    const runId = '7c9e6679-7425-40de-944b-e07fc1f90ae7';
+    const m = await sendToChannel({ conversationId: 'conv-1', orgId: 'org-1', content: 'Dạ em chào anh', origin: 'ai', agentRunId: runId, messageId: runId }, deps(db, f));
+    expect(m).toMatchObject({ id: runId, origin: 'ai', sentVia: 'automation', senderName: 'Trợ lý AI', repliedByUserId: null, agentRunId: runId, sendStatus: 'sent' });
+    expect(db.user.findUnique).not.toHaveBeenCalled();
+    const body = JSON.parse((f.mock.calls[0] as unknown as [string, RequestInit])[1].body as string);
+    expect(body).toMatchObject({ idempotencyKey: runId, origin: 'ai', agentRunId: runId });
+  });
+  it('nhân viên gửi mà thiếu userId → từ chối, không tạo tin', async () => {
+    const { db } = makeDb();
+    const f = gateway(200, { externalMessageId: '1' });
+    await expect(sendToChannel({ conversationId: 'conv-1', orgId: 'org-1', content: 'x' }, deps(db, f))).rejects.toMatchObject({ code: 'NO_SENDER' });
+    expect(db.message.create).not.toHaveBeenCalled();
+    expect(f).not.toHaveBeenCalled();
+  });
+});
+
 describe('sendToChannel — từ chối trước khi tạo tin (không gửi gì)', () => {
   it.each([
     ['messenger quá 24h', { channelType: 'messenger', lastInboundAt: hoursAgo(25) }, 'WINDOW_CLOSED'],
