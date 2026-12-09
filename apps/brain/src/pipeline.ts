@@ -13,7 +13,7 @@ import { DailyBudget, type ClaudeCallResult, type ClaudeChatApi } from "./llm/cl
 import { CLASSIFY_JSON_SCHEMA, parseClassification, ROUTER_RULES, type Classification } from "./classify.ts";
 import { CrmError, type CrmApi } from "./crm-client.ts";
 import { amountsIn, guard, type DeliveryMode } from "./guardrails.ts";
-import { BASE_RULES, brandVoiceBlock, dynamicContext, knowledgeBlock, knowledgeQuery, precheck, toTurns } from "./prompt.ts";
+import { BASE_RULES, brandVoiceBlock, dynamicContext, examplesBlock, knowledgeBlock, knowledgeQuery, lessonsBlock, precheck, toTurns } from "./prompt.ts";
 import { handoffSummary, routeFor, type HandoffReason } from "./routes.ts";
 import { DNA_SKILL, type SkillLibrary } from "./skills.ts";
 import type { PancakeApi } from "./pancake.ts";
@@ -307,8 +307,11 @@ export async function runTurn(job: TurnJob, deps: TurnDeps): Promise<TurnOutcome
 
   // 4. Soạn
   const voice = brandVoiceBlock(ctx.policy.brandVoice);
-  const shared = [BASE_RULES, ...(dna ? [dna.text] : []), ...(voice ? [voice] : []), ...(kb?.mode === "full" && kbText ? [kbText] : [])];
-  const dynamic = dynamicContext(ctx, cls, now());
+  const lessons = lessonsBlock(ctx.policy.lessons?.rules);
+  const shared = [BASE_RULES, ...(dna ? [dna.text] : []), ...(voice ? [voice] : []), ...(lessons ? [lessons] : []), ...(kb?.mode === "full" && kbText ? [kbText] : [])];
+  const examples = examplesBlock(ctx.policy.lessons?.examples, cls.intent);
+  if (lessons || examples) acc.hits.push({ rule: "lessons", action: "allow", detail: `rules=${ctx.policy.lessons?.rules.length ?? 0}:examples=${examples ? (examples.match(/<cau_mau /g)?.length ?? 0) : 0}` });
+  const dynamic = [dynamicContext(ctx, cls, now()), ...(examples ? [examples] : [])].join("\n\n");
   const replyCall = await deps.claude.call({
     role: "reply",
     cachedSystem: [...shared, ...skillTexts.map((s) => s.text)],

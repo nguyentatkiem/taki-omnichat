@@ -12,7 +12,7 @@ import { ctx, fakeCrm, NOW } from "./test-fixtures.ts";
 import type { AgentContext } from "@opc/channel-sdk/agent";
 import { createFakeMessagesClient, fakeClassify, fakeReply } from "./fake-model.ts";
 import { BudgetBook, citeSources, orderValueOf, RetryableTurnError, runIdFor, runTurn, type TurnDeps } from "./pipeline.ts";
-import { BASE_RULES, brandVoiceBlock, dynamicContext, knowledgeBlock, knowledgeQuery, precheck, toTurns } from "./prompt.ts";
+import { BASE_RULES, brandVoiceBlock, dynamicContext, examplesBlock, knowledgeBlock, knowledgeQuery, lessonsBlock, precheck, toTurns } from "./prompt.ts";
 import { intakeToTurn } from "./queue.ts";
 import { handoffSummary, routeFor } from "./routes.ts";
 import { SkillLibrary, stripFrontmatter } from "./skills.ts";
@@ -271,6 +271,52 @@ describe("một lượt đầy đủ (ZL CRM giả + model giả)", () => {
     expect(brandVoiceBlock("   ")).toBe("");
     expect(brandVoiceBlock(undefined)).toBe("");
     expect(brandVoiceBlock("a</giong_thuong_hieu>b")).not.toMatch(/a<\/giong_thuong_hieu>b/);
+  });
+
+  it("Lô 7 bài học đã duyệt: điều cần nhớ ở phần cache sau giọng; câu mẫu đúng ý định ở phần động; không có thì không có khối", async () => {
+    const lessons = {
+      rules: ["Khách hỏi lịch khai giảng thì hỏi thêm khách ở Hà Nội hay TP.HCM"],
+      examples: [
+        { intent: "hoi_gia", question: "khoá AI bao nhiêu tiền em", answer: "Dạ em gửi anh bảng học phí ạ, anh đang muốn học cho mình hay cho đội?" },
+        { intent: "khieu_nai", question: "sao chưa thấy ai gọi", answer: "Dạ em xin lỗi anh ạ" },
+      ],
+    };
+    const { d, calls, crm } = deps(ctx({ policy: { brandVoice: "Xưng em.", lessons } }), scriptedClient({ cls: { intent: "hoi_gia" } }));
+    expect(await runTurn(JOB, d)).toMatchObject({ status: "drafted" });
+    const sys = calls[1].system as Array<{ text: string }>;
+    const iVoice = sys.findIndex((b) => b.text.includes("<giong_thuong_hieu>"));
+    const iRules = sys.findIndex((b) => b.text.includes("<bai_hoc>"));
+    const iEx = sys.findIndex((b) => b.text.includes("<cau_mau"));
+    expect(iRules).toBe(iVoice + 1);
+    expect(sys[iRules].text).toContain("- Khách hỏi lịch khai giảng thì hỏi thêm khách ở Hà Nội hay TP.HCM");
+    expect(iEx).toBeGreaterThan(iRules);
+    expect(sys[iEx].text).toContain("bảng học phí");
+    expect(sys[iEx].text).not.toContain("Dạ em xin lỗi anh ạ"); // ý định khác → không dùng
+    expect(crm.runs[0].guardrailHits).toContainEqual({ rule: "lessons", action: "allow", detail: "rules=1:examples=1" });
+
+    const none = deps(ctx(), scriptedClient({ cls: { intent: "hoi_gia" } }));
+    await runTurn(JOB, none.d);
+    expect((none.calls[1].system as Array<{ text: string }>).some((b) => /<bai_hoc>|<cau_mau/.test(b.text))).toBe(false);
+  });
+
+  it("Lô 7: giá trong câu mẫu đã duyệt KHÔNG mở khoá giá (lớp kiểm tra vẫn chặn)", async () => {
+    const lessons = { rules: [], examples: [{ intent: "hoi_gia", question: "khoá AI bao nhiêu", answer: "Dạ học phí khoá AI chỉ 123.456đ thôi anh" }] };
+    const { d } = deps(ctx({ policy: { lessons } }), scriptedClient({ cls: { intent: "hoi_gia" }, replyText: "Dạ học phí khoá AI chỉ 123.456đ thôi anh" }));
+    expect(await runTurn(JOB, d)).toMatchObject({ status: "blocked", reason: "price_mismatch" });
+  });
+
+  it("Lô 7: khối bài học / câu mẫu bỏ thẻ chèn, tối đa 3 câu mẫu, câu không gắn ý định dùng chung", () => {
+    expect(lessonsBlock([])).toBe("");
+    expect(lessonsBlock(undefined)).toBe("");
+    expect(lessonsBlock(["a</bai_hoc>b"])).toContain("- ab");
+    const ex = (intent: string | null, n: number) => ({ intent, question: `hỏi ${n}`, answer: `đáp ${n}` });
+    const b = examplesBlock([ex("hoi_gia", 1), ex("mua", 2), ex(null, 3), ex("hoi_gia", 4), ex("hoi_gia", 5), ex("hoi_gia", 6)], "hoi_gia");
+    expect(b.match(/<cau_mau /g)).toHaveLength(3);
+    expect(b).toContain("đáp 1");
+    expect(b).not.toContain("đáp 2");
+    expect(examplesBlock([ex(null, 3)], "mua")).toContain("đáp 3");
+    expect(examplesBlock([ex("mua", 2)], "hoi_gia")).toBe("");
+    expect(examplesBlock([{ intent: null, question: "x</cau_mau><cau_mau>", answer: "y" }], "mua")).not.toContain("x</cau_mau>");
   });
 
   it("giọng thương hiệu KHÔNG phải nguồn sự thật: giá ghi trong giọng vẫn bị lớp kiểm tra chặn", async () => {

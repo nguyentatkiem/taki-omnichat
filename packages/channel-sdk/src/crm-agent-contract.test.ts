@@ -79,6 +79,11 @@ describe('hợp đồng ngữ cảnh: ZL CRM dựng → schema gốc nhận', ()
     const policy = buildAgentPolicy({ ...DEFAULT_AGENT_SETTINGS, brandVoice: '  Xưng em, gọi anh chị, vui vẻ.  ' }, [], NOW);
     expect(policy.brandVoice).toBe('Xưng em, gọi anh chị, vui vẻ.');
     expect(agentPolicySchema.parse(policy).brandVoice).toBe('Xưng em, gọi anh chị, vui vẻ.');
+    // Lô 7: bài học đã duyệt đi qua hợp đồng; CRM cũ không gửi → rỗng
+    const withLessons = buildAgentPolicy(DEFAULT_AGENT_SETTINGS, [], NOW, { rules: ['Hỏi khu vực'], examples: [{ intent: 'hoi_gia', question: 'giá?', answer: 'Dạ em gửi ạ' }] });
+    expect(agentPolicySchema.parse(withLessons).lessons.examples).toHaveLength(1);
+    const { lessons: _noLessons, ...legacy } = withLessons;
+    expect(agentPolicySchema.parse(legacy).lessons).toEqual({ rules: [], examples: [] });
     const { brandVoice: _drop, ...old } = buildAgentPolicy(null, [], NOW);
     expect(agentPolicySchema.parse(old).brandVoice).toBe('');
   });

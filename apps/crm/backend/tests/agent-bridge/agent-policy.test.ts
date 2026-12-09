@@ -39,7 +39,7 @@ describe('buildAgentPolicy', () => {
     expect(p).toEqual({
       enabled: false, shadowMode: true,
       activeHours: { from: '08:00', to: '21:00', timezone: 'Asia/Ho_Chi_Minh' }, withinActiveHours: true,
-      humanHoldMinutes: 30, handoffSlaMinutes: 15, handoffOrderVnd: null, dailyBudgetUsd: 5, bannedPhrases: [], brandVoice: '', intents: [],
+      humanHoldMinutes: 30, handoffSlaMinutes: 15, handoffOrderVnd: null, dailyBudgetUsd: 5, bannedPhrases: [], brandVoice: '', intents: [], lessons: { rules: [], examples: [] },
     });
     expect(DEFAULT_AGENT_SETTINGS.enabled).toBe(false);
   });

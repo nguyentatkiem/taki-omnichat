@@ -43,6 +43,7 @@ async function main() {
   const convIds = (await prisma.conversation.findMany({ where: { orgId }, select: { id: true } })).map((c) => c.id);
   await prisma.handoff.deleteMany({ where: { orgId } });
   await prisma.autoReplyDraft.deleteMany({ where: { orgId } });
+  await prisma.aiLesson.deleteMany({ where: { orgId } });
   await prisma.agentRun.deleteMany({ where: { orgId } });
   await prisma.message.deleteMany({ where: { conversationId: { in: convIds } } });
   await prisma.conversation.deleteMany({ where: { orgId } });
@@ -306,6 +307,12 @@ async function main() {
   const HIST_NAMES = ['Anh Bình', 'Chị Thu', 'Anh Khoa', 'Chị Mai', 'Anh Dũng', 'Chị Hằng', 'Anh Phúc', 'Chị Vy', 'Anh Long', 'Chị Trang', 'Anh Sơn', 'Chị Yến'];
   const HIST_ASK = ['Khoá AI học bao lâu ạ?', 'Có lớp online không em?', 'Cho chị xin lịch khai giảng', 'Học phí có trả góp không?', 'Em tư vấn giúp anh lộ trình', 'Shop còn suất không em?'];
   const HIST_REASON = ['complaint', 'complaint', 'customer_request', 'low_confidence', 'negative_sentiment', 'high_value_order'];
+  /** Lô 7: ghi chú mẫu khi nhân viên bỏ nháp (chung chung, không nêu giá hay số liệu khoá học). */
+  const DISMISS_NOTES = [
+    'Khách đã hỏi lần 2 rồi, nên mời khách để lại số để tư vấn viên gọi',
+    'Khách nhắn tối muộn thì hẹn sáng mai gọi lại, đừng gửi lịch dài',
+    'Khách cũ đã học rồi, chào lại theo tên khoá đã học trước khi tư vấn',
+  ] as const;
   const staffIds = [owner.id, hung.id];
   for (let back = 6; back >= 1; back--) {
     const n = 5 + Math.floor(rnd() * 4) + (6 - back);
@@ -381,6 +388,8 @@ async function main() {
           data: {
             orgId, runId: dRunId, conversationId: conv.id, kind, editRatio, beforeText: draft, afterText: after, userId: staff, createdAt: replyAt,
             reason: kind === 'dismissed' ? pick(['wrong_info', 'wrong_info', 'wrong_tone', 'no_reply_needed', 'other'] as const) : null,
+            // Lô 7: vài lần bỏ có ghi chú → thành đề xuất bài học.
+            note: kind === 'dismissed' && rnd() < 0.6 ? pick(DISMISS_NOTES) : null,
           },
         });
         if (rnd() < 0.1) {
@@ -418,6 +427,11 @@ async function main() {
     chuyenNguoi: await prisma.handoff.count({ where: { orgId } }),
     phanHoiAi: await prisma.aiFeedback.count({ where: { orgId } }),
   };
+  // Lô 7: một bài học chủ đã tự thêm, để mục "Đang dùng" có ví dụ.
+  await prisma.aiLesson.create({
+    data: { orgId, kind: 'rule', source: 'manual', status: 'approved', text: 'Khách hỏi lịch khai giảng thì hỏi khách muốn học online hay tại lớp trước khi gửi lịch',
+      createdById: owner.id, reviewedById: owner.id, reviewedAt: new Date() },
+  });
   console.log('✅ Xong:', JSON.stringify(counts), `· nhân viên phụ: ${hung.fullName}`);
 }
 

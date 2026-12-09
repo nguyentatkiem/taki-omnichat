@@ -2744,6 +2744,32 @@ model AiFeedback {
   @@map("ai_feedback")
 }
 
+// Lô 7 (09/12/2026): sổ bài học của AI. Đề xuất rút từ vòng học (nhân viên sửa / bỏ / báo sai nháp AI) hoặc chủ tự viết;
+// CHỈ bài đã duyệt mới đưa vào não. kind: rule (điều cần nhớ) | example (câu mẫu vàng: câu khách → câu trả lời tốt).
+// Chữ đã ẩn danh trước khi lưu. Không phải nguồn sự thật: giá, số vẫn chỉ lấy từ kho tri thức.
+model AiLesson {
+  id            String    @id @default(uuid())
+  orgId         String    @map("org_id")
+  kind          String
+  status        String    @default("proposed")
+  source        String
+  intent        String?
+  text          String    @db.Text
+  question      String?   @db.Text
+  badAnswer     String?   @map("bad_answer") @db.Text
+  /// Chữ đề xuất ban đầu (trước khi người duyệt sửa) — để lần quét sau nhận ra đề xuất trùng.
+  originText    String?   @map("origin_text") @db.Text
+  feedbackId    String?   @unique @map("feedback_id")
+  createdById   String?   @map("created_by_id")
+  reviewedById  String?   @map("reviewed_by_id")
+  reviewedAt    DateTime? @map("reviewed_at")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+
+  @@index([orgId, status])
+  @@map("ai_lessons")
+}
+
 // Con trỏ của các bộ phát tin lên bus (zalo-relay…): đã phát tới đâu. Mất Redis → đọc tiếp từ đây.
 model ChannelRelayCursor {
   id            String   @id // tên relay, vd "zalo"

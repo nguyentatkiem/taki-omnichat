@@ -56,7 +56,15 @@ export interface AgentPolicy {
   /** Giọng thương hiệu (văn phong) chủ doanh nghiệp đặt. Rỗng = dùng giọng mặc định. */
   brandVoice: string;
   intents: IntentPolicyRow[];
+  /** Lô 7: bài học ĐÃ DUYỆT (ai-lessons.ts). Chỉ là cách viết, không phải nguồn sự thật. */
+  lessons: PolicyLessonsShape;
 }
+
+export interface PolicyLessonsShape {
+  rules: string[];
+  examples: Array<{ intent: string | null; question: string; answer: string }>;
+}
+export const NO_LESSONS: PolicyLessonsShape = { rules: [], examples: [] };
 
 function minutesOf(hhmm: string): number | null {
   const m = HHMM.exec(hhmm);
@@ -82,7 +90,7 @@ function phrasesOf(v: unknown): string[] {
 }
 
 /** Cài đặt + chính sách ý định của tài khoản kênh → chính sách đưa vào ngữ cảnh. */
-export function buildAgentPolicy(settings: SettingsRow | null, intents: IntentPolicyRow[], now: Date): AgentPolicy {
+export function buildAgentPolicy(settings: SettingsRow | null, intents: IntentPolicyRow[], now: Date, lessons: PolicyLessonsShape = NO_LESSONS): AgentPolicy {
   const s = settings ?? DEFAULT_AGENT_SETTINGS;
   const budget = Number(String(s.dailyBudgetUsd));
   return {
@@ -99,6 +107,7 @@ export function buildAgentPolicy(settings: SettingsRow | null, intents: IntentPo
     intents: intents
       .map((i) => ({ intent: i.intent, autoSend: i.autoSend, minConfidence: Math.min(1, Math.max(0, i.minConfidence)) }))
       .sort((a, b) => a.intent.localeCompare(b.intent)),
+    lessons: { rules: [...lessons.rules], examples: lessons.examples.map((e) => ({ ...e })) },
   };
 }
 

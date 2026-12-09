@@ -25,14 +25,15 @@ Mục tiêu Sếp chốt: gom chat mọi kênh về một nơi, một não AI, c
 | demo | `6ee6116` | Link demo một chạm `/demo` và nút "Vào thử" (chỉ máy local, tắt ở production) |
 | sửa | `66c9d63` | Hàng lọc kênh có mũi tên + lăn chuột; tab AI không còn khuất chữ |
 | 6 | `40161dd` | Vòng học: bảng `ai_feedback`; gắn tin nhân viên gửi với nháp AI (nguyên văn / sửa ít / viết lại, đo mức sửa); bấm Bỏ hỏi lý do (4 nút); "Báo sai" vào vòng học; khối "Nháp AI: nhân viên dùng thế nào" ở Báo cáo (chủ, quản trị) |
-| 9 | (commit này) | Tổng quan quản trị `/admin` (chỉ chủ, quản trị): hàng cảnh báo bấm tới chỗ xử lý (kênh mất kết nối, tin gửi lỗi, việc quá hạn, khách bực, chi phí sát trần, nháp bị bỏ nhiều, báo sai, AI tắt hoặc chạy bóng); 7 khối: sức khoẻ kênh, chất lượng AI + lần bị chốt chặn theo luật, chi phí AI theo ngày và loại, đội ngũ, khách và đơn, vòng học theo ngày, nhật ký thay đổi não. API `GET /admin/overview` |
+| 9 | `31321ca` | Tổng quan quản trị `/admin` (chỉ chủ, quản trị): hàng cảnh báo bấm tới chỗ xử lý (kênh mất kết nối, tin gửi lỗi, việc quá hạn, khách bực, chi phí sát trần, nháp bị bỏ nhiều, báo sai, AI tắt hoặc chạy bóng); 7 khối: sức khoẻ kênh, chất lượng AI + lần bị chốt chặn theo luật, chi phí AI theo ngày và loại, đội ngũ, khách và đơn, vòng học theo ngày, nhật ký thay đổi não. API `GET /admin/overview` |
+| 7a | (commit này) | Bộ não biết học, CÓ DUYỆT (Sếp chốt 09/12): bảng `ai_lessons`; đề xuất tự rút từ vòng học (nháp bị sửa đáng kể → câu mẫu; bỏ / báo sai CÓ ghi chú → điều cần nhớ), ẩn danh trước khi lưu, bỏ trùng; Cài đặt AI → "Bài học của AI" để duyệt (sửa chữ được), bỏ, gỡ, tự thêm. Chỉ bài đã duyệt vào não: điều cần nhớ ở phần prompt dùng chung, tối đa 3 câu mẫu đúng loại câu hỏi mỗi lượt. Không phải nguồn sự thật: giá trong câu mẫu vẫn bị lớp kiểm tra chặn |
 
 ## 3. Kiểm thử lần cuối (09/12/2026)
 
 | Phần | Kết quả |
 |---|---|
-| `apps/crm/backend` | 817/817 đạt, `tsc` sạch |
-| `apps/brain` (não AI) | 260 đạt, 3 bỏ qua (cần Redis thật) |
+| `apps/crm/backend` | 828/828 đạt, `tsc` sạch |
+| `apps/brain` (não AI) | 263 đạt, 3 bỏ qua (cần Redis thật) |
 | `packages/channel-sdk` | 108/108 |
 | `apps/gateway` | 34/34 |
 | `packages/adapters/chatwoot` | 21/21 |

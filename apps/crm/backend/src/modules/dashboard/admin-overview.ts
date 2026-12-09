@@ -89,6 +89,11 @@ export function describeBrainLog(action: string, details: unknown): string {
     return `Đổi mức tự chủ: bật ${on}, tắt ${off} ô kênh × loại câu hỏi`;
   }
   if (action === 'ai_reply_flagged') return 'Báo AI trả lời sai';
+  if (action === 'ai_lesson_update') {
+    const what = d.kind === 'example' ? 'câu mẫu' : 'bài học';
+    const op: Record<string, string> = { create: `Thêm ${what}`, approve: `Duyệt ${what}`, reject: `Bỏ đề xuất ${what}`, retire: `Gỡ ${what}` };
+    return op[String(d.op)] ?? `Đổi ${what}`;
+  }
   return action;
 }
 
@@ -281,7 +286,7 @@ export async function getAdminOverview(orgId: string, q: { from?: string; to?: s
       FROM ai_feedback f WHERE f.org_id = ${orgId} AND f.created_at >= ${start} AND f.created_at < ${end}
       GROUP BY 1, 2`),
     db.activityLog.findMany({
-      where: { orgId, action: { in: ['ai_settings_update', 'ai_autonomy_update'] } },
+      where: { orgId, action: { in: ['ai_settings_update', 'ai_autonomy_update', 'ai_lesson_update'] } },
       orderBy: { createdAt: 'desc' }, take: 15,
       select: { createdAt: true, action: true, details: true, user: { select: { fullName: true } } },
     }),

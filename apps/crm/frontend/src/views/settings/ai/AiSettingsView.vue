@@ -40,11 +40,12 @@
     </header>
 
     <div v-if="error" class="alert bad" role="alert">{{ error }} <button class="link" @click="load">Thử lại</button></div>
-    <p v-if="loading && !data" class="muted">Đang tải…</p>
+    <p v-if="loading && !data && section !== 'lessons'" class="muted">Đang tải…</p>
 
     <KnowledgeView v-if="section === 'knowledge'" embedded />
+    <LessonsPanel v-if="section === 'lessons'" />
 
-    <div v-if="data && section !== 'knowledge'" class="ais-body" :class="{ 'with-side': section === 'autonomy' }">
+    <div v-if="data && section !== 'knowledge' && section !== 'lessons'" class="ais-body" :class="{ 'with-side': section === 'autonomy' }">
       <main class="ais-main">
         <!-- ── Mức tự chủ ── -->
         <section v-if="section === 'autonomy'" aria-label="Mức tự chủ">
@@ -280,6 +281,7 @@ import { api } from '@/api';
 import { apiErrorText, onAiEvent } from '@/composables/use-ai-handling';
 import { useToast } from '@/composables/use-toast';
 import ShadowReportPanel from './ShadowReportPanel.vue';
+import LessonsPanel from './LessonsPanel.vue';
 
 interface Channel {
   id: string; type: string; label: string; displayName: string | null; status: string; autonomyLevel: number;
@@ -315,6 +317,7 @@ interface AiSettingsData {
 const SECTIONS = [
   { id: 'autonomy', label: 'Mức tự chủ', title: 'Mức tự chủ của AI', desc: 'Chọn mức AI được tự gửi tin cho từng kênh và từng loại câu hỏi.' },
   { id: 'knowledge', label: 'Kho tri thức', title: 'Kho tri thức', desc: 'AI chỉ trả lời giá, chính sách, thông tin sản phẩm theo kho này. Điều gì không có trong kho, AI nói sẽ hỏi lại nhân viên.' },
+  { id: 'lessons', label: 'Bài học của AI', title: 'Bài học của AI', desc: 'AI học từ những lần nhân viên sửa hoặc bỏ nháp. Chủ hoặc quản trị duyệt bài nào, AI mới dùng bài đó.' },
   { id: 'voice', label: 'Giọng thương hiệu', title: 'Giọng thương hiệu', desc: 'AI trả lời khách bằng giọng của doanh nghiệp, trên mọi kênh.' },
   { id: 'hours', label: 'Giờ hoạt động', title: 'Giờ hoạt động và chuyển người', desc: 'AI làm việc lúc nào, im khi nào, và khi nào phải chuyển cho người.' },
   { id: 'banned', label: 'Danh sách cấm', title: 'Danh sách cấm', desc: 'Cụm từ AI không bao giờ được viết. Câu trả lời có cụm từ này bị chặn, giữ nháp cho người xem.' },
@@ -626,8 +629,10 @@ tr.zalo .ch-col, tr.zalo td { background: color-mix(in srgb, var(--omni-warning)
 .bar i.hot { background: var(--omni-danger); }
 @media (max-width: 1100px) {
   .ais { grid-template-columns: 1fr; }
-  .ais-nav { position: static; height: auto; flex-direction: row; flex-wrap: wrap; }
-  .ais-switches { flex-direction: row; margin-top: 0; border: none; }
+  .ais-nav { position: static; height: auto; flex-direction: row; flex-wrap: wrap; align-items: center; padding: 14px; border-right: 0; border-bottom: 1px solid var(--omni-border); }
+  .ais-nav-title { flex-basis: 100%; margin: 0 0 6px 8px; }
+  .nav-item { white-space: nowrap; padding: 8px 12px; }
+  .ais-switches { flex-direction: row; margin-top: 0; border: none; flex-basis: 100%; }
   .ais-body.with-side { grid-template-columns: 1fr; }
   .ais-side { position: static; }
   .levels { grid-template-columns: 1fr; }

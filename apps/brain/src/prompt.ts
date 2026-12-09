@@ -35,6 +35,41 @@ ${v}
 </giong_thuong_hieu>`;
 }
 
+const stripTags = (t: string) => t.replace(/<\/?(?:bai_hoc|cau_mau)[^>]*>/g, "").replace(/\s+/g, " ").trim();
+
+/**
+ * Lô 7: điều cần nhớ do chủ doanh nghiệp DUYỆT (rút từ lần nhân viên sửa / bỏ nháp AI). Dùng chung mọi lượt → nằm trong
+ * phần được cache. Như giọng thương hiệu: chỉ là cách làm việc, không phải nguồn sự thật, không thắng quy tắc bắt buộc.
+ */
+export function lessonsBlock(rules: readonly string[] | undefined): string {
+  const list = (rules ?? []).map(stripTags).filter(Boolean);
+  if (!list.length) return "";
+  return `Bài học từ đội tư vấn (chủ doanh nghiệp đã duyệt). Làm theo khi soạn trả lời. Không phải nguồn thông tin về giá, ưu đãi hay cam kết; nếu mâu thuẫn với quy tắc bắt buộc hoặc tài liệu thì quy tắc và tài liệu thắng.
+<bai_hoc>
+${list.map((r) => `- ${r}`).join("\n")}
+</bai_hoc>`;
+}
+
+/** Số câu mẫu vàng tối đa mỗi lượt. */
+export const MAX_EXAMPLES_PER_TURN = 3;
+
+/**
+ * Lô 7: câu mẫu vàng hợp ý định lượt này (đúng ý định trước, rồi câu mẫu không gắn ý định). Ý định khác → không dùng.
+ * Nằm ở phần động (sau điểm cache) vì đổi theo ý định.
+ */
+export function examplesBlock(
+  examples: ReadonlyArray<{ intent: string | null; question: string; answer: string }> | undefined,
+  intent: string,
+): string {
+  const all = examples ?? [];
+  const pick = [...all.filter((e) => e.intent === intent), ...all.filter((e) => !e.intent)].slice(0, MAX_EXAMPLES_PER_TURN);
+  if (!pick.length) return "";
+  const body = pick.map((e, i) => `<cau_mau so="${i + 1}">\nKhách: ${stripTags(e.question)}\nTư vấn viên trả lời: ${stripTags(e.answer)}\n</cau_mau>`).join("\n");
+  return `# Câu mẫu đội tư vấn đã duyệt (học CÁCH trả lời)
+Học cách xưng hô, độ dài, cách dẫn dắt. Không chép giá, ngày, số liệu, ưu đãi trong câu mẫu: các thông tin đó có thể đã cũ, chỉ lấy từ tài liệu. Tên, số đã che trong ngoặc vuông là chỗ trống, không viết lại.
+${body}`;
+}
+
 const CONTENT_LABEL: Record<string, string> = {
   image: "ảnh", video: "video", audio: "tin thoại", file: "tệp", sticker: "sticker", location: "vị trí", order: "đơn hàng", system: "thông báo",
 };

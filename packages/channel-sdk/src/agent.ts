@@ -67,6 +67,18 @@ export const agentPolicySchema = z.object({
     autoSend: z.boolean(),
     minConfidence: z.number().min(0).max(1),
   })),
+  /**
+   * Lô 7: bài học CHỦ ĐÃ DUYỆT. rules = điều cần nhớ; examples = câu mẫu vàng (câu khách → câu trả lời tốt).
+   * Chỉ là CÁCH VIẾT, không phải nguồn sự thật (không vào `facts` của lớp kiểm tra). Thiếu (CRM cũ) → rỗng.
+   */
+  lessons: z.object({
+    rules: z.array(z.string().min(1).max(300)).max(20),
+    examples: z.array(z.object({
+      intent: z.string().nullable(),
+      question: z.string().min(1).max(300),
+      answer: z.string().min(1).max(600),
+    })).max(30),
+  }).default({ rules: [], examples: [] }),
 });
 export type AgentPolicy = z.infer<typeof agentPolicySchema>;
 
