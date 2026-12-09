@@ -32,7 +32,8 @@ type Emit = (orgId: string, event: string, payload: unknown) => void;
 export interface AssistBus {
   /** Số worker bộ AI đang nghe hàng đợi (0 = bộ AI đang tắt → báo ngay, không chờ). */
   workers(): Promise<number>;
-  run(job: AssistJob, waitMs: number): Promise<unknown>;
+  /** name: 'assist' (việc trợ lý, mặc định) | 'dna' (Lô 11: AI soạn DNA) — bộ AI chia việc theo tên job. */
+  run(job: AssistJob | Record<string, unknown>, waitMs: number, name?: 'assist' | 'dna'): Promise<unknown>;
 }
 
 export class AssistBusTimeout extends Error {}
@@ -43,14 +44,14 @@ export async function defaultAssistBus(): Promise<AssistBus | null> {
   if (busSingleton !== undefined) return busSingleton;
   const url = process.env.CHANNEL_BUS_REDIS_URL;
   if (!url) { busSingleton = null; return null; }
-  const [{ Queue, QueueEvents }, { default: IORedis }] = await Promise.all([import('bullmq'), import('ioredis')]);
+  const [{ Queue, QueueEvents }, { Redis: IORedis }] = await Promise.all([import('bullmq'), import('ioredis')]);
   const conn = () => new IORedis(url, { maxRetriesPerRequest: null, lazyConnect: false });
   const queue = new Queue(ASSIST_QUEUE, { connection: conn() });
   const events = new QueueEvents(ASSIST_QUEUE, { connection: conn() });
   busSingleton = {
     async workers() { return (await queue.getWorkers()).length; },
-    async run(job, waitMs) {
-      const j = await queue.add('assist', job, { jobId: `a_${randomUUID()}`, attempts: 1, removeOnComplete: { age: 3_600 }, removeOnFail: { age: 86_400 } });
+    async run(job, waitMs, name = 'assist') {
+      const j = await queue.add(name, job, { jobId: `a_${randomUUID()}`, attempts: 1, removeOnComplete: { age: 3_600 }, removeOnFail: { age: 86_400 } });
       try {
         return await j.waitUntilFinished(events, waitMs);
       } catch (err) {

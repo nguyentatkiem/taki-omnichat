@@ -18,6 +18,7 @@ import type { Redis } from "ioredis";
 import { isActionableInbound, parseNormalizedMessage, QUEUES } from "@opc/channel-sdk";
 import { RetryableTurnError, runTurn, type TurnDeps, type TurnJob } from "./pipeline.ts";
 import { runAssist } from "./assist.ts";
+import { runDnaDraft } from "./dna.ts";
 
 export const TURN_QUEUE = "agent-turns";
 export const DEFAULT_DEBOUNCE_MS = 20_000;
@@ -121,6 +122,12 @@ export function startOmnichat(opts: OmnichatRuntimeOptions) {
   const assist = new Worker(
     QUEUES.agentAssist,
     async (job) => {
+      // Lô 11: cùng hàng đợi, job tên 'dna' = AI soạn nháp DNA doanh nghiệp.
+      if (job.name === "dna") {
+        const d = await runDnaDraft(job.data, { crm: opts.deps.crm, claude: opts.deps.claude, budgets: opts.deps.budgets });
+        log(`[omnichat] soạn DNA → ${d.ok ? "xong" : d.reason} (${d.costUsd.toFixed(4)} USD)`);
+        return d;
+      }
       const r = await runAssist(job.data, { crm: opts.deps.crm, claude: opts.deps.claude, budgets: opts.deps.budgets });
       log(`[omnichat] trợ lý ${r.task} → ${r.ok ? "xong" : r.reason} (${r.costUsd.toFixed(4)} USD)`);
       return r;

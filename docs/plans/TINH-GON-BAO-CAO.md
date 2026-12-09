@@ -30,15 +30,16 @@ Mục tiêu Sếp chốt: gom chat mọi kênh về một nơi, một não AI, c
 | 7b | `6f2020e` | Trí nhớ theo khách (Sếp chốt "Bật nhớ" 09/12): bộ phân loại của não AI rút 0–3 điều khách TỰ KỂ mỗi lượt (ngành, quy mô, nhu cầu, khoá quan tâm…), ZL CRM lưu vào hồ sơ gốc (bảng `contact_memories`, chống trùng, tối đa 30 điều), 10 điều mới nhất vào ngữ cảnh AI. Lọc SĐT, email, số tài khoản, chỗ đã che ở cả hai đầu; chat nhóm không nhớ. Hồ sơ khách có thẻ "AI nhớ về khách" (xoá từng điều / xoá hết, xoá thật, có nhật ký). Cài đặt AI có công tắc "Nhớ khách" (mặc định bật) |
 | 8 | `1efc694` | Trợ lý tổng kết gửi trong app (Sếp chốt "gửi app" 09/12, không Telegram): bản tin sáng 08:00 (hôm qua), chiều 18:00 (hôm nay), tuần 08:00 thứ Hai (so tuần trước). Số lấy từ Tổng quan quản trị bằng khuôn cố định, không gọi AI viết nên không bịa số, không tốn tiền. Lịch quét 10 phút/lần, máy tắt đúng giờ thì bật lại vẫn tạo bù; mỗi (tổ chức, loại, ngày) một bản (bảng `ai_digests`). Chủ và quản trị thấy trên chuông thông báo, trang /ban-tin có nút tạo ngay. Mục "Cần để ý" bấm được tới chỗ xử lý |
 | 10 | `7614b76` | Chat website qua Chatwoot chạy thật trên máy (Sếp cho làm 09/12): Chatwoot 4.20.3 cổng 3100, hàng đợi riêng 6390, Gateway, não AI (model giả). Thử trọn vòng widget → OmniChat → nháp AI → Gửi → khách nhận. Sửa 5 lỗi chỉ lộ ra khi chạy thật (docs/guides/CHAT-WEB-WIDGET.md mục 4): tin Chatwoot không tới não AI; tin mẫu Chatwoot tính là nhân viên; lộ tên tài khoản quản trị với khách (nay bot "TAKI Academy" / "✦ Trợ lý AI"); gửi nguyên văn nháp làm AI im 30 phút; mất tin khách bấm nút gợi ý. Nút gợi ý đã nhận được, CHƯA tự gửi tin chào kèm nút (chờ Sếp duyệt chữ) |
-| 10b | (commit này) | Tin chào kèm 3 nút (Sếp duyệt chữ 09/12): khách mở khung chat → "Chào anh chị 👋 TAKI có thể giúp gì ạ?" + Xem học phí · Lịch khai giảng · Nói chuyện với tư vấn viên. Nút tư vấn viên → chuyển người ngay, không gọi model. Công tắc ở Kênh kết nối (mặc định bật). Tin chào không tạo hội thoại rỗng trong OmniChat |
+| 10b | `6d7a73f` | Tin chào kèm 3 nút (Sếp duyệt chữ 09/12): khách mở khung chat → "Chào anh chị 👋 TAKI có thể giúp gì ạ?" + Xem học phí · Lịch khai giảng · Nói chuyện với tư vấn viên. Nút tư vấn viên → chuyển người ngay, không gọi model. Công tắc ở Kênh kết nối (mặc định bật). Tin chào không tạo hội thoại rỗng trong OmniChat |
+| 11 | (commit này) | Xưởng DNA cho từng doanh nghiệp (Sếp duyệt 09/12): Cài đặt AI → "DNA doanh nghiệp", 8 mục (tên thương hiệu, một câu bán gì cho ai, giới thiệu, khách hàng, sản phẩm, giọng nói, chính sách, điều cấm nói). Chủ dán giới thiệu → AI soạn các mục CHƯA duyệt từ giới thiệu + Kho tri thức (không bịa, thiếu thì để trống) → sửa, duyệt TỪNG mục (sửa chữ thì về chưa duyệt) → CHỦ kích hoạt thành phiên bản mới (bảng `ai_dna_versions`, bản cũ lưu trữ). Kích hoạt tắt mọi ô tự gửi; muốn bật lại phải chạy bóng đủ 7 ngày / 10 lượt và eval đạt, cả hai tính SAU mốc kích hoạt. Tổ chức có DNA: luật nền, bộ phân loại, câu nhận là AI, Trợ lý nhân viên đổi sang tên thương hiệu đó; không nạp `taki-dna` và kịch bản bán hàng riêng của TAKI. Chưa có DNA → y như cũ (chữ TAKI không đổi một ký tự, khoá eval giữ nguyên). Thử trọn vòng trên máy: AI soạn → duyệt → kích hoạt → khách nhắn widget → nháp "trợ lý AI của Spa Hoa Mai"; xong trả dữ liệu demo về như cũ |
 
 ## 3. Kiểm thử lần cuối (09/12/2026)
 
 | Phần | Kết quả |
 |---|---|
-| `apps/crm/backend` | 850/850 đạt, `tsc` sạch |
-| `apps/brain` (não AI) | 267 đạt, 3 bỏ qua (cần Redis thật) |
-| `packages/channel-sdk` | 108/108 |
+| `apps/crm/backend` | 859/859 đạt, `tsc` sạch |
+| `apps/brain` (não AI) | 271 đạt, 3 bỏ qua (cần Redis thật) |
+| `packages/channel-sdk` | 109/109 |
 | `apps/gateway` | 38/38 |
 | `packages/adapters/chatwoot` | 25/25 |
 | `apps/crm/frontend` | `vue-tsc` sạch, `npm run build` đạt; kiểm bằng trình duyệt ở 1440×900 và 375×812, sáng và tối |
@@ -65,6 +66,9 @@ Ghi chú: 1 test `profile-media` chập chờn khi chạy cả bộ song song (c
 | Service worker PWA | Tắt từ gốc vì `vite-plugin-pwa` chưa hợp Vite 8 | Cài lên màn hình chính vẫn được (manifest + biểu tượng); chế độ offline đầy đủ chờ plugin |
 | Lịch hẹn trên thanh dưới điện thoại | B7 chỉ có 4 mục (Chat, Khách hàng, Báo cáo, Tôi) | Vẫn đặt lịch được trong tấm Hồ sơ khách → Trợ lý AI |
 | AI nháp cũ `ai/auto-reply` | Đã có cơ chế "mỗi tin khách chỉ một AI lo" (GĐ3 bước 13), chọn ở Cài đặt AI theo từng nick Zalo | Xoá hẳn AI cũ khi não mới chạy thật ổn qua chạy bóng |
+| DNA: chi phí lần "AI soạn" chưa tính vào trần chi tiêu ngày | Trần ngày đọc `agent_runs`, mà bảng này bắt buộc có hội thoại; lần soạn DNA không thuộc hội thoại nào | Chặn 5 lần/giờ mỗi tổ chức; tiền ghi ở nhật ký `ai_dna_update`. Muốn tính vào trần: cho `agent_runs.conversation_id` được rỗng |
+| DNA: kịch bản bán hàng theo ngành | Tổ chức có DNA riêng chỉ dùng DNA + Kho tri thức, chưa có skill bán hàng riêng | Lô 12: mẫu ngành (chờ Sếp chọn 2 ngành) |
+| DNA: AI chưa đọc thẳng website, fanpage | Chủ dán chữ vào ô giới thiệu; tải trang về cần chống SSRF và xin quyền đọc fanpage | Thêm bước tải trang công khai qua `safe-fetch` sẵn có |
 | Báo cáo: "Phản hồi TB" của nhân viên | Là **trung vị** (ít bị vài ca để quá đêm kéo lệch), không phải trung bình cộng | Ghi rõ ở mục "Cách tính" trên trang |
 
 ## 6. Chạy bản demo trên máy

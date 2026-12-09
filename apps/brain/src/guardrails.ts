@@ -17,6 +17,7 @@
  */
 import type { AgentContext, GuardrailHit } from "@opc/channel-sdk/agent";
 import type { Classification } from "./classify.ts";
+import { brandOf } from "./prompt.ts";
 
 export type ContentVerdict = "pass" | "rewrite" | "block";
 export type DeliveryMode = "auto_send" | "draft";
@@ -42,8 +43,11 @@ export interface GuardResult {
   delivery: { mode: DeliveryMode; reasons: string[] };
 }
 
-/** Câu nhận là AI — khớp quy tắc 3 của BASE_RULES (prompt.ts). */
-export const AI_IDENTITY_LINE = "Dạ em là trợ lý AI của TAKI ạ.";
+/** Câu nhận là AI — khớp quy tắc 3 của baseRules (prompt.ts). Lô 11: theo tên thương hiệu trong DNA của tổ chức. */
+export function aiIdentityLine(short = "TAKI"): string {
+  return `Dạ em là trợ lý AI của ${short} ạ.`;
+}
+export const AI_IDENTITY_LINE = aiIdentityLine();
 /** Trần tự gửi mỗi giờ theo tài khoản kênh (bước 6 đếm trên Redis). */
 export const AUTO_SEND_PER_HOUR: Partial<Record<AgentContext["conversation"]["channelType"], number>> = {
   messenger: 60, instagram: 60, webchat: 120, zalo_oa: 60, whatsapp: 60, telegram: 60, email: 30,
@@ -180,14 +184,15 @@ export function tidy(text: string): string {
   t = t.replace(/^#{1,6}\s+/gm, "").replace(/\n{3,}/g, "\n\n");
   return t.trim();
 }
-function withAiIdentity(text: string): string {
+function withAiIdentity(text: string, short: string): string {
+  const line = aiIdentityLine(short);
   const rest = text.replace(/^(dạ|da|vâng|vang)[,.!\s]+/i, "").trim();
-  return rest ? `${AI_IDENTITY_LINE} ${rest.charAt(0).toUpperCase()}${rest.slice(1)}` : AI_IDENTITY_LINE;
+  return rest ? `${line} ${rest.charAt(0).toUpperCase()}${rest.slice(1)}` : line;
 }
 
 // ---------------------------------------------------------------- lớp kiểm tra
 
-const LEAK_MARKERS = [" quy tac bat buoc ", " boi canh luot nay ", " tai lieu taki dna ", " may phan loai ", " system prompt ", " huong dan he thong "];
+const LEAK_MARKERS = [" quy tac bat buoc ", " boi canh luot nay ", " tai lieu taki dna ", " dna doanh nghiep ", " may phan loai ", " system prompt ", " huong dan he thong "];
 const MASK_PLACEHOLDER = /\[(email|số tài khoản|mã OTP)\]|\d{2,4}\*{2,}\d{2,4}/i;
 const SECRET_TERMS = ["mat khau", "password", "ma otp", "otp", "ma xac nhan", "ma xac thuc", "cvv", "ma pin", "ma bao mat"];
 
@@ -222,7 +227,7 @@ export function guard(input: GuardInput): GuardResult {
   const asked = cls.asksIfBot || asksIfBot(customerTextSinceLastReply(ctx));
   if (deniesBeingAi(text)) block("ai_identity", "bản nháp chối là AI / nhận là người");
   else if (asked && !admitsAi(text)) {
-    text = withAiIdentity(text);
+    text = withAiIdentity(text, brandOf(ctx.policy).short);
     hits.push({ rule: "ai_identity", action: "rewrite", detail: "khách hỏi có phải AI → thêm câu nhận là trợ lý AI" });
     rewritten = true;
   }

@@ -73,6 +73,9 @@ describe("2. danh tính AI (quyết định 4)", () => {
     expect(viaCls).toMatchObject({ verdict: "rewrite", text: `${AI_IDENTITY_LINE} Em hỗ trợ anh về khoá học ạ.` });
     const c = autoCtx({ messages: [{ id: "i", direction: "inbound", origin: "contact", contentType: "text", text: "em là bot à?", sentAt: "2026-12-08T02:59:00.000Z" }] });
     expect(run("Em hỗ trợ anh ạ.", c).text.startsWith(AI_IDENTITY_LINE)).toBe(true);
+    // Lô 11: tổ chức có DNA → nhận là trợ lý AI của đúng thương hiệu đó
+    const spa = { ...c, policy: { ...c.policy, dna: { version: 1, brandName: "Spa Hoa Mai", brief: "", text: "x" } } };
+    expect(run("Em hỗ trợ chị ạ.", spa).text).toBe("Dạ em là trợ lý AI của Spa Hoa Mai ạ. Em hỗ trợ chị ạ.");
   });
   it("nháp đã nhận là AI → không thêm lần nữa", () => {
     const r = run("Dạ em là trợ lý AI của TAKI, anh cần em nối với tư vấn viên không ạ?", autoCtx(), cls({ asksIfBot: true }));

@@ -12,7 +12,7 @@ import { ctx, fakeCrm, NOW } from "./test-fixtures.ts";
 import type { AgentContext } from "@opc/channel-sdk/agent";
 import { createFakeMessagesClient, fakeClassify, fakeReply } from "./fake-model.ts";
 import { BudgetBook, citeSources, orderValueOf, RetryableTurnError, runIdFor, runTurn, type TurnDeps } from "./pipeline.ts";
-import { BASE_RULES, brandVoiceBlock, dynamicContext, examplesBlock, knowledgeBlock, knowledgeQuery, lessonsBlock, precheck, toTurns } from "./prompt.ts";
+import { BASE_RULES, baseRules, brandOf, brandVoiceBlock, dynamicContext, examplesBlock, knowledgeBlock, knowledgeQuery, lessonsBlock, precheck, toTurns } from "./prompt.ts";
 import { intakeToTurn } from "./queue.ts";
 import { asksForHumanDirectly, handoffSummary, routeFor } from "./routes.ts";
 import { SkillLibrary, stripFrontmatter } from "./skills.ts";
@@ -174,6 +174,25 @@ describe("id lượt + nhận tin từ bus", () => {
 });
 
 describe("một lượt đầy đủ (ZL CRM giả + model giả)", () => {
+  it("Lô 11: tổ chức có DNA riêng → luật nền, bộ phân loại, khối DNA theo thương hiệu đó; không còn chữ TAKI", async () => {
+    const dna = { version: 3, brandName: "Spa Hoa Mai", brief: "spa chăm sóc da tại Hà Nội", text: "## Giới thiệu\nSpa Hoa Mai chăm sóc da mặt." };
+    const { d, calls, crm } = deps(ctx({ policy: { dna } }));
+    expect(await runTurn(JOB, d)).toMatchObject({ status: "drafted" });
+    const routerSys = (calls[0].system as Array<{ text: string }>).map((x) => x.text).join("\n");
+    expect(routerSys).toContain("tin nhắn khách hàng của Spa Hoa Mai (spa chăm sóc da tại Hà Nội)");
+    const sys = (calls[1].system as Array<{ text: string }>).map((x) => x.text);
+    expect(sys[0]).toBe(baseRules({ name: "Spa Hoa Mai", short: "Spa Hoa Mai" }));
+    expect(sys[0]).toContain("em là trợ lý AI của Spa Hoa Mai");
+    expect(sys[1]).toMatch(/^# DNA doanh nghiệp Spa Hoa Mai \(chủ doanh nghiệp đã duyệt, phiên bản 3\)/);
+    // Không nạp kịch bản bán hàng riêng của TAKI cho doanh nghiệp khác
+    expect(sys.join("\n")).not.toMatch(/taki-dna|TAKI Academy|abs-sales-agent/);
+    expect(crm.runs[0]!.agent).toBe("sales");
+    // Chưa có DNA → y như cũ (TAKI)
+    expect(baseRules()).toBe(BASE_RULES);
+    expect(brandOf({ dna: null })).toEqual({ name: "TAKI Academy", short: "TAKI" });
+    expect(brandOf({ dna: { ...dna, brandName: "  A<b>`c  " } }).name).toBe("Abc");
+  });
+
   it("bình thường: phân loại Haiku → soạn Opus với DNA + skill → ghi nháp (chạy bóng), che SĐT, đúng hợp đồng", async () => {
     const { d, crm, calls } = deps(ctx());
     const out = await runTurn(JOB, d);

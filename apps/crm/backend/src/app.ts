@@ -100,6 +100,7 @@ import { agentActionRoutes } from './modules/agent-bridge/agent-action-routes.js
 import { conversationAiRoutes } from './modules/agent-bridge/conversation-ai-routes.js';
 import { aiFeedbackRoutes } from './modules/agent-bridge/ai-feedback-routes.js';
 import { aiLessonRoutes } from './modules/agent-bridge/ai-lesson-routes.js';
+import { aiDnaRoutes } from './modules/agent-bridge/ai-dna-routes.js';
 import { contactMemoryRoutes } from './modules/agent-bridge/contact-memory-routes.js';
 import { digestRoutes } from './modules/dashboard/digest-routes.js';
 import { assistantRoutes } from './modules/agent-bridge/assistant-routes.js';
@@ -281,6 +282,7 @@ async function bootstrap() {
   await app.register(agentActionRoutes); // GĐ3 bước 9: việc AI đã làm, xác nhận / bỏ đơn nháp
   await app.register(aiFeedbackRoutes); // Lô 6: chỉ số vòng học
   await app.register(aiLessonRoutes); // Lô 7: sổ bài học có duyệt
+  await app.register(aiDnaRoutes); // Lô 11: Xưởng DNA doanh nghiệp
   await app.register(contactMemoryRoutes); // Lô 7b: trí nhớ theo khách
   await app.register(digestRoutes); // Lô 8: bản tin tổng kết trong app
   await app.register(conversationAiRoutes); // GĐ3 bước 10: 3 tab AI, tắt AI / Trả lại cho AI / Xong, ngăn "Vì sao AI trả lời vậy"

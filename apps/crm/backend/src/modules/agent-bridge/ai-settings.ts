@@ -24,6 +24,7 @@ import { AgentBridgeError } from './agent-bridge.js';
 import { BRAND_VOICE_MAX, DEFAULT_AGENT_SETTINGS } from './agent-policy.js';
 import { countDoubleDrafts, readZaloDraftFlag, zaloDraftOwner } from './ai-ownership.js';
 import type { StaffUser } from './agent-handoff.js';
+import { dnaActivatedAt } from './ai-dna.js';
 
 type Db = typeof prisma;
 type Emit = (orgId: string, event: string, payload: unknown) => void;
@@ -63,8 +64,10 @@ export interface EvalSummary { score: number; total: number; passed: number; sui
 export interface ShadowStat { runs: number; firstAt: string | null; lastAt: string | null; days: number; blocked: number; handoff: number }
 
 /** Lần eval còn hiệu lực để bật tự gửi? Thuần. */
-export function evalGate(e: EvalSummary | null, now: Date): { ok: boolean; reason: string | null } {
+export function evalGate(e: EvalSummary | null, now: Date, dnaSince: Date | null = null): { ok: boolean; reason: string | null } {
   if (!e) return { ok: false, reason: 'Chưa chạy bộ chấm điểm chất lượng AI lần nào' };
+  // Lô 11: DNA đổi → câu trả lời đổi → eval cũ hết giá trị.
+  if (dnaSince && Date.parse(e.ranAt) < dnaSince.getTime()) return { ok: false, reason: 'DNA doanh nghiệp vừa đổi sau lần eval gần nhất — chạy lại eval' };
   if (e.score < EVAL_PASS) return { ok: false, reason: `Eval gần nhất ${Math.round(e.score * 100)}% — cần ≥ ${EVAL_PASS * 100}%` };
   if (now.getTime() - Date.parse(e.ranAt) > EVAL_MAX_AGE_DAYS * DAY) return { ok: false, reason: `Eval gần nhất đã quá ${EVAL_MAX_AGE_DAYS} ngày — chạy lại` };
   return { ok: true, reason: null };
@@ -102,13 +105,14 @@ export async function latestEval(db: Db, orgId: string): Promise<EvalSummary | n
 
 type ShadowRow = { channelAccountId: string; runs: bigint | number; firstAt: Date | null; lastAt: Date | null; blocked: bigint | number; handoff: bigint | number };
 
-/** Chạy bóng theo tài khoản kênh (mọi thời gian). */
-async function shadowStats(db: Db, orgId: string, now: Date): Promise<Map<string, ShadowStat>> {
+/** Chạy bóng theo tài khoản kênh, tính từ lần kích hoạt DNA gần nhất (Lô 11; chưa có DNA riêng → mọi thời gian). */
+async function shadowStats(db: Db, orgId: string, now: Date, since: Date | null = null): Promise<Map<string, ShadowStat>> {
+  const from = since ?? new Date(0);
   const rows = await db.$queryRaw<ShadowRow[]>`
     SELECT c.channel_account_id AS "channelAccountId", COUNT(*) AS runs, MIN(r.created_at) AS "firstAt", MAX(r.created_at) AS "lastAt",
            COUNT(*) FILTER (WHERE r.status = 'blocked') AS blocked, COUNT(*) FILTER (WHERE r.status = 'handoff') AS handoff
     FROM agent_runs r JOIN conversations c ON c.id = r.conversation_id
-    WHERE r.org_id = ${orgId} AND r.shadow = true AND r.agent <> 'assistant' AND c.channel_account_id IS NOT NULL
+    WHERE r.org_id = ${orgId} AND r.created_at >= ${from} AND r.shadow = true AND r.agent <> 'assistant' AND c.channel_account_id IS NOT NULL
     GROUP BY c.channel_account_id`;
   return new Map(rows.map((r) => [r.channelAccountId, {
     runs: Number(r.runs),
@@ -149,6 +153,7 @@ export async function getAiSettings(user: StaffUser, deps: AiSettingsDeps = {}) 
   const { day, dayStart, monthStart } = vnBounds(now);
   const weekAgo = new Date(now.getTime() - 7 * DAY);
 
+  const dnaSince = await dnaActivatedAt(db, orgId);
   const [row, accounts, policies, evalLast, shadow, today, month, assistToday, week, flagged, doubleDrafts] = await Promise.all([
     db.agentSettings.findUnique({ where: { orgId } }),
     db.channelAccount.findMany({
@@ -158,7 +163,7 @@ export async function getAiSettings(user: StaffUser, deps: AiSettingsDeps = {}) 
     }),
     db.agentIntentPolicy.findMany({ where: { orgId }, select: { channelAccountId: true, intent: true, autoSend: true, minConfidence: true } }),
     latestEval(db, orgId),
-    shadowStats(db, orgId, now),
+    shadowStats(db, orgId, now, dnaSince),
     db.agentRun.aggregate({ where: { orgId, createdAt: { gte: dayStart } }, _sum: { costUsd: true } }),
     db.agentRun.aggregate({ where: { orgId, createdAt: { gte: monthStart } }, _sum: { costUsd: true } }),
     db.agentRun.aggregate({ where: { orgId, createdAt: { gte: dayStart }, agent: 'assistant' }, _sum: { costUsd: true } }),
@@ -170,7 +175,7 @@ export async function getAiSettings(user: StaffUser, deps: AiSettingsDeps = {}) 
   const settings = settingsView(row ?? DEFAULT_AGENT_SETTINGS);
   const thresholds = [...new Set(policies.map((p) => Math.round(p.minConfidence * 100) / 100))];
   const threshold = thresholds.length === 1 ? thresholds[0] : thresholds.length ? Math.max(...thresholds) : DEFAULT_THRESHOLD;
-  const ev = evalGate(evalLast, now);
+  const ev = evalGate(evalLast, now, dnaSince);
 
   const zalo = accounts.filter((a) => a.type === 'zalo_personal');
   const channels = accounts.filter((a) => a.type !== 'zalo_personal').map((a) => {
@@ -211,7 +216,7 @@ export async function getAiSettings(user: StaffUser, deps: AiSettingsDeps = {}) 
           return { id: z.id, displayName: z.displayName, status: z.status, omnichat, owner: zaloDraftOwner(row, omnichat) };
         }),
       },
-      gates: { evalPass: EVAL_PASS, evalMaxAgeDays: EVAL_MAX_AGE_DAYS, shadowMinDays: SHADOW_MIN_DAYS, shadowMinRuns: SHADOW_MIN_RUNS },
+      gates: { dnaSince: dnaSince?.toISOString() ?? null, evalPass: EVAL_PASS, evalMaxAgeDays: EVAL_MAX_AGE_DAYS, shadowMinDays: SHADOW_MIN_DAYS, shadowMinRuns: SHADOW_MIN_RUNS },
       canEnable: isOwner(user),
       canEdit: isAdmin(user),
     },
@@ -357,9 +362,10 @@ export async function updateAutonomy(user: StaffUser, body: unknown, deps: AiSet
   }
   if (turningOn.length) {
     if (!isOwner(user)) throw new AgentBridgeError(403, 'Chỉ chủ tài khoản được bật tự gửi');
-    const ev = evalGate(await latestEval(db, orgId), now);
+    const dnaSince = await dnaActivatedAt(db, orgId);
+    const ev = evalGate(await latestEval(db, orgId), now, dnaSince);
     if (!ev.ok) problems.push(ev.reason!);
-    const shadow = await shadowStats(db, orgId, now);
+    const shadow = await shadowStats(db, orgId, now, dnaSince);
     for (const id of new Set(turningOn.map((c) => c.channelAccountId))) {
       const a = accById.get(id)!;
       const name = `${CHANNEL_LABEL[a.type] ?? a.type}${a.displayName ? ` · ${a.displayName}` : ''}`;

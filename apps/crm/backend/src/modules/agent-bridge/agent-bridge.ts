@@ -11,6 +11,7 @@ import {
 } from './agent-bridge-validate.js';
 import { buildAgentPolicy } from './agent-policy.js';
 import { loadPolicyLessons } from './ai-lessons.js';
+import { loadPolicyDna } from './ai-dna.js';
 import { loadMemoryForAi, rememberFacts } from './contact-memory.js';
 import { policyForOwner, readZaloDraftFlag, zaloDraftOwner } from './ai-ownership.js';
 
@@ -101,7 +102,7 @@ export async function loadAgentContext(conversationId: string, now = new Date())
   }
 
   const accountId = conv.channelAccount?.id ?? null;
-  const [family, settings, intents, openHandoff, lessons] = await Promise.all([
+  const [family, settings, intents, openHandoff, lessons, dna] = await Promise.all([
     conv.contactId ? loadFamily(conv.orgId, conv.contactId, conv.id) : Promise.resolve(null),
     prisma.agentSettings.findUnique({
       where: { orgId: conv.orgId },
@@ -120,10 +121,11 @@ export async function loadAgentContext(conversationId: string, now = new Date())
       select: { id: true, reason: true, createdAt: true },
     }),
     loadPolicyLessons(conv.orgId),
+    loadPolicyDna(conv.orgId),
   ]);
   const ch = channelOf(conv.channelType, conv.channelAccount?.type);
   // Bước 13 (ADR 0015): Zalo cá nhân 1-1 mà nick chưa chuyển nháp sang AI mới → AI cũ soạn; AI mới chỉ chạy bóng.
-  const policy = buildAgentPolicy(settings, intents, now, lessons);
+  const policy = buildAgentPolicy(settings, intents, now, lessons, dna);
   const owned = ch === 'zalo_personal' ? policyForOwner(policy, zaloDraftOwner(settings, readZaloDraftFlag(conv.channelAccount?.config))) : policy;
   return buildAgentContext(
     conv,
