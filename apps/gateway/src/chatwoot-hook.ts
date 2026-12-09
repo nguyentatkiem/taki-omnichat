@@ -10,7 +10,7 @@
  */
 import type { FastifyInstance } from 'fastify';
 import { verifyChatwootSignature, normalizeChatwootEvent } from '@opc/adapter-chatwoot';
-import type { IngestMessage } from '@opc/channel-sdk';
+import { isActionableInbound, messageJobId, parseNormalizedMessage, type IngestMessage, type NormalizedMessage } from '@opc/channel-sdk';
 
 /** Sự kiện cần đưa vào hàng đợi; còn lại trả 200 và bỏ. */
 export const QUEUED_EVENTS = new Set(['message_created', 'message_updated']);
@@ -28,7 +28,12 @@ export function chatwootJobId(payload: Record<string, unknown>): string | null {
   const id = payload.id;
   if ((typeof acc !== 'number' && typeof acc !== 'string') || (typeof id !== 'number' && typeof id !== 'string')) return null;
   if (payload.event === 'message_created') return `cwc_${acc}_${id}`;
-  if (payload.event === 'message_updated') return `cwu_${acc}_${id}_${String(payload.status ?? 'x').replace(/[^a-z]/g, '')}`;
+  if (payload.event === 'message_updated') {
+    // Lô 10: khách bấm nút gợi ý — khác sự kiện "đã xem" cùng trạng thái, nên phải có mã riêng (trước đây bị gộp và mất).
+    const attrs = payload.content_attributes as { submitted_values?: unknown } | undefined;
+    if (Array.isArray(attrs?.submitted_values) && attrs.submitted_values.length) return `cwu_${acc}_${id}_chon`;
+    return `cwu_${acc}_${id}_${String(payload.status ?? 'x').replace(/[^a-z]/g, '')}`;
+  }
   return null;
 }
 
@@ -81,7 +86,9 @@ export class PermanentIngestError extends Error {
 }
 
 export interface ChatwootWorkerDeps {
-  ingest(message: IngestMessage): Promise<{ status: string; messageId?: string }>;
+  ingest(message: IngestMessage): Promise<{ status: string; messageId?: string; conversationId?: string; contactId?: string; orgId?: string; channelAccountId?: string }>;
+  /** Lô 10: chuyển tin khách mới cho não AI (hàng đợi agent-inbound). Không đặt = tắt. */
+  forwardToAgent?: (m: NormalizedMessage, jobId: string) => Promise<void>;
   updateStatus(input: { externalAccountId: string; externalMessageId: string; status: string; error?: string }): Promise<void>;
   now?: () => Date;
 }
@@ -94,5 +101,28 @@ export async function processChatwootEvent(payload: unknown, deps: ChatwootWorke
     return { result: 'status', detail: r.status };
   }
   const res = await deps.ingest(r.message);
+  // Lô 10 (09/12/2026): trước đây tin Chatwoot chỉ vào CRM, não AI không nhận được → không có nháp. Nay tin khách MỚI
+  // (CRM trả created) được dựng thành NormalizedMessage như đường Zalo rồi chuyển sang agent-inbound.
+  if (res.status === 'created' && deps.forwardToAgent) {
+    const m = toAgentMessage(r.message, res);
+    if (m && isActionableInbound(m)) await deps.forwardToAgent(m, messageJobId(m));
+  }
   return { result: res.status, ...(res.messageId ? { detail: res.messageId } : {}) };
+}
+
+/** IngestMessage + khoá phía CRM → NormalizedMessage cho não AI. Thiếu khoá (CRM cũ) → null, không chuyển. Thuần. */
+export function toAgentMessage(
+  msg: IngestMessage,
+  res: { messageId?: string; conversationId?: string; contactId?: string; orgId?: string; channelAccountId?: string },
+): NormalizedMessage | null {
+  if (!res.messageId || !res.conversationId || !res.orgId || !res.channelAccountId) return null;
+  const { externalAccountId: _acc, outboundKey: _key, senderVerified: _ver, ...rest } = msg;
+  const parsed = parseNormalizedMessage({
+    ...rest,
+    id: res.messageId,
+    orgId: res.orgId,
+    channelAccountId: res.channelAccountId,
+    crm: { conversationId: res.conversationId, messageId: res.messageId, ...(res.contactId ? { contactId: res.contactId } : {}) },
+  });
+  return parsed.ok ? parsed.value : null;
 }

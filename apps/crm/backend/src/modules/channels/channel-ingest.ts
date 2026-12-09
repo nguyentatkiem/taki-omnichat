@@ -325,7 +325,7 @@ export async function ingestMessage(input: IngestInput, deps: IngestDeps = {}): 
     conversationId: conv.id,
     message,
   });
-  return { status: 'created', messageId: message.id, conversationId: conv.id, ...(conv.contactId ? { contactId: conv.contactId } : {}) };
+  return { status: 'created', messageId: message.id, conversationId: conv.id, ...(conv.contactId ? { contactId: conv.contactId } : {}), orgId: account.orgId, channelAccountId: account.id };
 }
 
 // ── Trạng thái gửi (message_updated từ Chatwoot) ─────────────────────────────

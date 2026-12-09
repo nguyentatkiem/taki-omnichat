@@ -138,7 +138,8 @@ export function precheck(ctx: AgentContext, now: Date): Precheck {
   if (ctx.conversation.handledBy === "human") return { go: false, record: true, reason: "human_handling" };
   if (ctx.openHandoff) return { go: false, record: true, reason: "open_handoff" };
   const holdMs = ctx.policy.humanHoldMinutes * 60_000;
-  if (holdMs > 0 && ctx.messages.some((m) => m.direction === "outbound" && m.origin === "human" && now.getTime() - Date.parse(m.sentAt) < holdMs)) {
+  // Tin nhân viên gửi NGUYÊN VĂN nháp AI có agentRunId (Lô 10) → không phải trả lời tay, không giữ im.
+  if (holdMs > 0 && ctx.messages.some((m) => m.direction === "outbound" && m.origin === "human" && !m.agentRunId && now.getTime() - Date.parse(m.sentAt) < holdMs)) {
     return { go: false, record: true, reason: "human_hold" };
   }
   return { go: true };

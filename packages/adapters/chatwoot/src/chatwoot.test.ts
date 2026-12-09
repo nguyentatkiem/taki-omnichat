@@ -7,6 +7,7 @@ import {
   createChatwootAdapter,
   normalizeChatwootEvent,
   signChatwootPayload,
+  submittedChoice,
   toSafeInbox,
   verifyChatwootSignature,
 } from './index.ts';
@@ -78,6 +79,25 @@ describe('chuẩn hoá payload', () => {
     expect(r.kind === 'message' && r.message).toMatchObject({ direction: 'outbound', origin: 'human', outboundKey: 'crm-msg-0001', senderVerified: false });
   });
 
+  it('Lô 10: tin mẫu Chatwoot (template, không có người gửi) → automation, không phải nhân viên', () => {
+    const { sender: _s, ...noSender } = fx.webOutgoingFromOpc;
+    const r = normalizeChatwootEvent({ ...noSender, id: 1099, message_type: 'template', content: 'Để lại email nhé', content_attributes: {} }, new Date());
+    expect(r.kind === 'message' && r.message).toMatchObject({ direction: 'outbound', origin: 'automation' });
+  });
+
+  it('Lô 10: khách bấm nút gợi ý → tin khách mới (chữ trên nút), id riêng, giờ lúc bấm', () => {
+    const at = new Date('2026-12-09T05:20:00.000Z');
+    const r = normalizeChatwootEvent(fx.webChoiceSubmitted, at);
+    expect(r.kind === 'message' && r.message).toMatchObject({
+      direction: 'inbound', origin: 'contact', text: 'Lịch khai giảng', contentType: 'text', externalMessageId: '1201-chon',
+      sentAt: at.toISOString(), historical: false,
+    });
+    expect(submittedChoice({ content_type: 'input_select', content_attributes: { items: [{ title: 'A', value: 'a' }], submitted_values: [{ value: 'a' }] } })).toBe('A');
+    expect(submittedChoice({ content_type: 'text', content_attributes: { submitted_values: [{ title: 'x' }] } })).toBeNull();
+    // Cập nhật thường (đã xem) vẫn là trạng thái
+    expect(normalizeChatwootEvent({ ...fx.webChoiceSubmitted, content_attributes: { items: [] } }, at).kind).toBe('status');
+  });
+
   it('agent bot → origin automation', () => {
     const r = normalizeChatwootEvent(fx.webOutgoingFromBot, NOW);
     expect(r.kind === 'message' && r.message.origin).toBe('automation');
@@ -123,6 +143,21 @@ describe('adapter gửi tin', () => {
     expect(String(url)).toBe('http://cw.test/api/v1/accounts/1/conversations/7/messages');
     expect((init!.headers as Record<string, string>).api_access_token).toBe('tok');
     expect(JSON.parse(String(init!.body))).toEqual({ content: 'Dạ còn ạ', message_type: 'outgoing', private: false, content_attributes: { opc_key: 'crm-msg-0001' } });
+  });
+
+  it('Lô 10: gửi bằng token bot theo nguồn — AI là "Trợ lý AI", nhân viên là bot thương hiệu, không dùng token quản trị', async () => {
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ id: 1, created_at: 1796620100 }), { status: 200 }));
+    const client = new ChatwootClient({ baseUrl: 'http://cw.test', accountId: 1, apiToken: 'admin', senderTokens: { human: 'staff-bot', ai: 'ai-bot' }, fetch: fetchMock as typeof fetch });
+    const adapter = createChatwootAdapter({ type: 'webchat', client });
+    const base = { channelAccountId: 'ca-1', externalThreadId: '5:7', threadType: 'direct' as const, text: 'x', idempotencyKey: 'crm-msg-0002' };
+    const acc = { id: 'ca-1', orgId: 'o', type: 'webchat' as const, config: {} };
+    await adapter.send(acc, { ...base, origin: 'ai' });
+    await adapter.send(acc, { ...base, origin: 'human' });
+    await adapter.send(acc, { ...base, origin: 'automation' });
+    const tokens = fetchMock.mock.calls.map((c) => ((c as unknown as [string, RequestInit])[1].headers as Record<string, string>).api_access_token);
+    expect(tokens).toEqual(['ai-bot', 'staff-bot', 'staff-bot']);
+    expect(client.senderToken(undefined)).toBe('staff-bot');
+    expect(new ChatwootClient({ baseUrl: 'x', accountId: 1, apiToken: 'admin' }).senderToken('ai')).toBe('admin');
   });
 
   it('422 (vd quá 24h) → permanent; 503 → retryable', async () => {

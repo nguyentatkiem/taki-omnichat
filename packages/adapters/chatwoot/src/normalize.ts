@@ -87,6 +87,23 @@ export function normalizeChatwootEvent(payload: unknown, now = new Date()): Norm
   const externalAccountId = chatwootAccountKey(accountId, inboxId);
 
   if (event === 'message_updated') {
+    // Lô 10: khách bấm nút gợi ý (tin input_select) → Chatwoot KHÔNG tạo tin mới, chỉ cập nhật tin cũ với submitted_values.
+    // Đổi thành một tin khách gửi (chữ trên nút), id riêng `<id tin>-chon` để chống trùng, giờ = lúc bấm.
+    const choice = submittedChoice(p);
+    if (choice) {
+      return normalizeChatwootEvent({
+        ...p,
+        event: 'message_created',
+        id: `${messageId}-chon`,
+        message_type: 'incoming',
+        content_type: 'text',
+        content: choice,
+        content_attributes: {},
+        attachments: [],
+        sender: obj(obj(conv.meta).sender),
+        created_at: Math.floor(now.getTime() / 1000),
+      }, now);
+    }
     // Chỉ quan tâm trạng thái gửi ra nền tảng (vd Messenger từ chối vì quá 24h).
     const status = str(p.status) ?? 'sent';
     const error = str(obj(p.content_attributes).external_error);
@@ -124,7 +141,9 @@ export function normalizeChatwootEvent(payload: unknown, now = new Date()): Norm
     externalThreadId: chatwootThreadId(inboxId, convId),
     externalMessageId: messageId,
     direction: inbound ? 'inbound' : 'outbound',
-    origin: inbound ? 'contact' : senderType === 'agent_bot' ? 'automation' : 'human',
+    // Lô 10: chỉ tin nhân viên thật (sender.type = user) là 'human'. Tin mẫu Chatwoot (template: xin email, chào…), bot,
+    // hoặc không rõ người gửi = 'automation' — nếu tính là người, não AI tưởng nhân viên đang trả lời và im (human_hold).
+    origin: inbound ? 'contact' : senderType === 'user' && messageType !== 'template' ? 'human' : 'automation',
     sender: inbound
       ? {
           // Danh tính khách theo inbox: PSID (Messenger), IGSID, uuid widget…
@@ -146,4 +165,19 @@ export function normalizeChatwootEvent(payload: unknown, now = new Date()): Norm
     senderVerified: inbound && (contactInbox.hmac_verified === true || meta.hmac_verified === true),
   };
   return { kind: 'message', message };
+}
+
+/** Chữ trên nút khách đã bấm (tin input_select có submitted_values), hoặc null. Thuần. */
+export function submittedChoice(p: Record<string, unknown>): string | null {
+  if (p.content_type !== 'input_select') return null;
+  const attrs = obj(p.content_attributes);
+  const sub = Array.isArray(attrs.submitted_values) ? attrs.submitted_values : [];
+  const first = obj(sub[0]);
+  const title = str(first.title);
+  if (title) return title.slice(0, 200);
+  const value = str(first.value);
+  if (!value) return null;
+  const items = Array.isArray(attrs.items) ? attrs.items : [];
+  const hit = items.map(obj).find((it) => str(it.value) === value);
+  return (str(hit?.title) ?? value).slice(0, 200);
 }

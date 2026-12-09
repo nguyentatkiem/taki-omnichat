@@ -91,6 +91,11 @@ export async function linkSentToDraft(
     if (claimed.count === 0) return null;
     const ratio = editRatio(run.draftText, input.content);
     const kind = classifyEdit(ratio);
+    // Lô 10: gửi NGUYÊN VĂN nháp AI → gắn tin với lượt AI. Não AI nhận ra đây là câu AI viết (nhân viên chỉ duyệt), không
+    // tính là "nhân viên vừa trả lời tay" nên không im 30 phút (human_hold) — khách nhắn tiếp vẫn có nháp.
+    if (kind === 'verbatim' && input.messageId) {
+      await db.message.updateMany({ where: { id: input.messageId, agentRunId: null }, data: { agentRunId: run.id } });
+    }
     await db.aiFeedback.create({
       data: {
         orgId: input.orgId, runId: run.id, conversationId: input.conversationId, kind, editRatio: ratio,

@@ -13,6 +13,7 @@ export {
   normalizeChatwootEvent,
   parseChatwootThreadId,
   scrubRaw,
+  submittedChoice,
   toIso,
   type NormalizeResult,
 } from './normalize.ts';

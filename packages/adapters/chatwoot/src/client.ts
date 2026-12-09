@@ -8,8 +8,14 @@ export interface ChatwootClientOptions {
   /** vd http://127.0.0.1:3100 (Gateway gọi trên máy, không qua chat.takiuni.com) */
   baseUrl: string;
   accountId: string | number;
-  /** api_access_token của user/agent bot dành riêng cho OmniChat */
+  /** api_access_token của user/agent bot dành riêng cho OmniChat (đọc inbox, hội thoại; gửi tin khi không có senderTokens) */
   apiToken: string;
+  /**
+   * Lô 10: danh tính GỬI tin theo nguồn — token Agent Bot trong Chatwoot, để khách thấy tên thương hiệu
+   * ("TAKI Academy" cho nhân viên, "Trợ lý AI" cho AI), KHÔNG thấy tên cá nhân của tài khoản quản trị.
+   * Thiếu token của nguồn nào → dùng `human`, rồi `apiToken`.
+   */
+  senderTokens?: Partial<Record<'human' | 'ai' | 'automation', string>>;
   fetch?: typeof fetch;
   timeoutMs?: number;
 }
@@ -41,13 +47,19 @@ export class ChatwootClient {
     this.timeoutMs = opts.timeoutMs ?? 20_000;
   }
 
-  private async call<T>(path: string, init: RequestInit & { sending?: boolean } = {}): Promise<T> {
-    const { sending, ...rest } = init;
+  /** Token dùng để gửi tin của nguồn `origin`. Thuần. */
+  senderToken(origin: 'human' | 'ai' | 'automation' | undefined): string {
+    const t = this.opts.senderTokens ?? {};
+    return (origin ? t[origin] : undefined) ?? t.human ?? this.opts.apiToken;
+  }
+
+  private async call<T>(path: string, init: RequestInit & { sending?: boolean; token?: string } = {}): Promise<T> {
+    const { sending, token, ...rest } = init;
     let res: Response;
     try {
       res = await this.doFetch(`${this.base}${path}`, {
         ...rest,
-        headers: { api_access_token: this.opts.apiToken, ...(rest.headers ?? {}) },
+        headers: { api_access_token: token ?? this.opts.apiToken, ...(rest.headers ?? {}) },
         signal: AbortSignal.timeout(this.timeoutMs),
       });
     } catch (err) {
@@ -63,7 +75,8 @@ export class ChatwootClient {
   }
 
   /** Gửi tin văn bản (+ tệp). `opcKey` quay lại trong webhook content_attributes → chống vọng lại. */
-  async createOutgoingMessage(conversationId: string, input: { text?: string; files?: Array<{ name: string; blob: Blob }>; opcKey: string }): Promise<CreatedMessage> {
+  async createOutgoingMessage(conversationId: string, input: { text?: string; files?: Array<{ name: string; blob: Blob }>; opcKey: string; origin?: 'human' | 'ai' | 'automation' }): Promise<CreatedMessage> {
+    const token = this.senderToken(input.origin);
     if (input.files?.length) {
       const form = new FormData();
       if (input.text) form.set('content', input.text);
@@ -71,11 +84,12 @@ export class ChatwootClient {
       form.set('private', 'false');
       form.set('content_attributes', JSON.stringify({ opc_key: input.opcKey }));
       for (const f of input.files) form.append('attachments[]', f.blob, f.name);
-      return this.call<CreatedMessage>(`/conversations/${conversationId}/messages`, { method: 'POST', body: form, sending: true });
+      return this.call<CreatedMessage>(`/conversations/${conversationId}/messages`, { method: 'POST', body: form, sending: true, token });
     }
     return this.call<CreatedMessage>(`/conversations/${conversationId}/messages`, {
       method: 'POST',
       sending: true,
+      token,
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ content: input.text ?? '', message_type: 'outgoing', private: false, content_attributes: { opc_key: input.opcKey } }),
     });

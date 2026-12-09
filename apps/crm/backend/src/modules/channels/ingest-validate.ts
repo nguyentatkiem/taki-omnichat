@@ -37,7 +37,11 @@ export interface IngestInput {
 }
 
 export type IngestStatus = 'created' | 'duplicate' | 'matched_outbound' | 'ignored';
-export interface IngestResult { status: IngestStatus; messageId?: string; conversationId?: string; contactId?: string }
+export interface IngestResult {
+  status: IngestStatus; messageId?: string; conversationId?: string; contactId?: string;
+  /** Lô 10: tin mới → Gateway cần để dựng NormalizedMessage chuyển cho não AI (đường Chatwoot). */
+  orgId?: string; channelAccountId?: string;
+}
 
 /** Lỗi có mã HTTP: 4xx dữ liệu sai (Gateway bỏ), 404 chưa sẵn sàng (Gateway thử lại). */
 export class IngestError extends Error {

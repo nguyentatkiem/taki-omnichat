@@ -67,6 +67,7 @@ describe("kiểm trước (precheck)", () => {
     ["nhân viên đang lo", ctx({ conversation: { handledBy: "human" } }), { go: false, record: true, reason: "human_handling" }],
     ["đang chờ người", ctx({ openHandoff: { id: "h1", reason: "complaint", createdAt: NOW.toISOString() } }), { go: false, record: true, reason: "open_handoff" }],
     ["nhân viên vừa trả lời tay 10 phút trước", ctx({ messages: [{ id: "o", direction: "outbound", origin: "human", contentType: "text", text: "dạ", sentAt: "2026-12-08T02:50:00.000Z" }, { id: "i", direction: "inbound", origin: "contact", contentType: "text", text: "?", sentAt: "2026-12-08T02:59:00.000Z" }] }), { go: false, record: true, reason: "human_hold" }],
+    ["Lô 10: nhân viên gửi nguyên văn nháp AI 10 phút trước → không giữ im", ctx({ messages: [{ id: "o", direction: "outbound", origin: "human", agentRunId: "run-1", contentType: "text", text: "dạ", sentAt: "2026-12-08T02:50:00.000Z" }, { id: "i", direction: "inbound", origin: "contact", contentType: "text", text: "?", sentAt: "2026-12-08T02:59:00.000Z" }] }), { go: true }],
     ["xong (done) mà khách nhắn lại → AI làm tiếp", ctx({ conversation: { handledBy: "done" } }), { go: true }],
     ["bình thường", ctx(), { go: true }],
   ])("%s", (_n, c, want) => {

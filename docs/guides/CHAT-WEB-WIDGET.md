@@ -25,8 +25,8 @@ Sau đó vào OmniChat → Cài đặt → Kênh kết nối → **Đồng bộ 
 
 | Ở B8 | Hiện trạng | Muốn có thì làm gì |
 |---|---|---|
-| Tin AI mang nhãn "✦ Trợ lý AI" | Mọi tin gửi đi (người và AI) dùng **một** token Chatwoot của Gateway, nên hiện cùng một tên. AI vẫn nói thật là AI khi khách hỏi (luật cứng số 3 trong não AI). | Tạo Agent Bot "Trợ lý AI" trong Chatwoot, cấp token riêng; thêm trường `origin` vào `SendRequest` (channel-sdk) để Gateway chọn token bot cho tin AI. Cần Chatwoot chạy thật để thử, nên chưa làm. |
-| 3 nút gợi ý "Xem học phí / Lịch khai giảng / Nói chuyện với tư vấn viên" | Chưa có | Chatwoot hỗ trợ tin dạng lựa chọn (`content_type: input_select`). Cần thêm kiểu tin này vào hợp đồng gửi tin và nội dung nút do Sếp duyệt. |
+| Tin AI mang nhãn "✦ Trợ lý AI" | **Xong (Lô 10).** Gateway gửi tin bằng token Agent Bot theo nguồn: tin AI tự gửi hiện "✦ Trợ lý AI", tin nhân viên (kể cả nháp AI nhân viên bấm Gửi) hiện "TAKI Academy". Khách không thấy tên cá nhân của tài khoản quản trị. Biến `CHATWOOT_AI_BOT_TOKEN`, `CHATWOOT_STAFF_BOT_TOKEN` trong `apps/gateway/.env`. | Thiếu `CHATWOOT_STAFF_BOT_TOKEN` thì khách thấy tên tài khoản quản trị: Gateway cảnh báo lúc khởi động. |
+| 3 nút gợi ý "Xem học phí / Lịch khai giảng / Nói chuyện với tư vấn viên" | **Nửa xong (Lô 10).** Đã thử trên widget thật: tin `input_select` hiện đúng 3 nút; khách bấm thì OmniChat nhận chữ trên nút như một tin khách và AI soạn nháp. CHƯA có chỗ tự gửi tin chào kèm nút. | Sếp duyệt câu chào + chữ trên 3 nút, rồi làm: tin chào kèm nút gửi khi khách mở cuộc chat mới (bật/tắt trong Kênh kết nối). |
 | Chân khung "Cuộc trò chuyện có trợ lý AI hỗ trợ" | Chân khung do Chatwoot hiển thị | Bản Chatwoot tự cài: đổi thương hiệu ở Super Admin → Installation config (`BRAND_NAME`, `WIDGET_BRAND_URL`). Cân nhắc giấy phép Chatwoot trước khi bỏ dòng thương hiệu gốc. |
 
 ## 3. Điều kiện trước khi dán mã lên taki.vn
@@ -34,3 +34,27 @@ Sau đó vào OmniChat → Cài đặt → Kênh kết nối → **Đồng bộ 
 1. Địa chỉ chat công khai (`FRONTEND_URL` của Chatwoot) đã mở ra internet, chỉ cho các đường dẫn widget ghi trong ADR 0003.
 2. Đã làm bước 1 ở trên và Đồng bộ kênh.
 3. Kênh Chat web ở Cài đặt AI đang ở mức "chỉ soạn nháp" cho tới khi chạy bóng đủ ngày.
+
+## 4. Chạy thử trên máy (Lô 10, 09/12/2026)
+
+Đã chạy trọn vòng trên máy: khách nhắn trên widget → OmniChat → AI soạn nháp → nhân viên Gửi → khách nhận.
+
+| Thành phần | Địa chỉ | Ghi chú |
+|---|---|---|
+| Chatwoot 4.20.3 | http://localhost:3100 | `docker compose -p opc-chatwoot` trong `infra/chatwoot`; quản trị: tài khoản Sếp tự tạo |
+| Hàng đợi riêng bản thử | redis 127.0.0.1:6390 | container `omnichat-demo-bus`; KHÔNG dùng 6379/6380 (đường hầm ssh của hệ thống thật) |
+| Gateway | http://127.0.0.1:3210 | `apps/gateway`: `npx tsx --env-file-if-exists=.env src/main.ts` |
+| Não AI | (hàng đợi) | `apps/brain`, đang `OMNICHAT_FAKE_MODEL=1` (model giả, nháp ghi "bản thử"); có key Claude thì đặt 0 |
+| ZL CRM | http://localhost:3300 · giao diện 5310 | như bản demo |
+| Trang web thử widget | http://localhost:5320/?token=<mã widget> | `infra/chatwoot/widget-thu/index.html`, preview `omnichat-widget-thu`; mã widget ở Kênh kết nối → Website TAKI |
+
+Cấu hình chỉ dành cho bản thử trên máy (không mang lên máy thật):
+- `SAFE_FETCH_ALLOW_PRIVATE_NETWORK=true` trong `infra/chatwoot/.env` để webhook gọi được `http://host.docker.internal:3210/hooks/chatwoot`. Bản thật để webhook đi qua `https://chat.takiuni.com` và KHÔNG bật cờ này (ADR 0003 mục 1).
+- Hộp thư Website tắt "thu email" của Chatwoot (`enable_email_collect=false`): ô xin email không có trong B8 và Chatwoot gửi nó như tin tự động.
+
+Lỗi tìm ra khi chạy thật và đã sửa trong Lô 10:
+1. Tin khách từ Chatwoot vào CRM nhưng KHÔNG tới não AI (đường Zalo thì có) → không có nháp. Nay Gateway chuyển tin khách mới sang `agent-inbound`.
+2. Tin mẫu của Chatwoot (template: xin email…) bị tính là tin nhân viên → AI im 30 phút. Nay chỉ tin của người dùng Chatwoot thật là "nhân viên".
+3. Khách thấy tên cá nhân của tài khoản quản trị trên mọi tin gửi đi → nay gửi bằng Agent Bot "TAKI Academy" / "✦ Trợ lý AI".
+4. Nhân viên bấm Gửi nguyên văn nháp AI cũng bị tính là "trả lời tay" → AI im 30 phút, khách nhắn tiếp không có nháp. Nay tin gửi nguyên văn được gắn với lượt AI.
+5. Khách bấm nút gợi ý bị mất: sự kiện trùng mã chống trùng với sự kiện "đã xem". Nay có mã riêng và thành tin khách.

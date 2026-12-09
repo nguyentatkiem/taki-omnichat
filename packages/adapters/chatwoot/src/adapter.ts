@@ -66,6 +66,7 @@ export function createChatwootAdapter(opts: ChatwootAdapterOptions): ChannelAdap
         ...(req.text ? { text: req.text } : {}),
         ...(files.length ? { files } : {}),
         opcKey: req.idempotencyKey,
+        origin: req.origin,
       });
       if (typeof created.id !== 'number') throw new ChannelSendError('Chatwoot trả kết quả thiếu id tin', 'ambiguous');
       return { externalMessageId: String(created.id), sentAt: toIso(created.created_at, new Date()) };

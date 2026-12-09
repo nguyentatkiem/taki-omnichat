@@ -28,17 +28,18 @@ Mục tiêu Sếp chốt: gom chat mọi kênh về một nơi, một não AI, c
 | 9 | `31321ca` | Tổng quan quản trị `/admin` (chỉ chủ, quản trị): hàng cảnh báo bấm tới chỗ xử lý (kênh mất kết nối, tin gửi lỗi, việc quá hạn, khách bực, chi phí sát trần, nháp bị bỏ nhiều, báo sai, AI tắt hoặc chạy bóng); 7 khối: sức khoẻ kênh, chất lượng AI + lần bị chốt chặn theo luật, chi phí AI theo ngày và loại, đội ngũ, khách và đơn, vòng học theo ngày, nhật ký thay đổi não. API `GET /admin/overview` |
 | 7a | `3dc3cc8` | Bộ não biết học, CÓ DUYỆT (Sếp chốt 09/12): bảng `ai_lessons`; đề xuất tự rút từ vòng học (nháp bị sửa đáng kể → câu mẫu; bỏ / báo sai CÓ ghi chú → điều cần nhớ), ẩn danh trước khi lưu, bỏ trùng; Cài đặt AI → "Bài học của AI" để duyệt (sửa chữ được), bỏ, gỡ, tự thêm. Chỉ bài đã duyệt vào não: điều cần nhớ ở phần prompt dùng chung, tối đa 3 câu mẫu đúng loại câu hỏi mỗi lượt. Không phải nguồn sự thật: giá trong câu mẫu vẫn bị lớp kiểm tra chặn |
 | 7b | `6f2020e` | Trí nhớ theo khách (Sếp chốt "Bật nhớ" 09/12): bộ phân loại của não AI rút 0–3 điều khách TỰ KỂ mỗi lượt (ngành, quy mô, nhu cầu, khoá quan tâm…), ZL CRM lưu vào hồ sơ gốc (bảng `contact_memories`, chống trùng, tối đa 30 điều), 10 điều mới nhất vào ngữ cảnh AI. Lọc SĐT, email, số tài khoản, chỗ đã che ở cả hai đầu; chat nhóm không nhớ. Hồ sơ khách có thẻ "AI nhớ về khách" (xoá từng điều / xoá hết, xoá thật, có nhật ký). Cài đặt AI có công tắc "Nhớ khách" (mặc định bật) |
-| 8 | (commit này) | Trợ lý tổng kết gửi trong app (Sếp chốt "gửi app" 09/12, không Telegram): bản tin sáng 08:00 (hôm qua), chiều 18:00 (hôm nay), tuần 08:00 thứ Hai (so tuần trước). Số lấy từ Tổng quan quản trị bằng khuôn cố định, không gọi AI viết nên không bịa số, không tốn tiền. Lịch quét 10 phút/lần, máy tắt đúng giờ thì bật lại vẫn tạo bù; mỗi (tổ chức, loại, ngày) một bản (bảng `ai_digests`). Chủ và quản trị thấy trên chuông thông báo, trang /ban-tin có nút tạo ngay. Mục "Cần để ý" bấm được tới chỗ xử lý |
+| 8 | `1efc694` | Trợ lý tổng kết gửi trong app (Sếp chốt "gửi app" 09/12, không Telegram): bản tin sáng 08:00 (hôm qua), chiều 18:00 (hôm nay), tuần 08:00 thứ Hai (so tuần trước). Số lấy từ Tổng quan quản trị bằng khuôn cố định, không gọi AI viết nên không bịa số, không tốn tiền. Lịch quét 10 phút/lần, máy tắt đúng giờ thì bật lại vẫn tạo bù; mỗi (tổ chức, loại, ngày) một bản (bảng `ai_digests`). Chủ và quản trị thấy trên chuông thông báo, trang /ban-tin có nút tạo ngay. Mục "Cần để ý" bấm được tới chỗ xử lý |
+| 10 | (commit này) | Chat website qua Chatwoot chạy thật trên máy (Sếp cho làm 09/12): Chatwoot 4.20.3 cổng 3100, hàng đợi riêng 6390, Gateway, não AI (model giả). Thử trọn vòng widget → OmniChat → nháp AI → Gửi → khách nhận. Sửa 5 lỗi chỉ lộ ra khi chạy thật (docs/guides/CHAT-WEB-WIDGET.md mục 4): tin Chatwoot không tới não AI; tin mẫu Chatwoot tính là nhân viên; lộ tên tài khoản quản trị với khách (nay bot "TAKI Academy" / "✦ Trợ lý AI"); gửi nguyên văn nháp làm AI im 30 phút; mất tin khách bấm nút gợi ý. Nút gợi ý đã nhận được, CHƯA tự gửi tin chào kèm nút (chờ Sếp duyệt chữ) |
 
 ## 3. Kiểm thử lần cuối (09/12/2026)
 
 | Phần | Kết quả |
 |---|---|
-| `apps/crm/backend` | 845/845 đạt, `tsc` sạch |
-| `apps/brain` (não AI) | 265 đạt, 3 bỏ qua (cần Redis thật) |
+| `apps/crm/backend` | 846/846 đạt, `tsc` sạch |
+| `apps/brain` (não AI) | 266 đạt, 3 bỏ qua (cần Redis thật) |
 | `packages/channel-sdk` | 108/108 |
-| `apps/gateway` | 34/34 |
-| `packages/adapters/chatwoot` | 21/21 |
+| `apps/gateway` | 36/36 |
+| `packages/adapters/chatwoot` | 24/24 |
 | `apps/crm/frontend` | `vue-tsc` sạch, `npm run build` đạt; kiểm bằng trình duyệt ở 1440×900 và 375×812, sáng và tối |
 
 Ghi chú: 1 test `profile-media` chập chờn khi chạy cả bộ song song (chạy riêng 3 lần đều đạt, chạy lại cả bộ đạt). 1 test `assist` hỏng sau nửa đêm do phụ thuộc giờ thật, đã sửa trong lô 3b.

@@ -6,6 +6,11 @@
  *   POST /api/internal/channels/message-status  body: { externalAccountId, externalMessageId, status, error? }
  */
 import type { IngestMessage } from '@opc/channel-sdk';
+
+/** Kết quả route ingest. Tin mới (created) có đủ khoá để chuyển cho não AI (Lô 10). */
+export interface IngestResponse {
+  status: string; messageId?: string; conversationId?: string; contactId?: string; orgId?: string; channelAccountId?: string;
+}
 import { PermanentIngestError } from './chatwoot-hook.ts';
 
 export interface CrmClientOptions {
@@ -36,7 +41,7 @@ export function createCrmClient(opts: CrmClientOptions) {
   }
 
   return {
-    ingest: (message: IngestMessage) => post<{ status: string; messageId?: string }>('/api/internal/channels/ingest', message),
+    ingest: (message: IngestMessage) => post<IngestResponse>('/api/internal/channels/ingest', message),
     updateStatus: async (input: { externalAccountId: string; externalMessageId: string; status: string; error?: string }) => {
       await post('/api/internal/channels/message-status', input);
     },

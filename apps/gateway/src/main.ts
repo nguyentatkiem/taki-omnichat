@@ -69,13 +69,20 @@ const cw = {
   accountId: process.env.CHATWOOT_ACCOUNT_ID ?? '',
   apiToken: process.env.CHATWOOT_API_TOKEN ?? '',
   webhookSecret: process.env.CHATWOOT_WEBHOOK_SECRET ?? '',
+  // Lô 10: token Agent Bot để GỬI tin — khách thấy "TAKI Academy" / "Trợ lý AI", không thấy tên tài khoản quản trị.
+  staffBotToken: process.env.CHATWOOT_STAFF_BOT_TOKEN ?? '',
+  aiBotToken: process.env.CHATWOOT_AI_BOT_TOKEN ?? '',
 };
 const chatwootOn = Boolean(cw.url && cw.accountId && cw.apiToken && cw.webhookSecret);
 let chatwootQueue: Queue | null = null;
 let chatwootWorker: Worker | null = null;
 let chatwootInboxes: (() => Promise<{ accountId: string; inboxes: SafeInbox[] }>) | undefined;
 if (chatwootOn) {
-  const client = new ChatwootClient({ baseUrl: cw.url, accountId: cw.accountId, apiToken: cw.apiToken });
+  const client = new ChatwootClient({
+    baseUrl: cw.url, accountId: cw.accountId, apiToken: cw.apiToken,
+    senderTokens: { ...(cw.staffBotToken ? { human: cw.staffBotToken } : {}), ...(cw.aiBotToken ? { ai: cw.aiBotToken } : {}) },
+  });
+  if (!cw.staffBotToken) console.warn('⚠️  Thiếu CHATWOOT_STAFF_BOT_TOKEN: tin nhân viên sẽ hiện TÊN tài khoản quản trị Chatwoot với khách.');
   chatwootInboxes = async () => ({
     accountId: client.accountId,
     inboxes: (await client.listInboxesRaw()).map((r) => toSafeInbox(r, client.accountId)).filter((x): x is SafeInbox => x !== null),
@@ -91,7 +98,10 @@ if (chatwootOn) {
     QUEUES.chatwootEvents,
     async (job) => {
       try {
-        return await processChatwootEvent(job.data, crm);
+        return await processChatwootEvent(job.data, {
+          ...crm,
+          ...(agentQueue ? { forwardToAgent: async (m, jobId) => { await agentQueue.add('message', m, { jobId }); } } : {}),
+        });
       } catch (err) {
         if (err instanceof PermanentIngestError) throw new UnrecoverableError(err.message);
         throw err;

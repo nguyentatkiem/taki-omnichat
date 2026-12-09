@@ -89,3 +89,17 @@ export const messengerFailedUpdate = {
 };
 
 export const conversationCreated = { event: 'conversation_created', ...conversation('Channel::WebWidget', 3, 44, 'x') };
+
+/** Lô 10: khách bấm nút "Lịch khai giảng" trên tin input_select (Chatwoot cập nhật tin cũ, không tạo tin mới). */
+export const webChoiceSubmitted = {
+  ...webOutgoingFromBot,
+  event: 'message_updated',
+  id: 1201,
+  status: 'read',
+  content: 'Anh/chị muốn xem gì ạ?',
+  content_type: 'input_select',
+  content_attributes: {
+    items: [{ title: 'Xem học phí', value: 'hoc_phi' }, { title: 'Lịch khai giảng', value: 'lich' }],
+    submitted_values: [{ title: 'Lịch khai giảng', value: 'lich' }],
+  },
+};

@@ -70,6 +70,8 @@ describe('POST /hooks/chatwoot', () => {
   it('jobId: message_updated tách theo trạng thái, không có dấu ":"', () => {
     expect(chatwootJobId(fx.messengerFailedUpdate as unknown as Record<string, unknown>)).toBe('cwu_1_2002_failed');
     expect(chatwootJobId({ event: 'message_created' })).toBeNull();
+    // Lô 10: bấm nút gợi ý có mã riêng — không bị gộp với sự kiện "đã xem" cùng trạng thái read
+    expect(chatwootJobId(fx.webChoiceSubmitted as unknown as Record<string, unknown>)).toBe('cwu_1_1201_chon');
   });
 });
 
@@ -87,6 +89,27 @@ describe('worker processChatwootEvent', () => {
     const updateStatus = vi.fn(async () => {});
     await processChatwootEvent(fx.messengerFailedUpdate, { ingest: vi.fn(), updateStatus, now });
     expect(updateStatus).toHaveBeenCalledWith({ externalAccountId: 'chatwoot:1:inbox:5', externalMessageId: '2002', status: 'failed', error: '(#10) Message sent outside allowed window' });
+  });
+
+  it('Lô 10: tin khách MỚI → chuyển cho não AI với đủ khoá CRM; tin trùng hoặc tin ra thì không', async () => {
+    const keys = { conversationId: 'conv-1', contactId: 'ct-1', orgId: 'org-1', channelAccountId: 'acc-1' };
+    const forwardToAgent = vi.fn(async () => {});
+    await processChatwootEvent(fx.webIncomingText, { ingest: vi.fn(async () => ({ status: 'created', messageId: 'crm-1', ...keys })), updateStatus: vi.fn(), forwardToAgent, now });
+    expect(forwardToAgent).toHaveBeenCalledTimes(1);
+    const [m, jobId] = forwardToAgent.mock.calls[0]! as unknown as [Record<string, unknown>, string];
+    expect(m).toMatchObject({ id: 'crm-1', orgId: 'org-1', channelAccountId: 'acc-1', channelType: 'webchat', direction: 'inbound', origin: 'contact', crm: { conversationId: 'conv-1', messageId: 'crm-1', contactId: 'ct-1' } });
+    expect(m).not.toHaveProperty('externalAccountId');
+    expect(jobId).toMatch(/^m_[0-9a-f]{40}$/);
+
+    await processChatwootEvent(fx.webIncomingText, { ingest: vi.fn(async () => ({ status: 'duplicate', messageId: 'crm-1', ...keys })), updateStatus: vi.fn(), forwardToAgent, now });
+    await processChatwootEvent(fx.webOutgoingFromBot, { ingest: vi.fn(async () => ({ status: 'created', messageId: 'crm-2', ...keys })), updateStatus: vi.fn(), forwardToAgent, now });
+    expect(forwardToAgent).toHaveBeenCalledTimes(1);
+  });
+
+  it('Lô 10: CRM cũ không trả orgId/channelAccountId → không chuyển (không đoán)', async () => {
+    const forwardToAgent = vi.fn(async () => {});
+    await processChatwootEvent(fx.webIncomingText, { ingest: vi.fn(async () => ({ status: 'created', messageId: 'crm-1' })), updateStatus: vi.fn(), forwardToAgent, now });
+    expect(forwardToAgent).not.toHaveBeenCalled();
   });
 
   it('ghi chú nội bộ → bỏ, không gọi CRM', async () => {

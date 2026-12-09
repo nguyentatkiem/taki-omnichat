@@ -37,6 +37,7 @@ function fakeDb(run: { id: string; draftText: string | null } | null, opts: { cl
       updateMany: vi.fn().mockResolvedValue({ count: opts.claimed ?? 1 }),
     },
     aiFeedback: { create: vi.fn(async ({ data }) => { created.push(data); return data; }) },
+    message: { updateMany: vi.fn().mockResolvedValue({ count: 1 }) },
   };
   return { db, created };
 }
@@ -54,6 +55,15 @@ describe('linkSentToDraft — gắn tin gửi với nháp AI', () => {
     expect(where.reviewedAt.gte.getTime()).toBe(now.getTime() - LINK_WINDOW_MS);
     expect(db.agentRun.updateMany).toHaveBeenCalledWith({ where: { id: 'r1', finalText: null }, data: { finalText: 'Dạ em chào chị ạ' } });
     expect(created[0]).toMatchObject({ runId: 'r1', kind: 'verbatim', editRatio: 0, messageId: 'm1', userId: 'u1' });
+  });
+
+  it('Lô 10: gửi nguyên văn → gắn tin với lượt AI (não AI không giữ im); sửa thì không gắn', async () => {
+    const a = fakeDb({ id: 'r1', draftText: 'Dạ em chào chị ạ' });
+    await linkSentToDraft(input, { db: a.db, now: () => now });
+    expect(a.db.message.updateMany).toHaveBeenCalledWith({ where: { id: 'm1', agentRunId: null }, data: { agentRunId: 'r1' } });
+    const b = fakeDb({ id: 'r1', draftText: 'Dạ em chào anh ạ, anh cần gì ạ' });
+    await linkSentToDraft({ ...input, content: 'Dạ em chào chị ạ, chị cần gì ạ' }, { db: b.db, now: () => now });
+    expect(b.db.message.updateMany).not.toHaveBeenCalled();
   });
 
   it('không đổi status lượt AI (status sent = AI tự gửi)', async () => {
