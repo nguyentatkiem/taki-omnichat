@@ -14,6 +14,8 @@ import {
   buildAppointmentsSheet,
 } from './excel-sheet-builders.js';
 import { getOmniReport, ReportRangeError } from './omni-report.js';
+import { getAdminOverview } from './admin-overview.js';
+import { requireRole } from '../auth/role-middleware.js';
 
 type QueryParams = Record<string, string>;
 
@@ -35,6 +37,18 @@ export async function reportRoutes(app: FastifyInstance): Promise<void> {
       if (err instanceof ReportRangeError) return reply.status(400).send({ error: err.message });
       logger.error('[reports] omni error:', err);
       return reply.status(500).send({ error: 'Không tải được báo cáo' });
+    }
+  });
+
+  // GET /api/v1/admin/overview?from=&to= — Lô 9: Admin Dashboard tổng kết (chỉ chủ và quản trị)
+  app.get('/api/v1/admin/overview', { preHandler: requireRole('owner', 'admin') }, async (request: FastifyRequest, reply: FastifyReply) => {
+    const q = request.query as QueryParams;
+    try {
+      return await getAdminOverview(request.user!.orgId, { from: q.from || undefined, to: q.to || undefined });
+    } catch (err) {
+      if (err instanceof ReportRangeError) return reply.status(400).send({ error: err.message });
+      logger.error('[admin] overview error:', err);
+      return reply.status(500).send({ error: 'Không tải được bảng quản trị' });
     }
   });
 

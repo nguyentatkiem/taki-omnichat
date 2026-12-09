@@ -8,7 +8,7 @@
 
       <nav class="omni-rail__nav">
         <RouterLink
-          v-for="item in railItems"
+          v-for="item in shownRail"
           :key="item.path"
           :to="item.path"
           class="omni-rail__item"
@@ -120,6 +120,7 @@ import {
   CalendarDays as CalendarIcon,
   Zap as FlowIcon,
   ChartColumn as ReportIcon,
+  LayoutDashboard as AdminIcon,
   Sparkles as AiIcon,
   RadioTower as ChannelIcon,
   Settings as SettingsIcon,
@@ -146,6 +147,8 @@ interface RailItem {
   icon: Component;
   /** Các tiền tố đường dẫn cũng tính là "đang ở mục này". */
   match: string[];
+  /** Lô 9: chỉ chủ và quản trị thấy. */
+  adminOnly?: boolean;
 }
 
 // 7 mục — đúng phạm vi Sếp chốt: Chat, CRM nhỏ, Flow, Não/AI, Kênh, Báo cáo.
@@ -155,9 +158,12 @@ const railItems: RailItem[] = [
   { path: '/appointments', label: 'Lịch hẹn', icon: CalendarIcon, match: ['/appointments'] },
   { path: '/automation/bot/triggers', label: 'Flow tự động', icon: FlowIcon, match: ['/automation'] },
   { path: '/reports', label: 'Báo cáo', icon: ReportIcon, match: ['/reports'] },
+  { path: '/admin', label: 'Tổng quan quản trị', icon: AdminIcon, match: ['/admin'], adminOnly: true },
   { path: '/settings/crm/ai', label: 'Cài đặt AI', icon: AiIcon, match: ['/settings/crm/ai', '/settings/crm/knowledge', '/settings/crm/auto-reply'] },
   { path: '/settings/channels/overview', label: 'Kênh kết nối', icon: ChannelIcon, match: ['/settings/channels/overview', '/settings/channels/zalo', '/settings/channels/facebook', '/zalo-accounts'] },
 ];
+
+const shownRail = computed(() => railItems.filter((i) => !i.adminOnly || authStore.isAdmin));
 
 function matches(prefix: string): boolean {
   return route.path === prefix || route.path.startsWith(prefix + '/');

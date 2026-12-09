@@ -24,13 +24,14 @@ Mục tiêu Sếp chốt: gom chat mọi kênh về một nơi, một não AI, c
 | 5a | `810eec5` | Bỏ tên ZaloCRM còn lộ ra người dùng (trang đăng nhập…). Dòng ghi công Apache 2.0 vẫn giữ ở Báo cáo + NOTICE |
 | demo | `6ee6116` | Link demo một chạm `/demo` và nút "Vào thử" (chỉ máy local, tắt ở production) |
 | sửa | `66c9d63` | Hàng lọc kênh có mũi tên + lăn chuột; tab AI không còn khuất chữ |
-| 6 | (commit này) | Vòng học: bảng `ai_feedback`; gắn tin nhân viên gửi với nháp AI (nguyên văn / sửa ít / viết lại, đo mức sửa); bấm Bỏ hỏi lý do (4 nút); "Báo sai" vào vòng học; khối "Nháp AI: nhân viên dùng thế nào" ở Báo cáo (chủ, quản trị) |
+| 6 | `40161dd` | Vòng học: bảng `ai_feedback`; gắn tin nhân viên gửi với nháp AI (nguyên văn / sửa ít / viết lại, đo mức sửa); bấm Bỏ hỏi lý do (4 nút); "Báo sai" vào vòng học; khối "Nháp AI: nhân viên dùng thế nào" ở Báo cáo (chủ, quản trị) |
+| 9 | (commit này) | Tổng quan quản trị `/admin` (chỉ chủ, quản trị): hàng cảnh báo bấm tới chỗ xử lý (kênh mất kết nối, tin gửi lỗi, việc quá hạn, khách bực, chi phí sát trần, nháp bị bỏ nhiều, báo sai, AI tắt hoặc chạy bóng); 7 khối: sức khoẻ kênh, chất lượng AI + lần bị chốt chặn theo luật, chi phí AI theo ngày và loại, đội ngũ, khách và đơn, vòng học theo ngày, nhật ký thay đổi não. API `GET /admin/overview` |
 
 ## 3. Kiểm thử lần cuối (09/12/2026)
 
 | Phần | Kết quả |
 |---|---|
-| `apps/crm/backend` | 781/781 đạt, `tsc` sạch |
+| `apps/crm/backend` | 817/817 đạt, `tsc` sạch |
 | `apps/brain` (não AI) | 260 đạt, 3 bỏ qua (cần Redis thật) |
 | `packages/channel-sdk` | 108/108 |
 | `apps/gateway` | 34/34 |

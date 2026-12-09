@@ -6,7 +6,7 @@
     <header class="rp-head">
       <div>
         <h1>Báo cáo</h1>
-        <p class="sub">Hiệu quả kênh, nhân viên và trợ lý AI trong {{ rangeDays }} ngày gần nhất.</p>
+        <p class="sub">Hiệu quả kênh, nhân viên và trợ lý AI trong {{ rangeDays }} ngày gần nhất.<router-link v-if="auth.isAdmin" class="link admin-link" to="/admin">Tổng quan quản trị ›</router-link></p>
       </div>
       <div class="head-actions">
         <button class="btn ghost" :disabled="exporting" @click="exportExcel">{{ exporting ? 'Đang xuất…' : 'Xuất Excel' }}</button>
@@ -297,6 +297,7 @@ h1 { font-size: 28px; font-weight: 700; margin: 0; letter-spacing: -0.01em; }
 .menu-item { display: block; width: 100%; text-align: left; padding: 8px 12px; border-radius: 8px; background: none; border: 0; color: var(--omni-text); font-size: 14px; cursor: pointer; }
 .menu-item:hover, .menu-item.on { background: var(--omni-primary-soft); color: var(--omni-primary); }
 .link { background: none; border: 0; color: var(--omni-primary); font-weight: 600; cursor: pointer; padding: 0; }
+.admin-link { margin-left: 10px; text-decoration: none; white-space: nowrap; }
 .sm { font-size: 13px; }
 .muted { color: var(--omni-text-2); }
 .err { color: var(--omni-danger, #dc2626); font-size: 14px; }

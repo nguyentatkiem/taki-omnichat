@@ -338,6 +338,17 @@ async function main() {
           },
         });
       } else if (rnd() < 0.6) {
+        // Lô 9: một phần lượt chuyển người là do chốt chặn nội dung của AI (để bảng quản trị có số).
+        if (rnd() < 0.45) {
+          const rule = pick(['price_mismatch', 'price_mismatch', 'number_not_in_docs', 'link_not_allowed', 'banned_phrase'] as const);
+          await prisma.agentRun.create({
+            data: {
+              orgId, conversationId: conv.id, messageId: inMsg.id, agent: 'sales:abs-sales-agent', intent: 'hoi_gia', confidence: 0.6,
+              model: 'claude-sonnet-5-5', draftText: null, status: 'blocked', createdAt: new Date(inAt.getTime() + 7000), costUsd: 0.003,
+              guardrailHits: [{ rule, action: 'block', detail: 'lịch sử mẫu' }, { rule: 'delivery', action: 'block', detail: 'draft:guard' }],
+            },
+          });
+        }
         await prisma.handoff.create({
           data: {
             orgId, conversationId: conv.id, reason: pick(HIST_REASON), fromAgent: 'sales', toUserId: staff, summary: 'Lịch sử mẫu',

@@ -57,6 +57,13 @@ const routes = [
     meta: { requiresAuth: true },
   },
   {
+    // Lô 9: Tổng quan quản trị — chỉ chủ và quản trị (người khác về /reports).
+    path: '/admin',
+    name: 'Admin',
+    component: () => import('@/views/AdminView.vue'),
+    meta: { requiresAuth: true, requiresAdmin: true },
+  },
+  {
     path: '/reports',
     name: 'Reports',
     component: () => import('@/views/ReportsView.vue'),
@@ -207,6 +214,7 @@ router.beforeEach(async (to, _from, next) => {
         return next('/login');
       }
     }
+    if (to.meta.requiresAdmin && !authStore.isAdmin) return next('/reports');
   }
 
   next();
