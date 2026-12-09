@@ -28,6 +28,8 @@ export interface ServerDeps {
   sendIdempotency?: SendIdempotency;
   /** GĐ 2 bước 10: liệt kê inbox Chatwoot (đã lọc bí mật). Không đặt = Chatwoot chưa bật → 503. */
   chatwootInboxes?: () => Promise<{ accountId: string; inboxes: SafeInbox[] }>;
+  /** Tạo hộp thư Chat website (OmniChat tự tạo, không cần mở Chatwoot). */
+  createWebInbox?: (input: WebInboxInput) => Promise<{ accountId: string; inbox: SafeInbox }>;
 }
 
 /**
@@ -113,6 +115,20 @@ export function buildServer(deps: ServerDeps): FastifyInstance {
     }
   });
 
+  app.post('/chatwoot/inboxes/web', async (req, reply) => {
+    if (!tokenOk(req, deps.internalToken)) return reply.status(401).send({ error: 'Sai token nội bộ' });
+    if (!deps.createWebInbox) return reply.status(503).send({ error: 'Gateway chưa bật hộp thư web (thiếu CHATWOOT_* trong .env)' });
+    const input = parseWebInboxInput(req.body);
+    if (typeof input === 'string') return reply.status(400).send({ error: input });
+    try {
+      return await deps.createWebInbox(input);
+    } catch (err) {
+      req.log.warn(err);
+      const status = err instanceof ChannelSendError ? err.status : undefined;
+      return reply.status(status === 422 ? 422 : 502).send({ error: `Không tạo được hộp thư${status ? ` (mã ${status})` : ''}: ${(err as Error).message}` });
+    }
+  });
+
   app.get<{ Params: { day: string }; Querystring: { ids?: string } }>('/ledger/:day', async (req, reply) => {
     if (!tokenOk(req, deps.internalToken)) return reply.status(401).send({ error: 'Sai token nội bộ' });
     if (!/^\d{4}-\d{2}-\d{2}$/.test(req.params.day)) return reply.status(400).send({ error: 'Ngày dạng YYYY-MM-DD' });
@@ -123,4 +139,25 @@ export function buildServer(deps: ServerDeps): FastifyInstance {
   });
 
   return app;
+}
+
+export interface WebInboxInput { name: string; websiteUrl: string; widgetColor: string; welcomeTitle: string; welcomeTagline: string }
+
+/** Kiểm thân tạo hộp thư web. Sai → câu báo lỗi. Thuần. */
+export function parseWebInboxInput(body: unknown): WebInboxInput | string {
+  const b = (body && typeof body === 'object' ? body : {}) as Record<string, unknown>;
+  const str = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
+  const name = str(b.name, 60);
+  if (name.length < 2) return 'Tên hộp thư cần ít nhất 2 ký tự';
+  let websiteUrl: string;
+  try {
+    const u = new URL(str(b.websiteUrl, 300));
+    if (u.protocol !== 'https:' && u.protocol !== 'http:') return 'Địa chỉ website phải bắt đầu bằng https://';
+    websiteUrl = u.origin;
+  } catch {
+    return 'Địa chỉ website không hợp lệ';
+  }
+  const widgetColor = str(b.widgetColor, 7) || '#F97316';
+  if (!/^#[0-9a-f]{6}$/i.test(widgetColor)) return 'Màu dạng #RRGGBB';
+  return { name, websiteUrl, widgetColor, welcomeTitle: str(b.welcomeTitle, 100), welcomeTagline: str(b.welcomeTagline, 255) };
 }

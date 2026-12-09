@@ -11,7 +11,7 @@ vi.mock('../../src/modules/auth/auth-middleware.js', () => ({
   authMiddleware: async (req: any) => { req.user = { id: 'u-1', orgId: 'org-1', role }; },
 }));
 
-const { listChannels, syncChatwootInboxes, widgetEmbedCode, safePublicUrl, channelHealth, ChannelSettingsError } =
+const { listChannels, syncChatwootInboxes, widgetEmbedCode, safePublicUrl, channelHealth, ChannelSettingsError, createWebChat } =
   await import('../../src/modules/channels/channel-settings.js');
 const { channelSettingsRoutes } = await import('../../src/modules/channels/channel-settings-routes.js');
 
@@ -153,6 +153,10 @@ describe('hàm thuần', () => {
   it('safePublicUrl chỉ nhận https, bỏ đường dẫn', () => {
     expect(safePublicUrl('https://chat.takiuni.com/abc')).toBe('https://chat.takiuni.com');
     expect(safePublicUrl('http://chat.takiuni.com')).toBeNull();
+    // Lô gộp: http chỉ cho máy local (bản thử widget qua địa chỉ OmniChat)
+    expect(safePublicUrl('http://localhost:5310/x')).toBe('http://localhost:5310');
+    expect(safePublicUrl('http://127.0.0.1:5310')).toBe('http://127.0.0.1:5310');
+    expect(safePublicUrl('http://localhost.evil.com')).toBeNull();
     expect(safePublicUrl("https://x.com';alert(1)//")).toBeNull();
     expect(safePublicUrl('javascript:alert(1)')).toBeNull();
     expect(safePublicUrl('')).toBeNull();
@@ -179,5 +183,24 @@ describe('route', () => {
     expect((await app.inject({ method: 'POST', url: '/api/v1/channels/sync-chatwoot' })).statusCode).toBe(403);
     role = 'admin';
     await app.close();
+  });
+});
+
+describe('Lô gộp: tạo Chat website ngay trong OmniChat', () => {
+  it('gọi Gateway tạo hộp thư, đồng bộ, trả id tài khoản kênh mới; lỗi kiểm dữ liệu → 400 kèm lý do', async () => {
+    const { db, rows } = makeDb();
+    const created = { inboxId: 3, externalAccountId: 'chatwoot:1:inbox:3', channelType: 'webchat', chatwootChannel: 'Channel::WebWidget', name: 'taki.vn', reauthorizationRequired: false, widget };
+    const f = gw({ '/chatwoot/inboxes/web': { status: 200, body: { accountId: '1', inbox: created } }, '/chatwoot/inboxes': { status: 200, body: { accountId: '1', inboxes: [created] } } });
+    const r = await createWebChat('org-1', { name: 'taki.vn', websiteUrl: 'https://taki.vn' }, deps(db, f));
+    expect(r.channelAccountId).toBe(rows[0]!.id);
+    expect(r.sync.created).toBe(1);
+    const call = f.mock.calls.find((c) => String(c[0]).endsWith('/chatwoot/inboxes/web'))!;
+    expect((call[1] as any).method).toBe('POST');
+    expect(JSON.parse((call[1] as any).body)).toEqual({ name: 'taki.vn', websiteUrl: 'https://taki.vn' });
+
+    const bad = gw({ '/chatwoot/inboxes/web': { status: 400, body: { error: 'Địa chỉ website không hợp lệ' } } });
+    await expect(createWebChat('org-1', { name: 'x' }, deps(db, bad))).rejects.toMatchObject({ status: 400, message: 'Địa chỉ website không hợp lệ' });
+    const down = gw({ '/chatwoot/inboxes/web': Object.assign(new TypeError('fetch failed'), { cause: { code: 'ECONNREFUSED' } }) });
+    await expect(createWebChat('org-1', {}, deps(db, down))).rejects.toMatchObject({ status: 503 });
   });
 });

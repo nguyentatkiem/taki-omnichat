@@ -139,6 +139,27 @@ export class ChatwootClient {
     return Array.isArray(body.payload) ? body.payload : [];
   }
 
+  /**
+   * Tạo hộp thư Chat website (Channel::WebWidget). Trả inbox THÔ (có khoá bí mật): chỉ dùng qua toSafeInbox.
+   * Tham số theo `Channel::WebWidget::EDITABLE_ATTRS` của Chatwoot v4.20.3 (ADR 0003).
+   */
+  async createWebInbox(input: { name: string; websiteUrl: string; widgetColor: string; welcomeTitle?: string; welcomeTagline?: string }): Promise<unknown> {
+    return this.call<unknown>('/inboxes', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: input.name,
+        channel: {
+          type: 'web_widget',
+          website_url: input.websiteUrl,
+          widget_color: input.widgetColor,
+          welcome_title: input.welcomeTitle ?? '',
+          welcome_tagline: input.welcomeTagline ?? '',
+        },
+      }),
+    });
+  }
+
   get accountId(): string {
     return String(this.opts.accountId);
   }

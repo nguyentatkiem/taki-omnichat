@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <!-- Lô 10: trang web thử widget chat (bản chạy trên máy). Mở: preview "omnichat-widget-thu" → http://localhost:5320
-     websiteToken đọc từ ?token=… (lấy ở OmniChat → Kênh kết nối → Website TAKI), Chatwoot ở http://localhost:3100. -->
+     websiteToken đọc từ ?token=… (lấy ở OmniChat → Kênh kết nối → Website TAKI), widget tải qua địa chỉ OmniChat (http://localhost:5310), OmniChat chuyển tiếp ngầm sang hộp thư web. -->
 <html lang="vi">
 <head>
   <meta charset="utf-8" />
@@ -27,10 +27,10 @@
     if (!token) {
       st.innerHTML = '<span class="warn">Thiếu mã widget.</span> Mở trang với <code>?token=…</code> (mã ở Kênh kết nối → Website TAKI).';
     } else {
-      st.textContent = 'Widget đang nối tới Chatwoot trên máy (http://localhost:3100).';
+      st.textContent = 'Widget tải qua địa chỉ OmniChat trên máy (http://localhost:5310).';
       window.chatwootSettings = { locale: 'vi', position: 'right', type: 'standard' };
       (function (d, t) {
-        var BASE_URL = 'http://localhost:3100';
+        var BASE_URL = 'http://localhost:5310';
         var g = d.createElement(t), s = d.getElementsByTagName(t)[0];
         g.src = BASE_URL + '/packs/js/sdk.js';
         g.async = true;

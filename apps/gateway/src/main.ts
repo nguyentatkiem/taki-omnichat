@@ -16,7 +16,7 @@ import { PermanentIngestError, processChatwootEvent } from './chatwoot-hook.ts';
 import { createCrmClient } from './crm-client.ts';
 import { ContractViolation, processInbound } from './inbound.ts';
 import { Ledger } from './ledger.ts';
-import { buildServer } from './server.ts';
+import { buildServer, type WebInboxInput } from './server.ts';
 
 function need(name: string): string {
   const v = process.env[name];
@@ -77,6 +77,7 @@ const chatwootOn = Boolean(cw.url && cw.accountId && cw.apiToken && cw.webhookSe
 let chatwootQueue: Queue | null = null;
 let chatwootWorker: Worker | null = null;
 let chatwootInboxes: (() => Promise<{ accountId: string; inboxes: SafeInbox[] }>) | undefined;
+let createWebInbox: ((input: WebInboxInput) => Promise<{ accountId: string; inbox: SafeInbox }>) | undefined;
 if (chatwootOn) {
   const client = new ChatwootClient({
     baseUrl: cw.url, accountId: cw.accountId, apiToken: cw.apiToken,
@@ -87,6 +88,11 @@ if (chatwootOn) {
     accountId: client.accountId,
     inboxes: (await client.listInboxesRaw()).map((r) => toSafeInbox(r, client.accountId)).filter((x): x is SafeInbox => x !== null),
   });
+  createWebInbox = async (input) => {
+    const inbox = toSafeInbox(await client.createWebInbox(input), client.accountId);
+    if (!inbox) throw new Error('Chatwoot trả hộp thư không đọc được');
+    return { accountId: client.accountId, inbox };
+  };
   for (const type of CHATWOOT_CHANNELS) adapters.set(type, createChatwootAdapter({ type, client }));
   chatwootQueue = new Queue(QUEUES.chatwootEvents, {
     connection: redis,
@@ -143,7 +149,7 @@ const sendIdempotency = {
 };
 
 const app = buildServer({
-  adapters, ledger, internalToken, busStatus: () => redis.status, logger: true, sendIdempotency, chatwootInboxes,
+  adapters, ledger, internalToken, busStatus: () => redis.status, logger: true, sendIdempotency, chatwootInboxes, createWebInbox,
   chatwootHook: {
     secret: chatwootOn ? cw.webhookSecret : "", // thiếu cấu hình → route trả 503
     enqueue: async (jobId, payload) => {

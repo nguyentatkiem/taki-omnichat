@@ -3,6 +3,7 @@
  *
  *   GET  /api/v1/channels                 kênh của tổ chức + sức khoẻ + mã nhúng chat web   (owner/admin)
  *   POST /api/v1/channels/sync-chatwoot   đồng bộ inbox Chatwoot → tài khoản kênh            (owner/admin)
+ *   POST /api/v1/channels/webchat         tạo Chat website ngay trong OmniChat (Lô gộp)       (owner/admin)
  *   PATCH /api/v1/channels/:id/welcome    {enabled} bật/tắt tin chào kèm nút (Chat web, Lô 10b) (owner/admin)
  *
  * Xem channel-settings.ts. Không có route sửa/xoá kênh ở GĐ 2: thêm/xoá inbox làm trong Chatwoot rồi bấm Đồng bộ.
@@ -11,7 +12,8 @@ import type { FastifyInstance } from 'fastify';
 import { logger } from '../../shared/utils/logger.js';
 import { authMiddleware } from '../auth/auth-middleware.js';
 import { requireRole } from '../auth/role-middleware.js';
-import { ChannelSettingsError, listChannels, syncChatwootInboxes } from './channel-settings.js';
+import { ChannelSettingsError, createWebChat, listChannels, syncChatwootInboxes } from './channel-settings.js';
+import { logActivity } from '../activity/activity-logger.js';
 import { setWelcomeEnabled, WelcomeError } from './welcome.js';
 
 export async function channelSettingsRoutes(app: FastifyInstance): Promise<void> {
@@ -34,6 +36,24 @@ export async function channelSettingsRoutes(app: FastifyInstance): Promise<void>
   });
 
   let syncing = false;
+  // POST /api/v1/channels/webchat {name, websiteUrl, widgetColor?, welcomeTitle?, welcomeTagline?} — tạo Chat website ngay trong OmniChat
+  app.post('/api/v1/channels/webchat', { preHandler: guard }, async (request, reply) => {
+    if (syncing) return reply.status(409).send({ error: 'Đang đồng bộ kênh — chờ vài giây rồi thử lại' });
+    syncing = true;
+    try {
+      const r = await createWebChat(request.user!.orgId, request.body);
+      logActivity({ orgId: request.user!.orgId, userId: request.user!.id, action: 'channel_create', entityType: 'channel_account', entityId: r.channelAccountId ?? undefined, details: { type: 'webchat' } });
+      return { channelAccountId: r.channelAccountId, ...(await listChannels(request.user!.orgId)) };
+    } catch (err) {
+      if (err instanceof ChannelSettingsError) return reply.status(err.status).send({ error: err.message });
+      logger.error('[channels.settings] tạo chat web lỗi:', err);
+      return reply.status(500).send({ error: 'Không tạo được kênh chat web' });
+    } finally {
+      syncing = false;
+    }
+  });
+
+
   app.post('/api/v1/channels/sync-chatwoot', { preHandler: guard }, async (request, reply) => {
     if (syncing) return reply.status(409).send({ error: 'Đang đồng bộ — chờ vài giây rồi thử lại' });
     syncing = true;

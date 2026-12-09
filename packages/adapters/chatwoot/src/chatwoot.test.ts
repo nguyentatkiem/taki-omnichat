@@ -236,3 +236,15 @@ describe('inbox an toàn cho trang Kênh (bước 10)', () => {
     expect(toSafeInbox(null, 1)).toBeNull();
   });
 });
+
+describe('Lô gộp: tạo hộp thư Chat website', () => {
+  it('POST /inboxes đúng tài khoản, đúng dạng kênh web_widget', async () => {
+    const fetchMock = vi.fn(async (_u: string | URL | Request, _i?: RequestInit) => new Response(JSON.stringify({ id: 7 }), { status: 200, headers: { 'content-type': 'application/json' } }));
+    const client = new ChatwootClient({ baseUrl: 'http://cw.test/', accountId: 1, apiToken: 'tok', fetch: fetchMock as typeof fetch });
+    await client.createWebInbox({ name: 'Web', websiteUrl: 'https://taki.vn', widgetColor: '#F97316', welcomeTitle: 'Xin chào' });
+    const [url, init] = fetchMock.mock.calls[0]!;
+    expect(String(url)).toBe('http://cw.test/api/v1/accounts/1/inboxes');
+    expect(init!.method).toBe('POST');
+    expect(JSON.parse(String(init!.body))).toEqual({ name: 'Web', channel: { type: 'web_widget', website_url: 'https://taki.vn', widget_color: '#F97316', welcome_title: 'Xin chào', welcome_tagline: '' } });
+  });
+});

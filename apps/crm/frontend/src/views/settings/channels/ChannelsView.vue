@@ -1,6 +1,6 @@
 <!-- TAKI OmniChat GĐ2 bước 10 (12/2026): trang "Kênh kết nối" — theo docs/design/ui/B6-Kenh-ket-noi.png.
-     Lưới thẻ kênh (Zalo gộp 1 thẻ; chat web / Messenger / Instagram = inbox Chatwoot) + sức khoẻ Gateway/Chatwoot,
-     nút "Đồng bộ từ Chatwoot", mã nhúng chat web để dán vào website. Mức tự chủ AI chỉ hiển thị (GĐ 3 mới dùng).
+     Lưới thẻ kênh (Zalo gộp 1 thẻ; chat web / Messenger / Instagram = hộp thư Chatwoot chạy ẩn) + sức khoẻ,
+     nút "Đồng bộ kênh", mã nhúng chat web. Lô gộp (09/12/2026): tạo chat website NGAY TẠI ĐÂY, không mở Chatwoot. Mức tự chủ AI chỉ hiển thị (GĐ 3 mới dùng).
      Backend: modules/channels/channel-settings*.ts. -->
 <template>
   <div class="chv">
@@ -12,7 +12,7 @@
           <span class="hp" :class="data.health.gateway === 'up' ? 'ok' : 'bad'" title="Gateway: máy chủ nhận và gửi tin của mọi kênh">
             <i></i>Máy nhận tin: {{ data.health.gateway === 'up' ? 'đang chạy' : 'đang tắt' }}
           </span>
-          <span class="hp" :class="chatwootHealth.cls" title="Chatwoot: hộp thư chạy ẩn cho Chat web, Messenger, Instagram"><i></i>Hộp thư web và Meta: {{ chatwootHealth.text }}</span>
+          <span class="hp" :class="chatwootHealth.cls" title="Hộp thư chạy ẩn cho Chat web, Messenger, Instagram"><i></i>Hộp thư web và Meta: {{ chatwootHealth.text }}</span>
         </div>
       </div>
       <div class="chv-actions">
@@ -88,8 +88,8 @@
         </div>
 
         <div v-if="!widget" class="web-empty">
-          Chưa có kênh chat web có mã nhúng. Tạo hộp thư loại <b>Website</b> rồi bấm <b>Đồng bộ kênh</b>.
-          <button class="link" @click="openAdd('webchat')">Xem cách làm</button>
+          Chưa có kênh chat website.
+          <button class="link" @click="openAdd('webchat')">Tạo kênh chat website</button>
         </div>
 
         <div v-else class="web-body">
@@ -128,7 +128,7 @@
               </div>
               <div class="wpv-input"><span>Nhập tin nhắn…</span><i aria-hidden="true">➤</i></div>
             </div>
-            <p class="hint">Xem trước gần đúng. Chữ ở chân khung và tên người gửi do Chatwoot hiển thị; cách chỉnh xem docs/guides/CHAT-WEB-WIDGET.md.</p>
+            <p class="hint">Xem trước gần đúng. Chữ ở chân khung và tên người gửi do hộp thư web hiển thị.</p>
             <ul class="web-props">
               <li><span class="sw" :style="{ background: color }"></span>Màu chủ đạo <b>{{ color }}</b></li>
               <li>Lời chào: {{ widget.widget!.welcomeTitle || '—' }}<template v-if="widget.widget!.welcomeTagline"> — {{ widget.widget!.welcomeTagline }}</template></li>
@@ -166,19 +166,43 @@
           </div>
           <router-link class="btn sm" to="/settings/channels/zalo">Mở</router-link>
         </div>
-        <div class="opt" :class="{ focus: addFocus && addFocus !== 'zalo' }">
+        <!-- Chat website: tạo ngay trong OmniChat (Lô gộp) -->
+        <div class="opt" :class="{ focus: addFocus === 'webchat' }">
+          <div class="logo sm" :style="{ background: meta('webchat').background }">{{ meta('webchat').glyph }}</div>
+          <div class="opt-body">
+            <b>Chat trên website</b>
+            <p>Tạo khung chat cho website của anh chị. Xong là có mã nhúng để dán vào website.</p>
+            <form class="wf" @submit.prevent="createWeb">
+              <label for="wf-name">Tên kênh</label>
+              <input id="wf-name" v-model="webForm.name" maxlength="60" placeholder="Ví dụ: Website TAKI" required />
+              <label for="wf-url">Địa chỉ website</label>
+              <input id="wf-url" v-model="webForm.websiteUrl" maxlength="300" placeholder="https://taki.vn" inputmode="url" required />
+              <div class="wf-row">
+                <div>
+                  <label for="wf-title">Lời chào trên khung chat</label>
+                  <input id="wf-title" v-model="webForm.welcomeTitle" maxlength="100" placeholder="Xin chào 👋" />
+                </div>
+                <div class="wf-color">
+                  <label for="wf-color">Màu</label>
+                  <input id="wf-color" v-model="webForm.widgetColor" type="color" />
+                </div>
+              </div>
+              <button class="btn sm primary" type="submit" :disabled="creating || webForm.name.trim().length < 2 || !webForm.websiteUrl.trim()">
+                {{ creating ? 'Đang tạo…' : 'Tạo kênh chat website' }}
+              </button>
+            </form>
+          </div>
+        </div>
+        <!-- Messenger / Instagram: bước 2 của Lô gộp -->
+        <div class="opt" :class="{ focus: addFocus === 'messenger' || addFocus === 'instagram' }">
           <div class="logos">
-            <div v-for="t in CORE" :key="t" class="logo xs" :style="{ background: meta(t).background }">{{ meta(t).glyph }}</div>
+            <div v-for="t in META_TYPES" :key="t" class="logo xs" :style="{ background: meta(t).background }">{{ meta(t).glyph }}</div>
           </div>
           <div class="opt-body">
-            <b>Chat website · Messenger · Instagram</b>
-            <ol>
-              <li>Mở Chatwoot <b>trên máy chủ</b> (http://localhost:3100) → Cài đặt → Hộp thư → Thêm hộp thư → chọn Website, Messenger hoặc Instagram.</li>
-              <li>Quay lại đây, bấm <b>Đồng bộ từ Chatwoot</b> — kênh mới hiện ngay trong danh sách.</li>
-            </ol>
-            <p class="hint">Messenger / Instagram cần ứng dụng Meta (đang chờ duyệt — chạy chế độ thử trước).</p>
+            <b>Messenger · Instagram</b>
+            <p>Đăng nhập Facebook bằng tài khoản quản trị Trang, chọn Trang để nối. Đang chờ Meta duyệt ứng dụng: chỉ tài khoản thử nghiệm nối được.</p>
           </div>
-          <button class="btn sm primary" :disabled="syncing" @click="addOpen = false; sync()">Đồng bộ</button>
+          <span class="pill off">Sắp có</span>
         </div>
         <p class="hint">Sắp có: Zalo OA, TikTok Shop, Shopee, Lazada, WhatsApp, Telegram, Email.</p>
         <div class="modal-foot"><button class="btn" @click="addOpen = false">Đóng</button></div>
@@ -188,7 +212,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { api } from '@/api';
 import { CHANNELS } from '@/constants/channels';
 import { useToast } from '@/composables/use-toast';
@@ -275,12 +299,12 @@ function accountPill(a: Account): { cls: string; text: string; hint?: string } {
   if (a.status === 'archived') return { cls: 'off', text: 'Ngừng dùng' };
   if (a.status === 'paused') return { cls: 'off', text: '❚❚ Tạm dừng' };
   if (a.missingInChatwoot || a.status === 'disconnected') {
-    return { cls: 'bad', text: '● Mất kết nối', hint: 'Không còn hộp thư này trong Chatwoot — hội thoại cũ vẫn xem được' };
+    return { cls: 'bad', text: '● Mất kết nối', hint: 'Hộp thư của kênh này không còn — hội thoại cũ vẫn xem được' };
   }
-  if (a.reauthorizationRequired) return { cls: 'warn', text: '● Cần kết nối lại', hint: 'Meta yêu cầu đăng nhập lại trong Chatwoot' };
+  if (a.reauthorizationRequired) return { cls: 'warn', text: '● Cần kết nối lại', hint: 'Meta yêu cầu đăng nhập Facebook lại cho Trang này' };
   const h = data.value!.health;
   if (h.gateway !== 'up') return { cls: 'bad', text: '● Mất kết nối', hint: 'Máy nhận tin (Gateway) đang tắt: chưa nhận, gửi được tin cho tới khi chạy lại' };
-  if (a.source === 'chatwoot' && h.chatwoot !== 'ok') return { cls: 'warn', text: '● Cần kiểm tra', hint: `Hộp thư web và Meta (Chatwoot): ${chatwootHealth.value.text}` };
+  if (a.source === 'chatwoot' && h.chatwoot !== 'ok') return { cls: 'warn', text: '● Cần kiểm tra', hint: `Hộp thư web và Meta: ${chatwootHealth.value.text}` };
   return { cls: 'ok', text: '● Đang hoạt động' };
 }
 
@@ -325,7 +349,7 @@ async function sync() {
       r.created && `${r.created} kênh mới`,
       r.updated && `${r.updated} cập nhật`,
       r.reconnected && `${r.reconnected} nối lại`,
-      r.missing && `${r.missing} không còn trong Chatwoot`,
+      r.missing && `${r.missing} kênh không còn hộp thư`,
     ].filter(Boolean);
     toast.push(`Đồng bộ xong${parts.length ? ': ' + parts.join(', ') : ' — không có thay đổi'}`, r.missing ? 'warning' : 'success', 4000);
     if (r.unsupported.length) {
@@ -368,6 +392,29 @@ async function copy(text: string) {
   copied.value = true;
   toast.push('Đã chép mã nhúng', 'success', 2000);
   setTimeout(() => { copied.value = false; }, 2000);
+}
+
+const META_TYPES = ['messenger', 'instagram'] as const;
+const creating = ref(false);
+const webForm = reactive({ name: '', websiteUrl: '', welcomeTitle: '', widgetColor: '#F97316' });
+async function createWeb() {
+  creating.value = true;
+  try {
+    const url = webForm.websiteUrl.trim();
+    const { data: r } = await api.post<ChannelsData & { channelAccountId: string | null }>('/channels/webchat', {
+      ...webForm,
+      websiteUrl: /^https?:\/\//i.test(url) ? url : `https://${url}`,
+    });
+    data.value = r;
+    if (r.channelAccountId) widgetId.value = r.channelAccountId;
+    addOpen.value = false;
+    Object.assign(webForm, { name: '', websiteUrl: '', welcomeTitle: '' });
+    toast.push('Đã tạo kênh chat website. Sao chép mã nhúng bên dưới để dán vào website', 'success', 5000);
+  } catch (err) {
+    toast.push(errMsg(err, 'Không tạo được kênh chat website'), 'error', 5000);
+  } finally {
+    creating.value = false;
+  }
 }
 
 function openAdd(focus: string | null) {
@@ -481,5 +528,13 @@ a.card-ai:hover { text-decoration: underline; }
 .opt-body p, .opt-body ol { margin: 4px 0 0; color: var(--omni-text-2); }
 .opt-body ol { padding-left: 18px; display: grid; gap: 4px; }
 .logos { display: grid; gap: 4px; }
+.wf { display: grid; gap: 6px; margin-top: 10px; }
+.wf label { font-size: 12.5px; font-weight: 600; color: var(--omni-text); }
+.wf input:not([type=color]) { width: 100%; box-sizing: border-box; font: inherit; font-size: 14px; padding: 7px 10px; border: 1px solid var(--omni-border); border-radius: 8px; background: var(--omni-surface); color: var(--omni-text); }
+.wf input:focus { outline: 2px solid var(--omni-primary); outline-offset: -1px; }
+.wf-row { display: grid; grid-template-columns: 1fr auto; gap: 10px; align-items: end; }
+.wf-row > div { display: grid; gap: 6px; }
+.wf-color input { width: 44px; height: 34px; padding: 2px; border: 1px solid var(--omni-border); border-radius: 8px; background: var(--omni-surface); }
+.wf .btn { justify-self: start; margin-top: 4px; }
 .modal-foot { display: flex; justify-content: flex-end; margin-top: 12px; }
 </style>

@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { ChannelSendError, type ChannelAdapter, type NormalizedMessage } from '@opc/channel-sdk';
 import { ContractViolation, processInbound } from './inbound.ts';
 import { Ledger, ledgerMember, vnDay, type LedgerRedis } from './ledger.ts';
-import { buildServer } from './server.ts';
+import { buildServer, parseWebInboxInput } from './server.ts';
 
 function fakeRedis(): LedgerRedis {
   const sets = new Map<string, Set<string>>();
@@ -175,6 +175,29 @@ describe('HTTP /send — chống gửi trùng kênh ngoài Zalo (GĐ 2)', () => 
     const { app, idem } = setup();
     await app.inject({ method: 'POST', url: '/send', payload: { ...body, channelType: 'zalo_personal' }, headers: H });
     expect(idem.claim).not.toHaveBeenCalled();
+  });
+});
+
+describe('HTTP POST /chatwoot/inboxes/web — Lô gộp: OmniChat tự tạo Chat website', () => {
+  const base = { adapters: new Map(), ledger: new Ledger(fakeRedis()), internalToken: 'tok', busStatus: () => 'ready' };
+  const H = { 'x-opc-internal-token': 'tok' };
+  const inbox = { inboxId: 5, externalAccountId: 'chatwoot:1:inbox:5', channelType: 'webchat' as const, chatwootChannel: 'Channel::WebWidget', name: 'Web', reauthorizationRequired: false };
+  it('sai token → 401; chưa bật → 503; thân sai → 400 kèm lý do; đúng → gọi tạo với dữ liệu đã làm sạch', async () => {
+    const create = vi.fn(async () => ({ accountId: '1', inbox }));
+    const app = buildServer({ ...base, createWebInbox: create });
+    expect((await app.inject({ method: 'POST', url: '/chatwoot/inboxes/web', payload: {} })).statusCode).toBe(401);
+    expect((await buildServer(base).inject({ method: 'POST', url: '/chatwoot/inboxes/web', headers: H, payload: {} })).statusCode).toBe(503);
+    const bad = await app.inject({ method: 'POST', url: '/chatwoot/inboxes/web', headers: H, payload: { name: 'Web', websiteUrl: 'javascript:alert(1)' } });
+    expect(bad.statusCode).toBe(400);
+    expect(create).not.toHaveBeenCalled();
+    const ok = await app.inject({ method: 'POST', url: '/chatwoot/inboxes/web', headers: H, payload: { name: '  Web  ', websiteUrl: 'https://taki.vn/khoa-hoc?x=1' } });
+    expect(ok.json()).toEqual({ accountId: '1', inbox });
+    expect(create).toHaveBeenCalledWith({ name: 'Web', websiteUrl: 'https://taki.vn', widgetColor: '#F97316', welcomeTitle: '', welcomeTagline: '' });
+  });
+  it('kiểm thân: tên ngắn, màu sai', () => {
+    expect(parseWebInboxInput({ name: 'A', websiteUrl: 'https://a.vn' })).toBe('Tên hộp thư cần ít nhất 2 ký tự');
+    expect(parseWebInboxInput({ name: 'AB', websiteUrl: 'https://a.vn', widgetColor: 'red' })).toBe('Màu dạng #RRGGBB');
+    expect(parseWebInboxInput({ name: 'AB', websiteUrl: 'a.vn' })).toBe('Địa chỉ website không hợp lệ');
   });
 });
 

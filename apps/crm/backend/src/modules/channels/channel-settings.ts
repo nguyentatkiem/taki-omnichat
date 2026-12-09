@@ -2,6 +2,7 @@
  * channel-settings.ts — TAKI OmniChat GĐ2 bước 10 (12/2026). Trang "Kênh kết nối" trong Cài đặt.
  *
  *   listChannels()        danh sách kênh của tổ chức + số liệu + sức khoẻ Gateway/Chatwoot + mã nhúng chat web
+ *   createWebChat()       Lô gộp: OmniChat tự tạo hộp thư Chat website qua Gateway (không mở Chatwoot)
  *   syncChatwootInboxes() "Đồng bộ từ Chatwoot": mỗi inbox → 1 ChannelAccount (tạo mới / cập nhật tên + cấu hình widget)
  *
  * ZL CRM KHÔNG giữ token Chatwoot: đọc inbox qua Gateway GET /chatwoot/inboxes (Gateway đã lọc khoá bí mật).
@@ -75,7 +76,9 @@ const env = (deps: ChannelSettingsDeps) => ({
   f: deps.fetch ?? fetch,
   gatewayUrl: (deps.gatewayUrl ?? process.env.GATEWAY_URL ?? 'http://127.0.0.1:3210').replace(/\/+$/, ''),
   token: deps.internalToken ?? process.env.OPC_INTERNAL_TOKEN ?? '',
-  publicChatUrl: deps.publicChatUrl ?? process.env.CHATWOOT_PUBLIC_URL ?? '',
+  // Địa chỉ khách tải widget: địa chỉ của chính OmniChat (WIDGET_PUBLIC_URL, OmniChat chuyển tiếp ngầm sang hộp thư web),
+  // chưa đặt thì địa chỉ công khai cũ của Chatwoot.
+  publicChatUrl: deps.publicChatUrl ?? (process.env.WIDGET_PUBLIC_URL || process.env.CHATWOOT_PUBLIC_URL) ?? '',
 });
 
 const obj = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
@@ -90,7 +93,9 @@ export function safePublicUrl(url: string | undefined | null): string | null {
   if (!url) return null;
   try {
     const u = new URL(url);
-    if (u.protocol !== 'https:' || u.username || u.password) return null;
+    // http chỉ cho máy local (bản thử); ra internet bắt buộc https.
+    const local = u.hostname === 'localhost' || u.hostname === '127.0.0.1';
+    if ((u.protocol !== 'https:' && !(local && u.protocol === 'http:')) || u.username || u.password) return null;
     // URL của Node nhận cả ký tự như ' trong tên miền → tự kiểm chặt (chỉ chữ, số, dấu chấm, gạch ngang).
     if (!/^[a-z0-9.-]+$/i.test(u.hostname)) return null;
     return u.origin;
@@ -231,6 +236,39 @@ async function fetchInboxes(deps: ChannelSettingsDeps): Promise<{ accountId: str
   const inboxes = Array.isArray(body.inboxes) ? (body.inboxes as GatewayInbox[]) : [];
   if (!accountId) throw new ChannelSettingsError(502, 'Gateway trả dữ liệu thiếu tài khoản Chatwoot');
   return { accountId, inboxes };
+}
+
+/**
+ * Lô gộp bước 1: OmniChat tự tạo hộp thư Chat website (không mở Chatwoot). Gateway giữ token Chatwoot và kiểm lại thân;
+ * xong thì đồng bộ để có tài khoản kênh ngay. Trả id tài khoản kênh vừa có.
+ */
+export async function createWebChat(orgId: string, body: unknown, deps: ChannelSettingsDeps = {}): Promise<{ channelAccountId: string | null; sync: SyncResult }> {
+  const { f, gatewayUrl, token, db } = env(deps);
+  if (!token) throw new ChannelSettingsError(503, 'Chưa cấu hình Gateway (OPC_INTERNAL_TOKEN)');
+  let res: Response;
+  try {
+    res = await f(`${gatewayUrl}/chatwoot/inboxes/web`, {
+      method: 'POST',
+      headers: { 'x-opc-internal-token': token, 'Content-Type': 'application/json' },
+      body: JSON.stringify(body ?? {}),
+      signal: AbortSignal.timeout(SYNC_TIMEOUT_MS),
+    });
+  } catch (err) {
+    const e = err as { cause?: { code?: string } };
+    if (e.cause?.code === 'ECONNREFUSED') throw new ChannelSettingsError(503, 'Hộp thư web chưa chạy (Gateway tắt) — thử lại sau');
+    throw new ChannelSettingsError(504, 'Hộp thư web phản hồi chậm — thử lại sau');
+  }
+  const out = obj(await res.json().catch(() => null));
+  if (!res.ok) {
+    const msg = typeof out.error === 'string' ? out.error : `Gateway trả mã ${res.status}`;
+    throw new ChannelSettingsError(res.status === 400 || res.status === 422 ? 400 : res.status === 503 ? 503 : 502, msg);
+  }
+  const inbox = obj(out.inbox) as unknown as GatewayInbox;
+  const sync = await syncChatwootInboxes(orgId, deps);
+  const acc = inbox.externalAccountId
+    ? await db.channelAccount.findFirst({ where: { orgId, externalAccountId: inbox.externalAccountId }, select: { id: true } })
+    : null;
+  return { channelAccountId: acc?.id ?? null, sync };
 }
 
 export interface SyncResult {
