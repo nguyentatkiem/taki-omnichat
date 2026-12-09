@@ -1,67 +1,72 @@
 import 'vuetify/styles';
 import '@mdi/font/css/materialdesignicons.css';
 import { createVuetify } from 'vuetify';
+import { initialThemeName, applyHtmlTheme } from '@/composables/use-omni-theme';
 
 /**
- * Vuetify theme — palette từ design tokens Smax (mockup chat-smax-v3.html).
- * `smax-light` (default) khớp mockup. `legacy-dark` giữ lại để fallback nếu
- * có view nào còn phụ thuộc bảng màu cũ; sẽ rút khi mọi view đã migrate.
+ * Vuetify theme — hệ thiết kế TAKI OmniChat (prompts/02, khối [A]).
+ * `omni-light` (mặc định, ảnh B1) và `omni-dark` (ảnh B2). Đổi qua useOmniTheme().
+ * Biến CSS tương ứng nằm ở assets/tokens.css.
  *
- * Perf 2026-06-19: KHÔNG đăng ký `* as components/directives` toàn cục nữa —
- * vite-plugin-vuetify({ autoImport: true }) (vite.config.ts) chỉ bundle component
- * thực sự dùng trong template. Import wildcard trước đây kéo TOÀN BỘ Vuetify vào
- * entry chunk, vô hiệu hoá tree-shaking → bundle phình + chậm first paint.
+ * Perf 2026-06-19: KHÔNG đăng ký `* as components/directives` toàn cục —
+ * vite-plugin-vuetify({ autoImport: true }) chỉ bundle component thực sự dùng.
  */
+const startTheme = initialThemeName();
+applyHtmlTheme(startTheme);
+
 export const vuetify = createVuetify({
   theme: {
-    defaultTheme: localStorage.getItem('theme') || 'smax-light',
+    defaultTheme: startTheme,
     themes: {
-      'smax-light': {
+      'omni-light': {
         dark: false,
         colors: {
-          background: '#f5f6fa',
-          surface: '#ffffff',
-          'surface-variant': '#fafbfc',
-          primary: '#2962ff',
-          secondary: '#1f2330',
-          accent: '#2962ff',
-          error: '#ff3d00',
-          warning: '#ff9100',
-          success: '#00c853',
-          info: '#2196f3',
-          'on-background': '#212121',
-          'on-surface': '#212121',
-          'on-primary': '#ffffff',
-          'on-secondary': '#ffffff',
+          background: '#F7F8FA',
+          surface: '#FFFFFF',
+          'surface-variant': '#F1F3F6',
+          'on-surface-variant': '#475569',
+          primary: '#4F46E5',
+          secondary: '#0F172A',
+          accent: '#7C3AED',
+          error: '#DC2626',
+          warning: '#F59E0B',
+          success: '#16A34A',
+          info: '#2563EB',
+          'on-background': '#0F172A',
+          'on-surface': '#0F172A',
+          'on-primary': '#FFFFFF',
+          'on-secondary': '#FFFFFF',
         },
       },
-      'legacy-dark': {
+      'omni-dark': {
         dark: true,
         colors: {
-          background: '#0A192F',
-          surface: '#112240',
-          'surface-variant': '#1D2D50',
-          primary: '#00F2FF',
-          secondary: '#E6F1FF',
-          accent: '#00F2FF',
-          error: '#FF5252',
-          warning: '#FFB74D',
-          success: '#4CAF50',
-          info: '#00F2FF',
-          'on-background': '#E6F1FF',
-          'on-surface': '#E6F1FF',
-          'on-primary': '#0A192F',
+          background: '#0B0F1A',
+          surface: '#111827',
+          'surface-variant': '#1F2937',
+          'on-surface-variant': '#CBD5E1',
+          primary: '#818CF8',
+          secondary: '#E5E7EB',
+          accent: '#A78BFA',
+          error: '#F87171',
+          warning: '#FBBF24',
+          success: '#4ADE80',
+          info: '#60A5FA',
+          'on-background': '#E5E7EB',
+          'on-surface': '#E5E7EB',
+          'on-primary': '#0B0F1A',
+          'on-secondary': '#0B0F1A',
         },
       },
     },
   },
   defaults: {
-    VBtn: { variant: 'flat' },
+    VBtn: { variant: 'flat', rounded: 'lg' },
     VTextField: { variant: 'outlined', density: 'compact' },
     VSelect: { variant: 'outlined', density: 'compact' },
     VAutocomplete: { variant: 'outlined', density: 'compact' },
     VTextarea: { variant: 'outlined', density: 'compact' },
-    VCard: { rounded: 'md', variant: 'flat' },
+    VCard: { rounded: 'lg', variant: 'flat' },
     VChip: { rounded: 'lg', size: 'small' },
     VDialog: { maxWidth: 600 },
   },

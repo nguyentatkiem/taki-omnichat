@@ -89,7 +89,7 @@ describe('login() — SĐT hoặc email', () => {
       const p = await login(id, PASSWORD);
       expect(p.id).toBe('user-admin');
     }
-  });
+  }, 30_000); // 5 lần bcrypt cost 12 (thuần JS) có thể quá 5 giây khi cả bộ test chạy song song
 
   it('đăng nhập bằng email vẫn hoạt động', async () => {
     const admin = await makeAdminRow({ email: 'boss@shinsulab.com' });

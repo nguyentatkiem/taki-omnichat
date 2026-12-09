@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<!-- Lô 10: trang web thử widget chat (bản chạy trên máy). Mở: preview "omnichat-widget-thu" → http://localhost:5320
+     websiteToken đọc từ ?token=… (lấy ở OmniChat → Kênh kết nối → Website TAKI), Chatwoot ở http://localhost:3100. -->
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Trang thử chat website · TAKI OmniChat</title>
+  <style>
+    body { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; margin: 0; padding: 48px 24px; color: #0f172a; background: #f8fafc; }
+    main { max-width: 640px; margin: 0 auto; }
+    h1 { font-size: 26px; margin: 0 0 8px; }
+    p { line-height: 1.6; color: #475569; }
+    code { background: #e2e8f0; padding: 2px 6px; border-radius: 6px; }
+    .warn { color: #b91c1c; font-weight: 600; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Trang thử chat website</h1>
+    <p>Trang này đóng vai website của TAKI. Bấm bong bóng chat ở góc phải dưới, nhắn như một khách. Tin sẽ vào OmniChat → Chat.</p>
+    <p id="status"></p>
+  </main>
+  <script>
+    var token = new URLSearchParams(location.search).get('token');
+    var st = document.getElementById('status');
+    if (!token) {
+      st.innerHTML = '<span class="warn">Thiếu mã widget.</span> Mở trang với <code>?token=…</code> (mã ở Kênh kết nối → Website TAKI).';
+    } else {
+      st.textContent = 'Widget đang nối tới Chatwoot trên máy (http://localhost:3100).';
+      window.chatwootSettings = { locale: 'vi', position: 'right', type: 'standard' };
+      (function (d, t) {
+        var BASE_URL = 'http://localhost:3100';
+        var g = d.createElement(t), s = d.getElementsByTagName(t)[0];
+        g.src = BASE_URL + '/packs/js/sdk.js';
+        g.async = true;
+        s.parentNode.insertBefore(g, s);
+        g.onload = function () { window.chatwootSDK.run({ websiteToken: token, baseUrl: BASE_URL }); };
+      })(document, 'script');
+    }
+  </script>
+</body>
+</html>

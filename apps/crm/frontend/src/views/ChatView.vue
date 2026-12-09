@@ -1,25 +1,13 @@
+<!-- Đã sửa bởi TAKI Academy — 08/12/2026 — GĐ3 bước 11: bật tab "Trợ lý AI" ở cột phải khi tổ chức đã cài AI. -->
+<!-- Đã sửa bởi TAKI Academy — 08/12/2026 — GĐ3 bước 10: 3 tab AI đang xử lý · Cần người (đếm, ghim việc chuyển người lên đầu) · Xong; làm mới theo sự kiện AI; giữ khung chat khi hội thoại rời tab. -->
+<!-- Đã sửa bởi TAKI Academy — 07/12/2026 — GĐ2: đổi chip kênh thì tải lại danh sách ngay; gửi tin lỗi thì báo (trước đây im lặng). -->
+<!-- Đã sửa bởi TAKI Academy — 09/12/2026 — Lô 4b: màn điện thoại (ảnh B7) dùng chung màn này: danh sách HOẶC khung chat, Hồ sơ khách là tấm trượt từ dưới; tin gửi lúc mất mạng xếp hàng tự gửi lại. -->
 <template>
-  <MobileChatView v-if="isMobile" />
-  <div v-else class="smax-chat-grid">
-    <!-- COL 1: NEW Filter Sidebar (Phase 6+ Inbox Triage) -->
-    <ConversationFilterSidebar
-      :filters="inboxFilters"
-      :workspace-name="workspaceName"
-      :current-user-name="currentUserName"
-      :current-user-id="currentUserId"
-      :all-accounts-count="zaloAccounts?.length || 0"
-      :total-unread="totalUnreadCount"
-      :current-account-id="accountFilter"
-      :current-account="currentAccount"
-      @manage-folders="showFolderManagePopup = true"
-      @clear-account-filter="onFilterAccount(null)"
-    />
-
-    <!-- COL 2: conversation list — FilterBar render INSIDE via named slot
-         giữa CRM tag bar và conv list (đúng order user yêu cầu) -->
+  <div class="smax-chat-grid" :class="{ 'is-mobile': isMobile, 'has-thread': isMobile && !!threadConv }">
+    <!-- COL 1: danh sách hội thoại (ảnh B1). Bộ lọc phụ (nick, tag, sale, thời gian…) gom vào nút "Bộ lọc". -->
     <div class="smax-conv-col">
       <ConversationList
-        :conversations="conversations"
+        :conversations="listConversations"
         :selected-id="selectedConvId"
         :loading="loadingConvs"
         :accounts="accountList"
@@ -34,18 +22,62 @@
       >
         <template #filters>
           <ConversationFilterBar
+            part="channels"
             :filters="inboxFilters"
             :total-count="conversations.length"
             :counts="conversationCounts"
           />
+          <!-- GĐ3 bước 10: AI đang xử lý · Cần người · Xong (ảnh B1, B3) -->
+          <AiHandlingTabs
+            v-if="handlingCounts && (handlingCounts.configured || handlingCounts.human > 0 || inboxFilters.state.handling)"
+            :model-value="inboxFilters.state.handling"
+            :counts="handlingCounts"
+            @update:model-value="inboxFilters.setHandling"
+          />
+          <div class="cv-tools">
+            <span class="cv-count">
+              {{ conversations.length }} hội thoại<template v-if="conversationCounts.unread"> · <b>{{ conversationCounts.unread }} chưa đọc</b></template>
+            </span>
+            <v-menu v-model="filterMenuOpen" :close-on-content-click="false" location="bottom end" offset="6">
+              <template #activator="{ props: act }">
+                <button class="cv-filter-btn" :class="{ on: activeFilterCount > 0 }" v-bind="act" aria-label="Bộ lọc nâng cao">
+                  <v-icon size="16">mdi-tune-variant</v-icon>
+                  Bộ lọc
+                  <span v-if="activeFilterCount" class="cv-filter-badge">{{ activeFilterCount }}</span>
+                </button>
+              </template>
+              <div class="cv-filter-panel">
+                <ConversationFilterBar
+                  part="more"
+                  :filters="inboxFilters"
+                  :total-count="conversations.length"
+                  :counts="conversationCounts"
+                />
+                <ConversationFilterSidebar
+                  embedded
+                  class="cv-filter-sidebar"
+                  :filters="inboxFilters"
+                  :workspace-name="workspaceName"
+                  :current-user-name="currentUserName"
+                  :current-user-id="currentUserId"
+                  :all-accounts-count="zaloAccounts?.length || 0"
+                  :total-unread="totalUnreadCount"
+                  :current-account-id="accountFilter"
+                  :current-account="currentAccount"
+                  @manage-folders="showFolderManagePopup = true; filterMenuOpen = false"
+                  @clear-account-filter="onFilterAccount(null)"
+                />
+              </div>
+            </v-menu>
+          </div>
         </template>
       </ConversationList>
     </div>
 
     <!-- COL 3: message thread (giữ nguyên — handles header/messages/input bên trong) -->
     <MessageThread
-      :conversation="selectedConv"
-      :messages="messages"
+      :conversation="threadConv"
+      :messages="threadMessages"
       :loading="loadingMsgs"
       :sending="sendingMsg"
       :ai-suggestion="aiSuggestion"
@@ -56,8 +88,10 @@
       :editing-message="editingMessage"
       :typing-users="currentTypers"
       :show-contact-panel="showContactPanel"
+      :mobile="isMobile"
       class="smax-msg-col"
-      @send="sendMessage"
+      @back="onBack"
+      @send="onSend"
       @ask-ai="generateAiSuggestion"
       @toggle-contact-panel="showContactPanel = !showContactPanel"
       @add-reaction="onAddReaction"
@@ -84,25 +118,37 @@
       @view-applied="onFolderViewApplied"
     />
 
-    <!-- COL 4: contact info panel (chỉ hiện khi có contact) -->
-    <ChatContactPanel
-      v-if="showContactPanel && selectedConv?.contact"
-      :contact-id="selectedConv.contact.id"
-      :contact="selectedConv.contact"
-      :friendship="selectedConv.friendship ?? null"
-      :active-zalo-account-id="selectedConv.zaloAccount?.id ?? null"
-      :friend-id="selectedConv.friendship?.id ?? null"
-      :conversation-id="selectedConv.id ?? null"
-      :ai-summary="aiSummary"
-      :ai-summary-loading="aiSummaryLoading"
-      :ai-sentiment="aiSentiment"
-      :ai-sentiment-loading="aiSentimentLoading"
-      class="smax-info-col"
-      @refresh-ai-summary="generateAiSummary"
-      @refresh-ai-sentiment="generateAiSentiment"
-      @close="showContactPanel = false"
-      @saved="fetchConversations()"
-    />
+    <!-- COL 3: Khách 360 & Trợ lý AI (ảnh B1). "Hồ sơ đầy đủ" mở lại panel CRM cũ (sửa hồ sơ, tag, ghi chú…). -->
+    <div v-if="isMobile && showContactPanel && threadConv" class="sheet-scrim" aria-hidden="true" @click="showContactPanel = false"></div>
+    <template v-if="showContactPanel && threadConv">
+      <ChatContactPanel
+        v-if="panelMode === 'full' && threadConv.contact"
+        :contact-id="threadConv.contact.id"
+        :contact="threadConv.contact"
+        :friendship="threadConv.friendship ?? null"
+        :active-zalo-account-id="threadConv.zaloAccount?.id ?? null"
+        :friend-id="threadConv.friendship?.id ?? null"
+        :conversation-id="threadConv.id ?? null"
+        :ai-assistant="!!handlingCounts?.configured"
+        :ai-summary="aiSummary"
+        :ai-summary-loading="aiSummaryLoading"
+        :ai-sentiment="aiSentiment"
+        :ai-sentiment-loading="aiSentimentLoading"
+        class="smax-info-col"
+        @refresh-ai-summary="generateAiSummary"
+        @refresh-ai-sentiment="generateAiSentiment"
+        @close="panelMode = '360'"
+        @saved="fetchConversations()"
+      />
+      <Customer360Panel
+        v-else
+        class="smax-info-col"
+        :conversation-id="threadConv.id"
+        :platform="threadConv.threadType === 'user' ? channelOf(threadConv) : null"
+        :ai-assistant="!!handlingCounts?.configured"
+        @open-full="panelMode = 'full'"
+      />
+    </template>
   </div>
 </template>
 
@@ -113,6 +159,8 @@ import { useToast } from '@/composables/use-toast';
 import ConversationList from '@/components/chat/ConversationList.vue';
 import MessageThread from '@/components/chat/MessageThread.vue';
 import ChatContactPanel from '@/components/chat/ChatContactPanel.vue';
+import Customer360Panel from '@/components/chat/Customer360Panel.vue';
+import { channelOf } from '@/constants/channels';
 import ConversationFilterSidebar from '@/components/chat/ConversationFilterSidebar.vue';
 import ConversationFilterBar from '@/components/chat/ConversationFilterBar.vue';
 import FolderManagePopup from '@/components/chat/FolderManagePopup.vue';
@@ -122,7 +170,10 @@ import { useAuthStore } from '@/stores/auth';
 import { usePrivacyStore } from '@/stores/privacy';
 import { useChatOperations } from '@/composables/use-chat-operations';
 import { useZaloAccounts } from '@/composables/use-zalo-accounts';
-import MobileChatView from '@/views/MobileChatView.vue';
+import { useOfflineQueue } from '@/composables/use-offline-queue';
+import AiHandlingTabs from '@/components/chat/ai/AiHandlingTabs.vue'; // GĐ3 bước 10
+import { onAiEvent, useAiHandling } from '@/composables/use-ai-handling'; // GĐ3 bước 10
+import type { Conversation } from '@/composables/use-chat';
 import { useMobile } from '@/composables/use-mobile';
 
 const { isMobile } = useMobile();
@@ -134,7 +185,7 @@ const {
   loadingConvs, loadingMsgs, sendingMsg, searchQuery, accountFilter, extraFilters,
   aiSuggestion, aiSuggestionLoading, aiSuggestionError,
   aiSummary, aiSummaryLoading, aiSentiment, aiSentimentLoading,
-  fetchConversations, fetchAiConfig, fetchMessages, selectConversation, sendMessage,
+  fetchConversations, fetchAiConfig, fetchMessages, selectConversation, sendMessage, sendMessageTo,
   generateAiSuggestion, generateAiSummary, generateAiSentiment,
   initSocket, destroySocket, getSocket,
   typingConvIds,
@@ -172,6 +223,18 @@ const workspaceName = computed(() => authStore.user?.fullName?.split(' ')[0] || 
 const currentUserName = computed(() => authStore.user?.fullName || 'Tôi');
 const currentUserId = computed(() => authStore.user?.id || '');
 const showFolderManagePopup = ref(false);
+const filterMenuOpen = ref(false);
+
+/** Số bộ lọc phụ đang bật (hiện trên nút "Bộ lọc" để người dùng biết danh sách đang bị lọc). */
+const activeFilterCount = computed(() => {
+  const st = inboxFilters.state;
+  let n = st.quickPills.size + st.tagsZalo.length + st.tagsCrm.length;
+  if (st.saleAssigneeId) n++;
+  if (st.folderId) n++;
+  if (accountFilter.value) n++;
+  if (st.activeTab !== 'personal') n++;
+  return n;
+});
 
 const totalUnreadCount = computed(() =>
   conversations.value.reduce((sum, c) => sum + ((c as any).unreadCount || 0), 0)
@@ -199,7 +262,8 @@ let filterApplyTimer: ReturnType<typeof setTimeout> | null = null;
 // cảm giác lag 280-420ms thay vì <100ms. Filter khác (tags/pills) vẫn debounce
 // để tránh refetch khi user gõ nhiều ký tự.
 watch(
-  () => inboxFilters.state.activeTab,
+  // GĐ2: chip kênh cũng cần phản hồi ngay như tab. GĐ3 bước 10: tab AI cũng vậy.
+  () => [inboxFilters.state.activeTab, inboxFilters.state.channel, inboxFilters.state.handling],
   () => {
     if (filterApplyTimer) clearTimeout(filterApplyTimer);
     const params = inboxFilters.buildQueryParams();
@@ -242,6 +306,47 @@ watch(
   },
 );
 
+// ════════ GĐ3 bước 10: tab AI ════════
+const { counts: handlingCounts, fetchCounts: fetchHandlingCounts } = useAiHandling();
+
+/** Số đếm 3 tab theo cùng chip kênh / nick / loại hội thoại đang lọc. */
+function refreshHandlingCounts() {
+  const p = inboxFilters.buildQueryParams();
+  void fetchHandlingCounts({
+    channel: p.channel,
+    threadType: p.threadType,
+    accountIds: selectedAccountIds.value.length ? selectedAccountIds.value.join(',') : (accountFilter.value ?? undefined),
+  });
+}
+watch(
+  () => [inboxFilters.state.activeTab, inboxFilters.state.channel, accountFilter.value, selectedAccountIds.value.join(',')],
+  refreshHandlingCounts,
+);
+
+/** Tab "Cần người": việc AI chuyển người lên đầu — quá hạn trước, rồi hạn gần nhất; sau đó hội thoại đã tắt AI. */
+const listConversations = computed<Conversation[]>(() => {
+  if (inboxFilters.state.handling !== 'human') return conversations.value;
+  const rank = (c: Conversation) => (c.ai?.state === 'handoff' ? (c.ai.accepted ? 1 : 0) : 2);
+  const due = (c: Conversation) => (c.ai?.slaDueAt ? Date.parse(c.ai.slaDueAt) : Number.MAX_SAFE_INTEGER);
+  return [...conversations.value].sort((a, b) => rank(a) - rank(b) || (rank(a) < 2 ? due(a) - due(b) : 0));
+});
+
+/** Hội thoại đang mở rời khỏi tab (vừa bấm Xong / Trả lại cho AI…) → giữ khung chat, không trắng màn. */
+const stickyConv = ref<Conversation | null>(null);
+watch(selectedConv, (c) => { if (c) stickyConv.value = c; });
+const threadConv = computed(() => selectedConv.value ?? (stickyConv.value && stickyConv.value.id === selectedConvId.value ? stickyConv.value : null));
+
+/** Sự kiện AI (chuyển người, lượt AI, nháp, đổi người lo) → làm mới danh sách + số đếm, gom 800ms. */
+let aiRefreshTimer: ReturnType<typeof setTimeout> | null = null;
+const offAiEvents = onAiEvent(() => {
+  if (aiRefreshTimer) clearTimeout(aiRefreshTimer);
+  aiRefreshTimer = setTimeout(() => {
+    aiRefreshTimer = null;
+    void fetchConversations({ bypassCache: true });
+    refreshHandlingCounts();
+  }, 800);
+});
+
 // ════════ Existing handlers ════════
 // currentTypers: sale collab typing (typingUsers từ presence) + KH typing
 // (typingConvIds từ Wave 1 zalo:typing socket). KH hiện thành "KH" hoặc tên contact.
@@ -271,6 +376,35 @@ async function onRemoveReaction(msgId: string, reaction: string) {
   await removeReaction(selectedConvId.value, msgId, reaction);
 }
 const toast = useToast();
+
+/** GĐ2: gửi tin — báo lỗi thay vì im lặng (kênh mới: cửa sổ 24h, Gateway lỗi…; Zalo: nick mất kết nối…). */
+// Mất mạng (hay gặp trên điện thoại): tin chữ xếp hàng, hiện mờ trong khung chat, có mạng lại thì tự gửi.
+const { pendingMessages, enqueue, flush } = useOfflineQueue();
+const threadMessages = computed(() => {
+  const pending = pendingMessages.value
+    .filter((p) => p.conversationId === selectedConvId.value)
+    .map((p) => ({
+      id: p.id, content: p.content, contentType: 'text', senderType: 'self', senderName: null, sentAt: p.createdAt,
+      isDeleted: false, zaloMsgId: null, albumKey: null, albumIndex: null, albumTotal: null, _pending: true,
+    }));
+  return pending.length ? [...messages.value, ...(pending as unknown as typeof messages.value)] : messages.value;
+});
+function onOnline() { flush(sendMessageTo); }
+
+async function onSend(content: string, replyMessageId?: string | null, styles?: Array<{ st: string; start: number; len: number }>) {
+  if (selectedConvId.value && typeof navigator !== 'undefined' && !navigator.onLine) {
+    enqueue(selectedConvId.value, content);
+    toast.push('Đang mất mạng: tin sẽ tự gửi khi có mạng lại', 'warning', 4000);
+    return;
+  }
+  try {
+    const m = await sendMessage(content, replyMessageId, styles);
+    if (m?.sendStatus === 'failed') toast.push(`Gửi lỗi: ${m.sendError || 'kênh từ chối'}`, 'error', 5000);
+  } catch (err) {
+    const msg = (err as { response?: { data?: { error?: string } } }).response?.data?.error;
+    toast.push(`Chưa gửi được: ${msg || 'lỗi mạng, thử lại'}`, 'error', 5000);
+  }
+}
 
 async function onDeleteMessage(msgId: string) {
   if (!selectedConvId.value) return;
@@ -347,8 +481,17 @@ async function onComposeOpened(conversationId: string) {
   router.push({ name: 'Chat', params: { convId: conversationId } });
 }
 
-// Auto-show panel khi chọn conv có contact
-const showContactPanel = ref(true);
+// Máy tính: cột Khách 360 hiện sẵn. Điện thoại: Hồ sơ khách là tấm trượt, chạm tên khách mới mở.
+const showContactPanel = ref(!isMobile.value);
+watch(isMobile, (m) => { showContactPanel.value = !m; });
+
+/** Điện thoại: nút quay lại → về danh sách. */
+function onBack() {
+  showContactPanel.value = false;
+  router.push({ name: 'Chat' });
+}
+/** Cột 3: '360' = Khách 360 gọn (mặc định, ảnh B1) · 'full' = panel CRM đầy đủ. */
+const panelMode = ref<'360' | 'full'>('360');
 
 // ════════ URL routing: /chat/:convId — deep-link hội thoại ════════
 /** Khi user click 1 conv → push URL /chat/:id (watcher bên dưới sẽ trigger selectConversation) */
@@ -367,6 +510,8 @@ watch(
   (id) => {
     if (typeof id === 'string' && id && id !== selectedConvId.value) {
       selectConversation(id);
+    } else if (!id && isMobile.value) {
+      selectedConvId.value = null; // điện thoại: không còn id trên URL = quay về danh sách
     }
   },
   { immediate: false },
@@ -396,9 +541,10 @@ function onLabelsSynced() {
 }
 
 onMounted(async () => {
-  if (!isMobile.value) {
+  {
     await fetchZaloAccounts();
     fetchConversations();
+    refreshHandlingCounts(); // GĐ3 bước 10
     fetchAiConfig();
     initSocket();
     registerSocketListeners(getSocket());
@@ -408,13 +554,15 @@ onMounted(async () => {
       selectConversation(initId);
     }
     window.addEventListener('zalo-labels-synced', onLabelsSynced);
+    window.addEventListener('online', onOnline);
   }
 });
 onUnmounted(() => {
-  if (!isMobile.value) {
-    destroySocket();
-    window.removeEventListener('zalo-labels-synced', onLabelsSynced);
-  }
+  offAiEvents(); // GĐ3 bước 10
+  if (aiRefreshTimer) clearTimeout(aiRefreshTimer);
+  destroySocket();
+  window.removeEventListener('zalo-labels-synced', onLabelsSynced);
+  window.removeEventListener('online', onOnline);
 });
 
 let searchTimeout: ReturnType<typeof setTimeout>;
@@ -425,32 +573,16 @@ watch(searchQuery, () => {
 </script>
 
 <style scoped>
-/* ════════ Responsive chat layout — adaptive 4 tier + filter collapse ════════
-   Filter rail có 2 mode: expanded (default tier width) hoặc collapsed (56px).
-   Collapse state qua :has(.filter-rail.collapsed) — auto sync khi FilterRail
-   toggle localStorage. Grid template column 1 thay đổi theo. */
+/* ════════ Màn chat 3 cột (ảnh B1): hội thoại 340px · khung chat · Khách 360 320px ════════ */
 .smax-chat-grid {
   display: grid;
-  grid-template-columns: 290px 380px 1fr 350px;
-  height: calc(100vh - var(--smax-topnav-h, 52px));
+  grid-template-columns: var(--omni-col-list) minmax(0, 1fr) var(--omni-col-side);
+  height: calc(100vh - var(--omni-topbar-h));
   overflow: hidden;
-  background: var(--smax-grey-100);
+  background: var(--omni-bg);
 }
-
-/* Khi info-panel đóng, col 4 collapse → grid auto-adjust */
-.smax-chat-grid:has(.smax-info-col:not(:empty)) { /* presence query placeholder */ }
 .smax-chat-grid:not(:has(.smax-info-col)) {
-  grid-template-columns: 290px 380px 1fr;
-}
-/* Khi filter rail collapsed → col 1 = 56px (cả new sidebar lẫn legacy) */
-.smax-chat-grid:has(.filter-rail.collapsed),
-.smax-chat-grid:has(.filter-sidebar.collapsed) {
-  grid-template-columns: 56px 380px 1fr 350px;
-}
-.smax-chat-grid:has(.filter-rail.collapsed):not(:has(.smax-info-col)),
-  .smax-chat-grid:has(.filter-sidebar.collapsed):not(:has(.smax-info-col)),
-.smax-chat-grid:has(.filter-sidebar.collapsed):not(:has(.smax-info-col)) {
-  grid-template-columns: 56px 380px 1fr;
+  grid-template-columns: var(--omni-col-list) minmax(0, 1fr);
 }
 
 .smax-conv-col,
@@ -460,58 +592,81 @@ watch(searchQuery, () => {
   height: 100%;
   overflow: hidden;
 }
-
 .smax-conv-col {
-  border-right: 1px solid var(--smax-grey-200);
-  background: var(--smax-bg);
+  border-right: 1px solid var(--omni-border);
+  background: var(--omni-surface);
 }
+.smax-msg-col { background: var(--omni-bg); }
+.smax-info-col { border-left: 1px solid var(--omni-border); background: var(--omni-surface); }
 
-.smax-msg-col {
-  background: var(--smax-grey-100);
+/* Hàng "N hội thoại · Bộ lọc" */
+.cv-tools {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 2px 16px 10px;
+  border-bottom: 1px solid var(--omni-border);
 }
+.cv-count { font-size: 12px; color: var(--omni-text-3); }
+.cv-count b { color: var(--omni-danger); font-weight: 600; }
+.cv-filter-btn {
+  display: inline-flex; align-items: center; gap: 5px;
+  height: 28px; padding: 0 10px;
+  border: 1px solid var(--omni-border); border-radius: 8px;
+  background: var(--omni-surface); color: var(--omni-text-2);
+  font-family: inherit; font-size: 12px; font-weight: 500;
+  cursor: pointer;
+}
+.cv-filter-btn:hover { color: var(--omni-text); background: var(--omni-surface-2); }
+.cv-filter-btn.on { color: var(--omni-primary); border-color: var(--omni-primary); background: var(--omni-primary-soft); }
+.cv-filter-badge {
+  min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px;
+  background: var(--omni-primary); color: var(--omni-on-primary);
+  font-size: 11px; font-weight: 700; line-height: 18px; text-align: center;
+}
+.cv-filter-panel {
+  width: 340px;
+  max-height: min(78vh, 720px);
+  display: flex; flex-direction: column;
+  background: var(--omni-surface);
+  border: 1px solid var(--omni-border);
+  border-radius: var(--omni-radius-card);
+  box-shadow: var(--omni-shadow-2);
+  overflow: hidden;
+}
+.cv-filter-sidebar { flex: 1; min-height: 320px; }
 
-/* HD+ compact: thu nhỏ chút để thread có thêm space */
-@media (max-width: 1700px) {
-  .smax-chat-grid { grid-template-columns: 260px 340px 1fr 310px; }
-  .smax-chat-grid:not(:has(.smax-info-col)) {
-    grid-template-columns: 260px 340px 1fr;
-  }
-  .smax-chat-grid:has(.filter-rail.collapsed),
-  .smax-chat-grid:has(.filter-sidebar.collapsed) {
-    grid-template-columns: 56px 340px 1fr 310px;
-  }
-  .smax-chat-grid:has(.filter-rail.collapsed):not(:has(.smax-info-col)),
-  .smax-chat-grid:has(.filter-sidebar.collapsed):not(:has(.smax-info-col)) {
-    grid-template-columns: 56px 340px 1fr;
-  }
+/* ════════ Điện thoại (ảnh B7): một màn một lúc ════════ */
+.smax-chat-grid.is-mobile,
+.smax-chat-grid.is-mobile:not(:has(.smax-info-col)) {
+  display: block; position: relative;
+  height: calc(100dvh - var(--omni-mobile-chrome, 120px));
 }
-/* Tight: filter rail vẫn show nhưng compact */
-@media (max-width: 1440px) {
-  .smax-chat-grid { grid-template-columns: 240px 320px 1fr 280px; }
-  .smax-chat-grid:not(:has(.smax-info-col)) {
-    grid-template-columns: 240px 320px 1fr;
-  }
-  .smax-chat-grid:has(.filter-rail.collapsed),
-  .smax-chat-grid:has(.filter-sidebar.collapsed) {
-    grid-template-columns: 56px 320px 1fr 280px;
-  }
-  .smax-chat-grid:has(.filter-rail.collapsed):not(:has(.smax-info-col)),
-  .smax-chat-grid:has(.filter-sidebar.collapsed):not(:has(.smax-info-col)) {
-    grid-template-columns: 56px 320px 1fr;
-  }
+.smax-chat-grid.is-mobile .smax-conv-col { border-right: 0; }
+.smax-chat-grid.is-mobile .smax-msg-col { display: none; }
+.smax-chat-grid.is-mobile.has-thread .smax-conv-col { display: none; }
+.smax-chat-grid.is-mobile.has-thread .smax-msg-col { display: flex; }
+.smax-chat-grid.is-mobile .smax-info-col {
+  display: block; position: fixed; left: 0; right: 0; bottom: 0; z-index: 210;
+  height: min(82dvh, 720px); border-left: 0; overflow-y: auto;
+  border-radius: 20px 20px 0 0; box-shadow: 0 -12px 32px rgba(15, 23, 42, .18);
+  padding-bottom: env(safe-area-inset-bottom);
+  animation: sheet-up .22s ease-out;
 }
-/* < 1200: drop filter rail */
-@media (max-width: 1200px) {
-  .smax-chat-grid { grid-template-columns: 0 320px 1fr 280px; }
-  .smax-chat-grid:not(:has(.smax-info-col)) {
-    grid-template-columns: 0 320px 1fr;
-  }
-  .smax-chat-grid > :first-child { display: none; }
+.smax-chat-grid.is-mobile .smax-info-col::before {
+  content: ''; display: block; width: 40px; height: 4px; border-radius: 2px; background: var(--omni-border);
+  margin: 8px auto 0;
 }
-/* < 1024: drop info panel too — chỉ còn conv list + thread */
-@media (max-width: 1024px) {
-  .smax-chat-grid { grid-template-columns: 320px 1fr; }
-  .smax-chat-grid > :first-child,
-  .smax-chat-grid > :nth-child(4) { display: none; }
+.sheet-scrim { position: fixed; inset: 0; z-index: 205; background: rgba(15, 23, 42, .45); }
+@keyframes sheet-up { from { transform: translateY(40px); opacity: .4; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .smax-chat-grid.is-mobile .smax-info-col { animation: none; } }
+
+/* Màn hẹp: bỏ cột Khách 360, chỉ còn danh sách + khung chat */
+@media (max-width: 1280px) {
+  .smax-chat-grid { grid-template-columns: 300px minmax(0, 1fr) 280px; }
+  .smax-chat-grid:not(:has(.smax-info-col)) { grid-template-columns: 300px minmax(0, 1fr); }
+}
+@media (max-width: 1100px) {
+  .smax-chat-grid,
+  .smax-chat-grid:not(:has(.smax-info-col)) { grid-template-columns: 300px minmax(0, 1fr); }
+  .smax-info-col { display: none; }
 }
 </style>

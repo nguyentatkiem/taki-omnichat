@@ -1,8 +1,0 @@
-{
-  "name": "@dotaka/reel",
-  "version": "0.1.0",
-  "private": true,
-  "type": "module",
-  "exports": { ".": "./src/index.ts" },
-  "dependencies": { "playwright-core": "1.63.0", "zod": "^4.6.5" }
-}

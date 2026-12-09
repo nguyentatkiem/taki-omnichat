@@ -4,6 +4,10 @@ import App from './App.vue';
 import { router } from './router/index';
 import { vuetify } from './plugins/vuetify';
 import { setFeatures } from './plugin-api';
+import '@fontsource/be-vietnam-pro/400.css';
+import '@fontsource/be-vietnam-pro/500.css';
+import '@fontsource/be-vietnam-pro/600.css';
+import '@fontsource/be-vietnam-pro/700.css';
 import './assets/tokens.css';
 import './assets/main.css';
 import './assets/rbac-page.css';
@@ -36,10 +40,9 @@ fetch('/api/v1/license')
 function prefetchMainViews() {
   const load = (fn: () => Promise<unknown>) => fn().catch(() => {});
   load(() => import('@/views/ChatView.vue'));
-  load(() => import('@/views/FriendsView.vue'));
   load(() => import('@/views/ContactsView.vue'));
   load(() => import('@/views/AppointmentsView.vue'));
-  load(() => import('@/views/DashboardView.vue'));
+  load(() => import('@/views/ReportsView.vue'));
 }
 type IdleWin = Window & { requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => void };
 const w = window as IdleWin;

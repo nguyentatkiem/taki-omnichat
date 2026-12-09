@@ -1,12 +1,15 @@
-# Workspace của phần MỚI trong opc. apps/agent có workspace riêng, apps/crm dùng npm — không nằm ở đây.
+# Workspace của phần MỚI trong opc (gói, Gateway, não AI). apps/crm dùng npm — không nằm ở đây.
 packages:
   - "packages/*"
   - "packages/adapters/*"
   - "apps/gateway"
+  - "apps/brain"
 onlyBuiltDependencies:
   - esbuild
 allowBuilds:
   esbuild: true
+  # Phần tăng tốc tuỳ chọn của msgpackr (BullMQ) — không build vẫn chạy bằng JS
+  msgpackr-extract: false
 ignoredBuiltDependencies:
   # Phần tăng tốc tuỳ chọn của msgpackr (BullMQ) — không build vẫn chạy bằng JS
   - msgpackr-extract

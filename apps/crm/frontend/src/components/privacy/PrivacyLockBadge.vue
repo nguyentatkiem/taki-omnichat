@@ -103,12 +103,12 @@ async function onClick() {
   user-select: none;
 }
 .lock-badge.locked {
-  background: #F4F4F7;
-  color: #6B7785;
-  border-color: #E4E5E9;
+  background: var(--omni-surface-2);
+  color: var(--omni-text-2);
+  border-color: var(--omni-border);
 }
 .lock-badge.locked:hover {
-  background: #EEF0FF;
+  background: var(--omni-primary-soft);
   border-color: #C7CCEB;
   color: #4F5BC4;
 }
@@ -137,7 +137,7 @@ async function onClick() {
   font-variant-numeric: tabular-nums;
 }
 .lock-badge:focus-visible {
-  outline: 2px solid #5E6AD2;
+  outline: 2px solid var(--omni-primary);
   outline-offset: 2px;
 }
 </style>

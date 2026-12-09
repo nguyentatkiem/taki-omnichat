@@ -1,4 +1,12 @@
 // Đã sửa bởi TAKI Academy (09/2026): thêm tính năng AI trả lời tự động. Xem NGUON-GOC.md.
+// Đã sửa bởi TAKI Academy — 08/12/2026 — GĐ3 bước 1: đăng ký API nội bộ cho bộ AI (agent-bridge-routes).
+// Đã sửa bởi TAKI Academy — 08/12/2026 — GĐ3 bước 8: route Kho tri thức AI (knowledge-routes).
+// Đã sửa bởi TAKI Academy — 08/12/2026 — GĐ3 bước 9: route việc AI đã làm / đơn nháp (agent-action-routes).
+// Đã sửa bởi TAKI Academy — 08/12/2026 — GĐ3 bước 10: route giao diện chat AI (3 tab, người lo hội thoại, chi tiết lượt AI).
+// Đã sửa bởi TAKI Academy — 08/12/2026 — GĐ3 bước 11: route cột Trợ lý AI + trang Cài đặt AI (assistant-routes).
+// Đã sửa bởi TAKI Academy — 08/12/2026 — GĐ3 bước 7: route việc "Cần người" (handoff-routes) + quét chuyển người quá hạn.
+// Đã sửa bởi TAKI Academy — 07/12/2026 — GĐ2 bước 10: đăng ký route trang Kênh kết nối (channel-settings-routes).
+// Đã sửa bởi TAKI Academy — 07/12/2026 — GĐ2: đăng ký route nhận tin kênh ngoài Zalo (internal-ingest-routes) + gợi ý gộp khách (merge-suggestion-routes).
 // Đã sửa bởi TAKI Academy — 07/12/2026 — đăng ký module đa kênh GĐ1 (modules/channels; tắt khi không đặt CHANNEL_BUS_REDIS_URL).
 /**
  * Main application entry point.
@@ -31,6 +39,7 @@ import { config } from './config/index.js';
 import { prisma } from './shared/database/prisma-client.js';
 import { logger } from './shared/utils/logger.js';
 import { authRoutes } from './modules/auth/auth-routes.js';
+import { demoLoginRoutes } from './modules/auth/demo-login.js';
 import { ensureBootstrapAdmin } from './modules/auth/ensure-admin.js';
 import { zaloRoutes } from './modules/zalo/zalo-routes.js';
 import { chatRoutes } from './modules/chat/chat-routes.js';
@@ -82,6 +91,20 @@ import { friendRoutes } from './modules/zalo/friend-routes.js';
 import { profileRoutes } from './modules/zalo/profile-routes.js';
 import { credentialRoutes } from './modules/zalo/credential-routes.js';
 import { channelInternalRoutes } from './modules/channels/internal-send-routes.js';
+import { channelIngestRoutes } from './modules/channels/internal-ingest-routes.js';
+import { mergeSuggestionRoutes } from './modules/channels/merge-suggestion-routes.js';
+import { channelSettingsRoutes } from './modules/channels/channel-settings-routes.js';
+import { agentBridgeRoutes } from './modules/agent-bridge/agent-bridge-routes.js';
+import { handoffRoutes } from './modules/agent-bridge/handoff-routes.js';
+import { agentActionRoutes } from './modules/agent-bridge/agent-action-routes.js';
+import { conversationAiRoutes } from './modules/agent-bridge/conversation-ai-routes.js';
+import { aiFeedbackRoutes } from './modules/agent-bridge/ai-feedback-routes.js';
+import { aiLessonRoutes } from './modules/agent-bridge/ai-lesson-routes.js';
+import { contactMemoryRoutes } from './modules/agent-bridge/contact-memory-routes.js';
+import { digestRoutes } from './modules/dashboard/digest-routes.js';
+import { assistantRoutes } from './modules/agent-bridge/assistant-routes.js';
+import { knowledgeRoutes } from './modules/knowledge/knowledge-routes.js';
+import { startHandoffOverdueSweep } from './modules/agent-bridge/agent-handoff.js';
 import { eventBuffer } from './shared/event-buffer.js';
 // Plugin architecture — xem core/plugin-host.ts
 import { buildContext } from './core/build-context.js';
@@ -194,6 +217,7 @@ async function bootstrap() {
   // ── Routes ────────────────────────────────────────────────────────────────
 
   await app.register(authRoutes);
+  await app.register(demoLoginRoutes);
 
   // ── Plugin host ───────────────────────────────────────────────────────────
   // Nạp plugin core (12 module: branding, dashboard, analytics, search,
@@ -247,6 +271,20 @@ async function bootstrap() {
   await app.register(credentialRoutes);
   // Đa kênh GĐ1 — route gửi nội bộ cho Channel Gateway (503 khi module chưa bật)
   await app.register(channelInternalRoutes);
+  // Đa kênh GĐ2 — nhận tin chat web / Messenger / Instagram từ Gateway (503 khi chưa đặt OPC_INTERNAL_TOKEN)
+  await app.register(channelIngestRoutes);
+  await app.register(mergeSuggestionRoutes); // GĐ2: Gộp / Không phải cho gợi ý gộp khách
+  await app.register(channelSettingsRoutes); // GĐ2 bước 10: trang Kênh kết nối (owner/admin)
+  await app.register(agentBridgeRoutes); // GĐ3 bước 1: ngữ cảnh + ghi lượt cho bộ AI (503 khi chưa đặt OPC_INTERNAL_TOKEN)
+  await app.register(handoffRoutes); // GĐ3 bước 7: việc Cần người — Nhận / Xong
+  await app.register(knowledgeRoutes); // GĐ3 bước 8: Kho tri thức AI (owner/admin)
+  await app.register(agentActionRoutes); // GĐ3 bước 9: việc AI đã làm, xác nhận / bỏ đơn nháp
+  await app.register(aiFeedbackRoutes); // Lô 6: chỉ số vòng học
+  await app.register(aiLessonRoutes); // Lô 7: sổ bài học có duyệt
+  await app.register(contactMemoryRoutes); // Lô 7b: trí nhớ theo khách
+  await app.register(digestRoutes); // Lô 8: bản tin tổng kết trong app
+  await app.register(conversationAiRoutes); // GĐ3 bước 10: 3 tab AI, tắt AI / Trả lại cho AI / Xong, ngăn "Vì sao AI trả lời vậy"
+  await app.register(assistantRoutes); // GĐ3 bước 11: cột Trợ lý AI (tóm tắt, gợi ý, dịch, đơn / lịch nháp, chuyển người) + Cài đặt AI
 
   // Liveness/readiness probe — also checks DB connectivity
   app.get('/health', async () => {
@@ -339,6 +377,11 @@ async function bootstrap() {
     process.on('SIGINT', () => void gracefulShutdown('SIGINT'));
 
     startAppointmentReminder(io);
+    // Lô 8: bản tin tổng kết 08:00 / 18:00 / thứ Hai (gửi trong app)
+    const { startDigestCron } = await import('./modules/dashboard/digest.js');
+    startDigestCron((orgId, event, payload) => io.to(`org:${orgId}`).emit(event, payload));
+    // GĐ3 bước 7: chuyển người quá hạn chưa ai nhận → handoff:overdue (mỗi phút)
+    startHandoffOverdueSweep((orgId, event, payload) => io.to(`org:${orgId}`).emit(event, payload));
     startZaloHealthCheck();
     startContactIntelligence();
     startLabelsBackgroundSync(60_000); // realtime-ish 2-way pull every 60s

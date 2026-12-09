@@ -1,6 +1,42 @@
+<!-- Đã sửa bởi TAKI Academy — 09/12/2026 — hàng kênh có mũi tên + lăn chuột, không còn khuất chữ. 08/12/2026 — Lô 2c: tách 2 phần (part="channels" trên danh sách, part="more" trong nút Bộ lọc). -->
+<!-- Đã sửa bởi TAKI Academy — 07/12/2026 — GĐ2: hàng chip lọc kênh. -->
 <template>
-  <div class="cfb">
+  <div class="cfb" :class="`cfb-part-${part}`">
+    <!-- ⓪ GĐ2 — chip lọc kênh, cuộn ngang, chấm màu nhận diện kênh.
+         09/12/2026: thêm nút mũi tên hai bên + lăn chuột dọc thành cuộn ngang
+         (chuột thường không kéo ngang được), chip đang chọn tự cuộn vào giữa. -->
+    <div v-if="part !== 'more'" class="cfb-ch-wrap" :class="{ 'can-left': canLeft, 'can-right': canRight }">
+      <button v-if="canLeft" type="button" class="ch-arrow left" aria-label="Xem kênh phía trước" @click="scrollChannels(-1)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6" /></svg>
+      </button>
+      <div
+        ref="chRow"
+        class="cfb-channels"
+        role="tablist"
+        aria-label="Lọc theo kênh"
+        @scroll.passive="updateArrows"
+        @wheel="onChannelWheel"
+      >
+        <button
+          v-for="chip in CHANNEL_FILTER_CHIPS"
+          :key="chip.key"
+          class="ch-chip"
+          :class="{ active: (filters.state.channel || 'all') === chip.key }"
+          role="tab"
+          :aria-selected="(filters.state.channel || 'all') === chip.key"
+          @click="pickChannel(chip.key, $event)"
+        >
+          <span v-if="chip.key !== 'all'" class="ch-dot" :style="{ background: CHANNELS[chip.key].background }"></span>
+          {{ chip.label }}
+        </button>
+      </div>
+      <button v-if="canRight" type="button" class="ch-arrow right" aria-label="Xem thêm kênh" @click="scrollChannels(1)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6" /></svg>
+      </button>
+    </div>
+
     <!-- ① Quick pills row — soft button, no icon, count fixed-slot tránh nhảy UI -->
+    <template v-if="part !== 'channels'">
     <div class="cfb-pills-wrap">
       <div class="cfb-pills">
         <button
@@ -67,11 +103,17 @@
         <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9" /></svg>
       </button>
     </div>
+    </template>
   </div>
 </template>
 
 <script setup lang="ts">
-const props = defineProps<{
+import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
+import { CHANNELS, CHANNEL_FILTER_CHIPS } from '@/constants/channels';
+
+const props = withDefaults(defineProps<{
+  /** 'channels' = chỉ chip kênh; 'more' = các lọc phụ (trong nút Bộ lọc); 'all' = như cũ. */
+  part?: 'all' | 'channels' | 'more';
   filters: any;
   totalCount: number;
   counts: {
@@ -84,8 +126,53 @@ const props = defineProps<{
     main?: number;
     other?: number;
   };
-}>();
+}>(), { part: 'all' });
 
+
+// ── Hàng chip kênh: mũi tên + lăn chuột ─────────────────────────────────────
+const chRow = ref<HTMLElement | null>(null);
+const canLeft = ref(false);
+const canRight = ref(false);
+
+function updateArrows() {
+  const el = chRow.value;
+  if (!el) return;
+  canLeft.value = el.scrollLeft > 2;
+  canRight.value = el.scrollLeft + el.clientWidth < el.scrollWidth - 2;
+}
+
+function scrollChannels(dir: 1 | -1) {
+  const el = chRow.value;
+  if (!el) return;
+  el.scrollBy({ left: dir * Math.max(120, el.clientWidth * 0.7), behavior: 'smooth' });
+}
+
+// Chuột thường chỉ lăn dọc: đổi thành cuộn ngang khi hàng còn chỗ để cuộn.
+function onChannelWheel(e: WheelEvent) {
+  const el = chRow.value;
+  if (!el || el.scrollWidth <= el.clientWidth) return;
+  if (Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return; // trackpad vuốt ngang: để trình duyệt tự lo
+  const atStart = el.scrollLeft <= 0 && e.deltaY < 0;
+  const atEnd = el.scrollLeft + el.clientWidth >= el.scrollWidth - 1 && e.deltaY > 0;
+  if (atStart || atEnd) return; // hết đường thì để trang cuộn dọc bình thường
+  e.preventDefault();
+  el.scrollLeft += e.deltaY;
+}
+
+function pickChannel(key: string, e: MouseEvent) {
+  props.filters.setChannel(key);
+  (e.currentTarget as HTMLElement | null)?.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+}
+
+let ro: ResizeObserver | null = null;
+onMounted(() => {
+  nextTick(updateArrows);
+  if (chRow.value && typeof ResizeObserver !== 'undefined') {
+    ro = new ResizeObserver(updateArrows);
+    ro.observe(chRow.value);
+  }
+});
+onBeforeUnmount(() => ro?.disconnect());
 
 type TabKey = 'personal' | 'group' | 'main' | 'other';
 
@@ -113,15 +200,74 @@ function toggleSort() {
 </script>
 
 <style scoped>
+/* GĐ2 — chip lọc kênh */
+.cfb-ch-wrap { position: relative; }
+.cfb-channels {
+  display: flex;
+  gap: 6px;
+  padding: 12px 16px 2px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  scroll-padding: 0 36px;
+}
+/* Mờ dần ở mép còn chữ khuất, để người dùng biết còn kênh phía sau */
+.cfb-ch-wrap.can-right .cfb-channels { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 56px), transparent calc(100% - 20px)); mask-image: linear-gradient(to right, #000 calc(100% - 56px), transparent calc(100% - 20px)); }
+.cfb-ch-wrap.can-left .cfb-channels { -webkit-mask-image: linear-gradient(to left, #000 calc(100% - 56px), transparent calc(100% - 20px)); mask-image: linear-gradient(to left, #000 calc(100% - 56px), transparent calc(100% - 20px)); }
+.cfb-ch-wrap.can-left.can-right .cfb-channels {
+  -webkit-mask-image: linear-gradient(to right, transparent 20px, #000 56px, #000 calc(100% - 56px), transparent calc(100% - 20px));
+  mask-image: linear-gradient(to right, transparent 20px, #000 56px, #000 calc(100% - 56px), transparent calc(100% - 20px));
+}
+.ch-arrow {
+  position: absolute;
+  top: 12px;
+  z-index: 1;
+  width: 30px; height: 30px;
+  display: inline-flex; align-items: center; justify-content: center;
+  border: 1px solid var(--omni-border);
+  border-radius: 50%;
+  background: var(--omni-surface);
+  color: var(--omni-text);
+  box-shadow: var(--omni-shadow-1);
+  cursor: pointer;
+  padding: 0;
+}
+.ch-arrow svg { width: 16px; height: 16px; }
+.ch-arrow:hover { background: var(--omni-surface-2); }
+.ch-arrow:focus-visible { outline: 2px solid var(--omni-primary); outline-offset: 1px; }
+.ch-arrow.left { left: 8px; }
+.ch-arrow.right { right: 8px; }
+.cfb-channels::-webkit-scrollbar { display: none; }
+.ch-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+  height: 30px;
+  padding: 0 12px;
+  border: 1px solid var(--omni-border);
+  border-radius: var(--omni-radius-btn);
+  background: var(--omni-surface);
+  color: var(--omni-text);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background .12s, border-color .12s, color .12s;
+}
+.ch-chip:hover { background: var(--omni-surface-2); }
+.ch-chip.active { background: var(--omni-primary-soft); border-color: transparent; color: var(--omni-primary); font-weight: 600; }
+.ch-chip:focus-visible { outline: 2px solid var(--omni-primary); outline-offset: 1px; }
+.ch-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+
 .cfb {
-  background: white;
-  border-bottom: 1px solid #F3F4F6;
+  background: var(--omni-surface);
   flex-shrink: 0;
 }
+.cfb-part-more { background: transparent; }
 
 /* ① Quick pills — 4 pills chia ĐỀU, vừa khít khung cột 2, KHÔNG scroll ngang */
 .cfb-pills-wrap {
-  border-bottom: 1px solid #F3F4F6;
+  border-bottom: 1px solid var(--omni-border);
 }
 .cfb-pills {
   display: flex;
@@ -145,9 +291,9 @@ function toggleSort() {
   font-weight: 500;
   cursor: pointer;
   transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease;
-  border: 1px solid #E5E7EB;
-  background: white;
-  color: #4B5563;
+  border: 1px solid var(--omni-border);
+  background: var(--omni-surface);
+  color: var(--omni-text-2);
   font-family: inherit;
   line-height: 1.2;
 }
@@ -156,9 +302,9 @@ function toggleSort() {
   white-space: nowrap;
 }
 .pill:hover {
-  background: #FAFBFC;
-  border-color: #D1D5DB;
-  color: #111827;
+  background: var(--omni-surface-2);
+  border-color: var(--omni-border);
+  color: var(--omni-text);
 }
 .pill .pill-label {
   font-weight: 500;
@@ -166,34 +312,34 @@ function toggleSort() {
 
 /* Active state: light tint + colored border (no dark solid bg) */
 .pill.alert.active {
-  background: #FEF2F2;
-  border-color: #FCA5A5;
-  color: #B91C1C;
+  background: var(--omni-danger-soft);
+  border-color: color-mix(in srgb, var(--omni-danger) 45%, transparent);
+  color: var(--omni-danger);
   font-weight: 600;
 }
 .pill.warning.active {
-  background: #FFFBEB;
-  border-color: #FCD34D;
-  color: #B45309;
+  background: var(--omni-warning-soft);
+  border-color: color-mix(in srgb, var(--omni-warning) 55%, transparent);
+  color: var(--omni-warning);
   font-weight: 600;
 }
 .pill.danger.active {
-  background: #FEF2F2;
-  border-color: #F87171;
-  color: #B91C1C;
+  background: var(--omni-danger-soft);
+  border-color: var(--omni-danger);
+  color: var(--omni-danger);
   font-weight: 600;
 }
 .pill.success.active {
-  background: #F0FDF4;
-  border-color: #86EFAC;
-  color: #047857;
+  background: var(--omni-success-soft);
+  border-color: color-mix(in srgb, var(--omni-success) 45%, transparent);
+  color: var(--omni-success);
   font-weight: 600;
 }
 
 /* Count: fixed slot, monospace tiny, always visible */
 /* Count dưới label (2-line layout) — compact, đậm */
 .pill .count {
-  color: #6B7280;
+  color: var(--omni-text-2);
   font-size: 11px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
@@ -201,10 +347,10 @@ function toggleSort() {
   transition: color 0.18s ease;
 }
 /* Active state: count inherit accent color (không cần background — 2-line clean) */
-.pill.alert.active .count { color: #B91C1C; }
-.pill.warning.active .count { color: #B45309; }
-.pill.danger.active .count { color: #B91C1C; }
-.pill.success.active .count { color: #047857; }
+.pill.alert.active .count { color: var(--omni-danger); }
+.pill.warning.active .count { color: var(--omni-warning); }
+.pill.danger.active .count { color: var(--omni-danger); }
+.pill.success.active .count { color: var(--omni-success); }
 
 /* ② Main Tab style — 4 tabs prominent, fix size, KHÔNG count */
 .cfb-tabs.main-tab-style {
@@ -212,7 +358,7 @@ function toggleSort() {
   grid-template-columns: repeat(4, 1fr);
   padding: 6px;
   margin: 8px 10px 0;
-  background: #F3F4F6;
+  background: var(--omni-surface-2);
   border-radius: 10px;
   gap: 2px;
   border-bottom: none;
@@ -222,7 +368,7 @@ function toggleSort() {
   text-align: center;
   font-size: 12.5px;
   font-weight: 600;
-  color: #6B7280;
+  color: var(--omni-text-2);
   cursor: pointer;
   border: none;
   background: transparent;
@@ -236,12 +382,12 @@ function toggleSort() {
   font-family: inherit;
 }
 .cfb-tabs.main-tab-style .cfb-tab:hover {
-  background: rgba(255, 255, 255, 0.6);
-  color: #4338CA;
+  background: color-mix(in srgb, var(--omni-surface) 60%, transparent);
+  color: var(--omni-primary);
 }
 .cfb-tabs.main-tab-style .cfb-tab.active {
-  background: white;
-  color: #6366F1;
+  background: var(--omni-surface);
+  color: var(--omni-primary);
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08), 0 0 0 1px rgba(99, 102, 241, 0.1);
 }
 .cfb-tab .tab-label {
@@ -259,15 +405,15 @@ function toggleSort() {
   justify-content: space-between;
   align-items: center;
   padding: 4px 14px;
-  background: #FAFBFC;
+  background: var(--omni-surface-2);
   font-size: 10.5px;
-  color: #9CA3AF;
-  border-bottom: 1px solid #F3F4F6;
+  color: var(--omni-text-3);
+  border-bottom: 1px solid var(--omni-border);
   min-height: 22px;
 }
-.mini-count strong { color: #4B5563; font-weight: 600; }
-.mini-count .dot { margin: 0 4px; color: #D1D5DB; }
-.mini-count .accent { color: #EF4444; font-weight: 600; }
+.mini-count strong { color: var(--omni-text-2); font-weight: 600; }
+.mini-count .dot { margin: 0 4px; color: var(--omni-text-3); }
+.mini-count .accent { color: var(--omni-danger); font-weight: 600; }
 .mini-sort {
   display: inline-flex;
   align-items: center;
@@ -277,12 +423,12 @@ function toggleSort() {
   border-radius: 4px;
   background: transparent;
   border: none;
-  color: #6B7280;
+  color: var(--omni-text-2);
   font-weight: 500;
   font-size: 10.5px;
   font-family: inherit;
   transition: color 0.15s, background 0.15s;
 }
-.mini-sort:hover { color: #4338CA; background: white; }
+.mini-sort:hover { color: var(--omni-primary); background: var(--omni-surface); }
 .mini-sort .ic { width: 10px; height: 10px; opacity: 0.7; }
 </style>

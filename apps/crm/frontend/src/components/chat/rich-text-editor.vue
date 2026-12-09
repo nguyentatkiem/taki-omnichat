@@ -255,7 +255,8 @@ const editor = useEditor({
       horizontalRule: false,
       blockquote: false,
     }),
-    Placeholder.configure({ placeholder: props.placeholder }),
+    // Hàm thay vì chuỗi: đổi hội thoại (kênh khác) thì chữ gợi ý đổi theo.
+    Placeholder.configure({ placeholder: () => props.placeholder }),
     ZaloColorMark,
     ZaloSizeMark,
   ],
@@ -294,6 +295,12 @@ const editor = useEditor({
   },
   onFocus() { isFocused.value = true; },
   onBlur() { isFocused.value = false; },
+});
+
+// Placeholder chỉ vẽ lại khi có giao dịch → gửi một giao dịch rỗng khi prop đổi.
+watch(() => props.placeholder, () => {
+  const ed = editor.value;
+  if (ed && !ed.isDestroyed) ed.view.dispatch(ed.state.tr);
 });
 
 // Sync external modelValue changes into editor

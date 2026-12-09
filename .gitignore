@@ -28,8 +28,10 @@ data/
 .gitnexus/
 
 # Symlink tới dữ liệu chạy của bản TAKI cũ (không phải thư mục, nên mẫu có "/" không khớp)
-apps/agent/services/video-ai
-apps/agent/tools/video/.venv
 
 # Worktree nhánh đang phát triển (hệ thống thật chạy từ thư mục gốc opc)
 .worktrees/
+DEMO-LOCAL.txt
+
+# Não AI: dữ liệu eval lịch sử thật (đã ẩn danh) — chỉ trên máy
+apps/brain/data/

@@ -1,3 +1,4 @@
+// Đã sửa bởi TAKI Academy — 07/12/2026 — GĐ2: các thao tác ở đây (cảm xúc, thu hồi, sửa, chuyển tiếp, ghim, sticker, link, danh thiếp) chỉ cho hội thoại Zalo; kênh khác trả 422.
 /**
  * chat-operations-routes.ts — Extended chat operations: reactions, typing, delete/undo/edit,
  * forward, pin/unpin, sticker, link, card. All ported from openzca CLI capabilities.
@@ -91,7 +92,10 @@ function reactionDisplay(r: string): string {
 async function getConversation(id: string, orgId: string, reply: FastifyReply) {
   const conv = await prisma.conversation.findFirst({ where: { id, orgId } });
   if (!conv) { reply.status(404).send({ error: 'Conversation not found' }); return null; }
-  return conv;
+  // GĐ2: hội thoại kênh ngoài Zalo không có nick → các thao tác Zalo-riêng không áp dụng.
+  const { zaloAccountId } = conv;
+  if (!zaloAccountId) { reply.status(422).send({ error: 'Thao tác này chỉ có với hội thoại Zalo', code: 'NOT_ZALO' }); return null; }
+  return { ...conv, zaloAccountId };
 }
 
 const FORWARD_MEDIA_TYPES = new Set(['image', 'video', 'voice', 'audio']);
@@ -532,7 +536,11 @@ export async function chatOperationsRoutes(app: FastifyInstance) {
         include: { zaloAccount: true },
       });
 
-      const validTargets = targets.filter((t) => Boolean(t.externalThreadId));
+      // GĐ2: chỉ chuyển tiếp sang hội thoại Zalo.
+      const validTargets = targets.filter(
+        (t): t is typeof t & { zaloAccountId: string; zaloAccount: NonNullable<typeof t.zaloAccount> } =>
+          Boolean(t.externalThreadId && t.zaloAccountId && t.zaloAccount),
+      );
       if (validTargets.length === 0) {
         return reply.status(400).send({ error: 'Không có hội thoại đích hợp lệ để chuyển tiếp' });
       }

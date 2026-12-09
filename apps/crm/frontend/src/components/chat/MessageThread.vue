@@ -1,8 +1,11 @@
+<!-- Đã sửa bởi TAKI Academy — 08/12/2026 — GĐ3 bước 11: nối ô soạn với cột "Trợ lý AI" (Đưa vào ô soạn · Dịch câu đang soạn). -->
+<!-- Đã sửa bởi TAKI Academy — 08/12/2026 — GĐ3 bước 10: thanh AI đầu khung (tắt AI / Trả lại cho AI / Xong, thẻ chuyển người), thanh nháp AI có nút Gửi, ngăn "Vì sao AI trả lời vậy". -->
+<!-- Đã sửa bởi TAKI Academy — 07/12/2026 — GĐ2: đầu khung chat ghi kênh, ẩn tính năng riêng Zalo với kênh khác, cảnh báo cửa sổ 24h; bước 7: trả lời kênh mới ngay tại đây (văn bản), khoá ô nhập khi cửa sổ 24h đã đóng. -->
 <!-- Đã sửa bởi TAKI Academy (09/2026): thêm tính năng AI trả lời tự động. Xem NGUON-GOC.md. -->
 <template>
   <div
     class="message-thread"
-    :class="{ 'drag-over': isDraggingFiles }"
+    :class="{ 'drag-over': isDraggingFiles, 'is-mobile': mobile }"
     @dragenter="onDragEnter"
     @dragover="onDragOver"
     @dragleave="onDragLeave"
@@ -23,44 +26,23 @@
         </div>
       </div>
 
-      <!-- ════════ Chat header (Smax-style — 2 rows) ════════ -->
+      <!-- ════════ Đầu khung chat (ảnh B1): avatar + huy hiệu kênh · tên · kênh + hồ sơ đã gộp · phụ trách · AI · ⋯ ════════ -->
       <header class="chat-header">
+        <button v-if="mobile" class="icon-btn ch-back" aria-label="Quay lại danh sách hội thoại" @click="$emit('back')">
+          <v-icon size="24">mdi-chevron-left</v-icon>
+        </button>
         <Avatar
           :src="headerAvatarSrc"
           :name="headerName"
-          :size="46"
-          :gender="contactGender"
+          :size="44"
           :is-group="conversation.threadType === 'group'"
+          :platform="conversation.threadType === 'user' ? channelKey : null"
           :gradient-seed="conversation.id"
         />
 
-        <div class="ch-info">
-          <!-- Row 1: Name | Gender/Group icon to + Care status -->
+        <div class="ch-info" :role="mobile ? 'button' : undefined" :tabindex="mobile ? 0 : undefined" @click="mobile && $emit('toggle-contact-panel')" @keydown.enter="mobile && $emit('toggle-contact-panel')">
           <div class="ch-row-1">
             <div class="ch-name" :title="headerName">{{ headerName }}</div>
-            <span class="ch-sep">|</span>
-            <span class="ch-gender-chip" :class="genderChipClass" :title="genderTitle">
-              <svg v-if="conversation.threadType === 'group'" class="gender-svg" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                <path d="M16 11c1.66 0 2.99-1.34 2.99-3S17.66 5 16 5c-1.66 0-3 1.34-3 3s1.34 3 3 3zm-8 0c1.66 0 2.99-1.34 2.99-3S9.66 5 8 5C6.34 5 5 6.34 5 8s1.34 3 3 3zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5c0-2.33-4.67-3.5-7-3.5zm8 0c-.29 0-.62.02-.97.05 1.16.84 1.97 1.97 1.97 3.45V19h6v-2.5c0-2.33-4.67-3.5-7-3.5z"/>
-              </svg>
-              <svg v-else-if="contactGender === 'female'" class="gender-svg" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                <path d="M17 9.5C17 6.46 14.54 4 11.5 4S6 6.46 6 9.5c0 2.71 1.96 4.94 4.5 5.41V17H8v2h2.5v2.5h2V19H15v-2h-2.5v-2.09c2.54-.47 4.5-2.7 4.5-5.41zm-9 0C8 7.57 9.57 6 11.5 6S15 7.57 15 9.5S13.43 13 11.5 13S8 11.43 8 9.5z"/>
-              </svg>
-              <svg v-else-if="contactGender === 'male'" class="gender-svg" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                <path d="M19 4h-6v2h2.59l-4.13 4.13C10.65 9.42 9.36 9 8 9c-3.31 0-6 2.69-6 6s2.69 6 6 6 6-2.69 6-6c0-1.36-.42-2.65-1.13-3.74L17 7.41V10h2V4h0zM8 19c-2.21 0-4-1.79-4-4s1.79-4 4-4 4 1.79 4 4-1.79 4-4 4z"/>
-              </svg>
-              <svg v-else class="gender-svg" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 17h-2v-2h2v2zm2.07-7.75l-.9.92C13.45 12.9 13 13.5 13 15h-2v-.5c0-1.1.45-2.1 1.17-2.83l1.24-1.26c.37-.36.59-.86.59-1.41 0-1.1-.9-2-2-2s-2 .9-2 2H8c0-2.21 1.79-4 4-4s4 1.79 4 4c0 .88-.36 1.68-.93 2.25z"/>
-              </svg>
-              <span class="gender-label">{{ genderLabel }}</span>
-            </span>
-            <CareStatusBadge
-              v-if="conversation.contact"
-              :model-value="(conversation.contact.status as string | null) || 'new'"
-              @update:model-value="onCareStatusChange"
-            />
-            <!-- Zalo Real label dropdown — Zalo-native UI (single-select, list all labels in account)
-                 Hỗ trợ cả user thread (UID) + group thread (groupId). Chỉ ẩn nếu không có externalThreadId. -->
             <v-menu v-if="conversation.externalThreadId && conversation.zaloAccount" :close-on-content-click="false" location="bottom start">
               <template #activator="{ props: actProps }">
                 <button v-bind="actProps" class="zlbl-trigger" :title="currentLabel ? `Đang gắn: ${currentLabel.text}` : 'Chưa gắn tag Zalo'">
@@ -105,46 +87,37 @@
             </v-menu>
           </div>
 
-          <!-- Row 2: nick avatar + nick name | in/out | last online -->
           <div class="ch-row-2">
-            <NickAvatarLock
-              v-if="conversation.zaloAccount"
-              :privacy-mode="conversation.zaloAccount.privacyMode"
-            >
-              <Avatar
-                :src="conversation.zaloAccount.avatarUrl"
-                :name="conversation.zaloAccount.displayName || 'Nick'"
-                :size="22"
-                :gradient-seed="conversation.zaloAccount.id"
-                platform="zalo"
-              />
-            </NickAvatarLock>
-            <span class="nick-name" :title="conversation.zaloAccount?.displayName || ''">
-              {{ conversation.zaloAccount?.displayName || '—' }}
-            </span>
-            <span class="ch-sep">|</span>
-            <span
-              class="msg-counts"
-              :title="`Tin nhắn 1-1 RIÊNG cặp nick × KH này: ${msgInCount} đến / ${msgOutCount} gửi. (Tổng toàn KH ${contactTotalIn}/${contactTotalOut} qua mọi nick chăm)`"
-            >
-              <span class="cnt-in">{{ msgInCount }}</span>↘
-              <span class="cnt-out">{{ msgOutCount }}</span>↗
-              <span class="cnt-scope">per nick này</span>
-            </span>
-            <template v-if="showOnlineIndicator && lastOnlineLabel">
-              <span class="ch-sep">|</span>
-              <span class="last-online" :class="{ 'is-online': isOnline }">
-                <span class="online-dot" />
-                {{ lastOnlineLabel }}
-              </span>
+            <template v-if="!isZaloConv && channelInfo">
+              <span class="ch-sub">{{ channelInfo.label }}</span>
             </template>
+            <template v-else-if="conversation.zaloAccount">
+              <NickAvatarLock :privacy-mode="conversation.zaloAccount.privacyMode">
+                <Avatar
+                  :src="conversation.zaloAccount.avatarUrl"
+                  :name="conversation.zaloAccount.displayName || 'Nick'"
+                  :size="18"
+                  :gradient-seed="conversation.zaloAccount.id"
+                />
+              </NickAvatarLock>
+              <span class="ch-sub" :title="`Nick Zalo nhận tin: ${conversation.zaloAccount.displayName || ''}`">Zalo · {{ conversation.zaloAccount.displayName || '—' }}</span>
+            </template>
+            <span v-if="mergedLine" class="ch-sub ch-merged" :title="mergedLine">· {{ mergedLine }}</span>
+            <span
+              v-if="isZaloConv && conversation.threadType === 'user'"
+              class="ch-sub ch-counts"
+              :title="`Tin nhắn 1-1 RIÊNG cặp nick × KH này: ${msgInCount} đến / ${msgOutCount} gửi. (Tổng toàn KH ${contactTotalIn}/${contactTotalOut} qua mọi nick chăm)`"
+            >· {{ msgInCount }}↘ {{ msgOutCount }}↗</span>
+            <span v-if="showOnlineIndicator && lastOnlineLabel" class="ch-sub last-online" :class="{ 'is-online': isOnline }">
+              · <span class="online-dot" /> {{ lastOnlineLabel }}
+            </span>
           </div>
         </div>
 
         <div class="ch-actions">
           <!-- Smart friendship button: state-aware -->
           <!-- Đã kết bạn: hover hiện thêm nút Huỷ kết bạn (destructive secondary) -->
-          <div v-if="friendshipState === 'friend'" class="friend-hover-group">
+          <div v-if="isZaloConv && friendshipState === 'friend'" class="friend-hover-group">
             <button class="btn-action btn-friend-already" :title="friendshipTitle" disabled>
               <span class="ic">✓</span> Đã KB
               <span v-if="friendDaysLabel" class="sub-meta">{{ friendDaysLabel }}</span>
@@ -206,7 +179,7 @@
             <span class="ic">↻</span> Mời lại
           </button>
           <button
-            v-else-if="conversation.threadType === 'user'"
+            v-else-if="isZaloConv && conversation.threadType === 'user'"
             class="btn-action btn-add-friend"
             title="Gửi lời mời kết bạn"
             :disabled="actionLoading"
@@ -215,41 +188,65 @@
             <span class="ic">+</span> Kết bạn
           </button>
 
-          <button class="btn-action btn-webhook" :disabled="webhookLoading" @click="fireWebhook">
-            {{ webhookLoading ? '⏳ Đang bắn…' : '🚀 Webhook' }}
-          </button>
+          <span v-if="assigneeName" class="ch-assignee" :title="`Người phụ trách khách: ${assigneeName}`">{{ assigneeName }} phụ trách</span>
 
-          <!-- More dropdown: gộp Lịch sử / Tìm / Note -->
+          <!-- GĐ3 bước 10: công tắc "AI tự trả lời: Bật/Tắt" + Trả lại cho AI / Xong -->
+          <AiConversationBar
+            v-if="conversation.threadType === 'user'"
+            part="controls"
+            :conversation-id="conversation.id"
+            :channel-type="conversation.channelType ?? null"
+            :zalo-personal="isZaloConv"
+          />
+
           <v-menu>
             <template #activator="{ props: act }">
-              <button class="icon-btn" v-bind="act" title="Thêm">⋮</button>
+              <button class="icon-btn" v-bind="act" title="Thêm" aria-label="Thêm thao tác">⋯</button>
             </template>
-            <v-list density="compact" min-width="220">
-              <v-list-item prepend-icon="mdi-history" title="Lịch sử hội thoại" @click="toast.push('Lịch sử: chưa implement')" />
-              <v-list-item prepend-icon="mdi-magnify" title="Tìm trong hội thoại" @click="toast.push('Tìm: chưa implement')" />
+            <v-list density="compact" min-width="230">
               <v-list-item prepend-icon="mdi-note-edit-outline" title="Ghi chú nhanh" @click="onOpenNote" />
-              <v-divider />
-              <!-- Merge KH này vào KH khác (transfer Friends + delete source Contact) -->
               <v-list-item
                 v-if="conversation.contact"
                 prepend-icon="mdi-merge"
-                title="🔗 Gắn vào KH Cha (merge)"
+                title="Gắn vào hồ sơ khách khác (gộp)"
                 @click="showLinkParentDialog = true"
               />
+              <v-list-item prepend-icon="mdi-webhook" :title="webhookLoading ? 'Đang gửi webhook…' : 'Gửi webhook cho hội thoại này'" :disabled="webhookLoading" @click="fireWebhook" />
               <v-divider />
-              <v-list-item prepend-icon="mdi-bell-off-outline" title="Tắt thông báo" @click="toast.push('Mute: chưa implement')" />
-              <v-list-item prepend-icon="mdi-flag-outline" title="Báo cáo" @click="toast.push('Report: chưa implement')" />
+              <v-list-item
+                :prepend-icon="showContactPanel ? 'mdi-dock-right' : 'mdi-dock-right'"
+                :title="mobile ? 'Hồ sơ khách' : showContactPanel ? 'Ẩn cột Khách 360' : 'Hiện cột Khách 360'"
+                @click="$emit('toggle-contact-panel')"
+              />
             </v-list>
           </v-menu>
-
-          <button
-            class="icon-btn"
-            :class="{ on: showContactPanel }"
-            title="Toggle thông tin KH"
-            @click="$emit('toggle-contact-panel')"
-          >ⓘ</button>
         </div>
       </header>
+
+      <!-- GĐ2: cửa sổ 24h của Messenger / Instagram — dải vàng mỏng ngay dưới đầu khung (ảnh B1) -->
+      <div
+        v-if="messageWindow"
+        class="channel-window-banner"
+        :class="{ closed: messageWindow.closed }"
+        role="status"
+      >
+        <span class="cwb-icon" aria-hidden="true">◷</span>
+        <template v-if="messageWindow.closed">
+          Đã quá {{ messageWindow.windowHours }} giờ kể từ tin cuối của khách — {{ channelInfo?.label }} không cho gửi tin thường. Chờ khách nhắn lại.
+        </template>
+        <template v-else>
+          Còn {{ messageWindow.hoursLeft < 1 ? 'dưới 1' : messageWindow.hoursLeft }} giờ trong cửa sổ nhắn tin {{ messageWindow.windowHours }}h của {{ channelInfo?.label }}
+        </template>
+      </div>
+
+      <!-- GĐ3 bước 10: thẻ "AI đã chuyển hội thoại này cho bạn" (ảnh B3) -->
+      <AiConversationBar
+        v-if="conversation.threadType === 'user'"
+        part="card"
+        :conversation-id="conversation.id"
+        :channel-type="conversation.channelType ?? null"
+        :zalo-personal="isZaloConv"
+      />
 
       <!-- ════════ Messages ════════ -->
       <div ref="messagesContainer" class="messages chat-messages-area">
@@ -349,7 +346,10 @@
       <AutoReplyDraftBar
         v-if="conversation.threadType === 'user'"
         :conversation-id="conversation.id"
+        :composer-empty="!inputText.trim()"
+        :sending="sending"
         @use="applySuggestion"
+        @send="onDraftSend"
       />
 
       <!-- AI suggest bar -->
@@ -361,8 +361,9 @@
         @refresh="$emit('ask-ai')"
       />
 
-      <!-- ════════ Input area: toolbar trên textarea (Smax-style) ════════ -->
-      <div class="input-area">
+      <!-- ════════ Input area: toolbar trên textarea (Smax-style) ════════
+           GĐ2: kênh ngoài Zalo gửi qua Gateway → Chatwoot (văn bản). Cửa sổ 24h đóng → ẩn ô nhập (banner đỏ ở trên đã giải thích). -->
+      <div v-if="!messageWindow?.closed" class="input-area">
         <!-- CRM tag pills (Smax-style) — chỉ KH chat 1-1, ẩn ở group -->
         <TagCrmBar
           v-if="conversation.contact && conversation.threadType === 'user'"
@@ -381,50 +382,6 @@
           @cancel="onCancelReplyEdit"
         />
 
-        <!-- Compact toolbar — Lucide icons (anh chốt 2026-05-22 — bộ icon đồng bộ line 1.5px) -->
-        <div class="input-toolbar-top">
-          <!-- Group 1: Media -->
-          <StickerPicker @select="onSendSticker" />
-          <button class="icon-tool" title="Gửi ảnh" @click="onPickImage">
-            <ImageIcon :size="18" :stroke-width="1.5" />
-          </button>
-          <button class="icon-tool" title="Gửi file" @click="onPickFile">
-            <PaperclipIcon :size="18" :stroke-width="1.5" />
-          </button>
-          <span class="toolbar-divider"></span>
-
-          <!-- Group 2: Contact / format -->
-          <button class="icon-tool" title="Gửi danh thiếp" @click="todoToast('Danh thiếp')">
-            <ContactIcon :size="18" :stroke-width="1.5" />
-          </button>
-          <button
-            class="icon-tool"
-            :class="{ active: formatBarVisible }"
-            :title="formatBarVisible ? 'Ẩn định dạng văn bản' : 'Hiện định dạng văn bản (B I U S ...)'"
-            @click="toggleFormat"
-          >
-            <TypeIcon :size="18" :stroke-width="1.5" />
-          </button>
-          <span class="toolbar-divider"></span>
-
-          <!-- Group 3: Productivity -->
-          <button
-            class="icon-tool"
-            :class="{ active: showAppointmentDialog }"
-            title="Tạo nhắc hẹn cho KH này"
-            :disabled="!conversation.contact"
-            @click="showAppointmentDialog = true"
-          >
-            <CalendarClockIcon :size="18" :stroke-width="1.5" />
-          </button>
-          <button class="icon-tool" title="Template tin nhắn (gõ /)" @click="openTemplatePopup">
-            <ZapIcon :size="18" :stroke-width="1.5" />
-          </button>
-          <button class="icon-tool ai-btn" title="AI compose" :disabled="aiSuggestionLoading" @click="$emit('ask-ai')">
-            <SparklesIcon :size="18" :stroke-width="1.5" />
-          </button>
-        </div>
-
         <div class="input-row">
           <!-- Avatar nick đang gửi — OUTSIDE editor (góc trái), halo gradient cam-đỏ-vàng -->
           <NickAvatarLock
@@ -438,13 +395,46 @@
             <Avatar
               :src="conversation.zaloAccount.avatarUrl"
               :name="conversation.zaloAccount.displayName || 'Nick'"
-              :size="36"
+              :size="28"
               :gradient-seed="conversation.zaloAccount.id"
               platform="zalo"
               class="sender-nick-avatar"
             />
           </div>
           </NickAvatarLock>
+          <!-- GĐ2: kênh mới — gửi từ hộp thư kênh (vd Fanpage TAKI Academy) -->
+          <div
+            v-else-if="channelInfo"
+            class="nick-avatar-halo"
+            :title="`Tin nhắn này được gửi qua ${channelInfo.label}${conversation.channelAccount?.displayName ? ' · ' + conversation.channelAccount.displayName : ''}`"
+          >
+            <Avatar
+              :src="null"
+              :name="conversation.channelAccount?.displayName || channelInfo.label"
+              :size="28"
+              :gradient-seed="conversation.channelAccount?.id || channelInfo.key"
+              :platform="channelInfo.key"
+              class="sender-nick-avatar"
+            />
+          </div>
+
+          <!-- Ảnh B1: một nút đính kèm gom các công cụ phụ, ô nhập gọn một hàng -->
+          <v-menu location="top start" :offset="8">
+            <template #activator="{ props: mp }">
+              <button v-bind="mp" class="icon-tool" title="Đính kèm và công cụ" aria-label="Đính kèm và công cụ">
+                <PaperclipIcon :size="19" :stroke-width="1.6" />
+              </button>
+            </template>
+            <div class="composer-menu">
+              <button v-if="isZaloConv" type="button" @click="onPickImage"><ImageIcon :size="16" :stroke-width="1.6" /> Gửi ảnh</button>
+              <button v-if="isZaloConv" type="button" @click="onPickFile"><PaperclipIcon :size="16" :stroke-width="1.6" /> Gửi tệp</button>
+              <button v-if="isZaloConv" type="button" @click="todoToast('Danh thiếp')"><ContactIcon :size="16" :stroke-width="1.6" /> Gửi danh thiếp</button>
+              <button v-if="isZaloConv" type="button" @click="toggleFormat"><TypeIcon :size="16" :stroke-width="1.6" /> {{ formatBarVisible ? 'Ẩn định dạng chữ' : 'Định dạng chữ' }}</button>
+              <button type="button" :disabled="!conversation.contact" @click="showAppointmentDialog = true"><CalendarClockIcon :size="16" :stroke-width="1.6" /> Đặt lịch hẹn</button>
+              <button type="button" @click="openTemplatePopup"><ZapIcon :size="16" :stroke-width="1.6" /> Chèn mẫu tin (gõ /)</button>
+            </div>
+          </v-menu>
+          <StickerPicker v-if="isZaloConv" @select="onSendSticker" />
 
           <div class="editor-wrap" :class="{ 'editor-locked': !privacyVisibility.canSendInConv(conversation) }">
             <QuickTemplatePopup
@@ -478,7 +468,11 @@
           <!-- Emoji picker (hover) — sát nút Gửi -->
           <EmojiPicker @pick="onPickEmoji" />
 
-          <button class="send-btn" :disabled="!inputText.trim() || sending" @click="handleSend" title="Gửi (Enter)">
+          <button class="ai-compose-btn" type="button" :disabled="aiSuggestionLoading" title="Nhờ AI soạn câu trả lời từ ngữ cảnh hội thoại" @click="$emit('ask-ai')">
+            <span aria-hidden="true">✦</span> AI soạn
+          </button>
+
+          <button class="send-btn" :disabled="!inputText.trim() || sending" @click="handleSend" title="Gửi (Enter)" aria-label="Gửi">
             <v-icon v-if="sending" size="20">mdi-loading mdi-spin</v-icon>
             <v-icon v-else size="20">mdi-send</v-icon>
           </button>
@@ -516,6 +510,9 @@
         />
       </div>
     </template>
+
+    <!-- GĐ3 bước 10: ngăn "Vì sao AI trả lời vậy" (ảnh B4) — một bản cho cả khung chat -->
+    <AiRunDrawer />
 
     <!-- Context menu -->
     <MessageContextMenu
@@ -637,8 +634,12 @@ import { api } from '@/api/index';
 import AISuggestBar from '@/components/chat/AISuggestBar.vue';
 import AutoReplyDraftBar from '@/components/chat/AutoReplyDraftBar.vue';
 import GroupAutoReplyToggle from '@/components/chat/GroupAutoReplyToggle.vue';
-import CareStatusBadge from '@/components/ui/CareStatusBadge.vue';
+import AiConversationBar from '@/components/chat/ai/AiConversationBar.vue'; // GĐ3 bước 10
+import AiRunDrawer from '@/components/chat/ai/AiRunDrawer.vue'; // GĐ3 bước 10
+import { useComposerBridge } from '@/composables/use-composer-bridge'; // GĐ3 bước 11
+import { mergedText, useCustomer360 } from '@/composables/use-customer-360';
 import Avatar from '@/components/ui/Avatar.vue';
+import { channelMeta, channelOf, isZaloConversation, messagingWindow } from '@/constants/channels';
 import EmojiPicker from '@/components/chat/EmojiPicker.vue';
 import QuickTemplatePopup from '@/components/chat/quick-template-popup.vue';
 import MessageBubble from '@/components/chat/message-bubble.vue';
@@ -685,7 +686,6 @@ import {
   Type as TypeIcon,
   CalendarClock as CalendarClockIcon,
   Zap as ZapIcon,
-  Sparkles as SparklesIcon,
 } from 'lucide-vue-next';
 
 // Reaction detail popup state — anh chốt 2026-05-22: click reaction box → popup
@@ -750,6 +750,8 @@ const props = defineProps<{
   replyingTo?: Message | null;
   editingMessage?: Message | null;
   typingUsers?: { userId: string; userName: string }[];
+  /** Màn điện thoại (ảnh B7): nút quay lại, đầu khung gọn, chạm tên khách mở Hồ sơ khách. */
+  mobile?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -769,6 +771,7 @@ const emit = defineEmits<{
   'typing': [];
   'refresh-thread': [];
   'care-status-changed': [value: string];
+  back: [];
 }>();
 
 const toast = useToast();
@@ -850,6 +853,24 @@ const lastSelfMessageId = computed<string | null>(() => {
 function _isUsableName(s: string | null | undefined): s is string {
   return !!s && s.trim().length > 0 && s.trim().toLowerCase() !== 'unknown';
 }
+// ── GĐ2 đa kênh ─────────────────────────────────────────────────────────────
+const convChannel = computed(() => channelOf(props.conversation));
+const isZaloConv = computed(() => isZaloConversation(props.conversation));
+const channelInfo = computed(() => channelMeta(convChannel.value));
+/** Tin khách gửi gần nhất trong luồng đang mở → cửa sổ 24h (Messenger/Instagram). */
+const lastInboundAt = computed(() => {
+  let last: string | null = null;
+  for (const m of props.messages) {
+    if (m.senderType === 'contact' && (!last || m.sentAt > last)) last = m.sentAt;
+  }
+  return last;
+});
+const windowNow = ref(Date.now());
+let windowTimer: ReturnType<typeof setInterval> | null = null;
+onMounted(() => { windowTimer = setInterval(() => { windowNow.value = Date.now(); }, 60_000); });
+onBeforeUnmount(() => { if (windowTimer) clearInterval(windowTimer); });
+const messageWindow = computed(() => messagingWindow(convChannel.value, lastInboundAt.value, new Date(windowNow.value)));
+
 const headerName = computed(() => {
   if (props.conversation?.threadType === 'group') {
     const groupName = (props.conversation as { groupName?: string }).groupName;
@@ -879,24 +900,11 @@ const headerAvatarSrc = computed(() => {
     || friendship?.zaloAvatarUrl
     || null;
 });
-const contactGender = computed(() => props.conversation?.contact?.gender || null);
-
-const genderLabel = computed(() => {
-  if (props.conversation?.threadType === 'group') return 'Nhóm';
-  if (contactGender.value === 'female') return 'Nữ';
-  if (contactGender.value === 'male') return 'Nam';
-  return 'Chưa rõ';
-});
-const genderTitle = computed(() => {
-  if (props.conversation?.threadType === 'group') return 'Nhóm hội thoại';
-  return `Giới tính: ${genderLabel.value}`;
-});
-const genderChipClass = computed(() => {
-  if (props.conversation?.threadType === 'group') return 'gender-group';
-  if (contactGender.value === 'female') return 'gender-female';
-  if (contactGender.value === 'male') return 'gender-male';
-  return 'gender-unknown';
-});
+// Lô 2c (ảnh B1): huy hiệu kênh trên avatar, dòng "Đã gộp hồ sơ…", chip "… phụ trách" — từ hồ sơ Khách 360.
+const channelKey = computed(() => convChannel.value);
+const c360 = useCustomer360(computed(() => (props.conversation?.threadType === 'user' ? props.conversation?.id ?? null : null)));
+const mergedLine = computed(() => mergedText(c360.data.value, props.conversation?.channelType ?? (isZaloConv.value ? 'zalo' : null)));
+const assigneeName = computed(() => c360.data.value?.contact?.assignee?.name ?? null);
 
 // ── Message counts (per-pair, lấy từ contact aggregate cho user thread) ──────
 // Per-pair counter (Friend.totalInbound/Outbound) cho cặp nick × KH HIỆN TẠI.
@@ -1584,50 +1592,12 @@ function onOpenNote() {
   toast.push('Mở ghi chú nhanh ở panel bên phải');
 }
 const inputPlaceholder = computed(() => {
+  // GĐ2: kênh ngoài Zalo — nói rõ tin đi đâu.
+  if (!isZaloConv.value && channelInfo.value) return `Trả lời qua ${channelInfo.value.label}… gõ / để chèn mẫu`;
   // Bỏ "Đang nhắn từ nick" vì đã có avatar nick bên trái input — gọn hơn.
   // Hint phím tắt giữ ngắn gọn.
-  return 'Gõ tin nhắn… ("/" template, "@" mention, "#" tag)';
+  return 'Nhập tin nhắn… gõ / để chèn mẫu';
 });
-
-/* Care status change: persist qua API + update local conversation.contact.status NGAY.
- * Trước đây chỉ emit lên ChatView (parent KHÔNG handle) → status không bao giờ lưu. */
-async function onCareStatusChange(value: string) {
-  const contactId = props.conversation?.contact?.id;
-  if (!contactId) return;
-  // Optimistic update
-  const prev = props.conversation?.contact?.status;
-  if (props.conversation?.contact) {
-    (props.conversation.contact as { status?: string | null }).status = value;
-  }
-  try {
-    const { api: apiClient } = await import('@/api/index');
-    // Backend dùng PUT /contacts/:id (full update), KHÔNG có PATCH.
-    await apiClient.put(`/contacts/${contactId}`, { status: value });
-    // Trigger timeline refresh + highlight entry "status_change" mới
-    window.dispatchEvent(new CustomEvent('timeline-updated', { detail: { contactId } }));
-    // Undo toast 5s — click "Hoàn tác" → revert về status cũ
-    toast.undo(`Đã đổi trạng thái → ${value}`, async () => {
-      try {
-        await apiClient.put(`/contacts/${contactId}`, { status: prev || null });
-        if (props.conversation?.contact) {
-          (props.conversation.contact as { status?: string | null }).status = prev as string | null;
-        }
-        toast.success(`✓ Đã hoàn tác về "${prev || 'không có'}"`);
-      } catch {
-        toast.error('Hoàn tác thất bại');
-      }
-    });
-    emit('care-status-changed', value);
-  } catch (err: any) {
-    // Rollback
-    if (props.conversation?.contact) {
-      (props.conversation.contact as { status?: string | null }).status = prev as string | null;
-    }
-    const msg = err?.response?.data?.error || `Lưu trạng thái thất bại (${err?.response?.status || 'network'})`;
-    toast.error(msg);
-    console.error(err);
-  }
-}
 
 async function fireWebhook() {
   if (!props.conversation?.contact?.id) return;
@@ -1934,7 +1904,8 @@ onMounted(() => window.addEventListener('chat:insert-suggestion', onInsertSugges
 onBeforeUnmount(() => window.removeEventListener('chat:insert-suggestion', onInsertSuggestionEvent));
 
 function onTypingEvent() {
-  emit('typing');
+  // GĐ2: "đang gõ" là tính năng Zalo (API 422 với kênh khác) → chỉ phát cho hội thoại Zalo.
+  if (isZaloConv.value) emit('typing');
   const value = inputText.value;
   if (value === '/' || /\s\/$/.test(value)) {
     showTemplatePopup.value = true;
@@ -1969,6 +1940,20 @@ function handleSend() {
   const textToSend = rich.text || inputText.value;
   const styles = Array.isArray(rich.styles) && rich.styles.length > 0 ? rich.styles : undefined;
 
+  // GĐ2: kênh ngoài Zalo — văn bản thuần (không định dạng, không trích dẫn), kiểm độ dài trước khi xoá ô nhập.
+  if (!isZaloConv.value) {
+    const max = channelInfo.value?.maxText;
+    if (max && textToSend.trim().length > max) {
+      toast.push(`${channelInfo.value?.label} chỉ nhận tin tối đa ${max} ký tự (đang ${textToSend.trim().length}) — chia nhỏ giúp em`, 'error', 4500);
+      return;
+    }
+    emit('send', textToSend, null, undefined);
+    inputText.value = '';
+    editorRef.value?.clear();
+    emit('cancel-reply-edit');
+    return;
+  }
+
   if (props.editingMessage) {
     emit('edit-message', props.editingMessage.id, textToSend);
   } else {
@@ -1977,6 +1962,21 @@ function handleSend() {
   inputText.value = '';
   editorRef.value?.clear();
   emit('cancel-reply-edit');
+}
+
+/** GĐ3 bước 10: nhân viên bấm "Gửi" trên nháp AI → gửi đúng câu đó qua đường gửi tin thường (như tự gõ rồi Enter). */
+function onDraftSend(text: string) {
+  if (messageWindow.value?.closed) {
+    toast.push(`Đã quá ${messageWindow.value.windowHours} giờ kể từ tin cuối của khách — ${channelInfo.value?.label} không cho gửi`, 'error', 4500);
+    return;
+  }
+  const max = !isZaloConv.value ? channelInfo.value?.maxText : null;
+  if (max && text.trim().length > max) {
+    toast.push(`Nháp dài ${text.trim().length} ký tự, ${channelInfo.value?.label} chỉ nhận ${max} — đã chèn vào ô soạn tin để bạn rút gọn`, 'warning', 5000);
+    void applySuggestion(text);
+    return;
+  }
+  emit('send', text, null, undefined);
 }
 
 // Áp dụng suggestion: chèn text vào editor + focus caret cuối → user Enter gửi luôn.
@@ -1989,6 +1989,14 @@ async function applySuggestion(text?: string) {
   await nextTick();
   setTimeout(() => editorRef.value?.focus('end'), 30);
 }
+
+// GĐ3 bước 11: cột "Trợ lý AI" đọc chữ đang soạn (để dịch) và đặt chữ vào ô soạn — không tự gửi.
+const composerBridge = useComposerBridge();
+watch(inputText, (t) => { composerBridge.text.value = t; }, { immediate: true });
+watch(() => props.conversation?.id ?? null, (id) => { composerBridge.conversationId.value = id; }, { immediate: true });
+watch(() => composerBridge.request.value, (r) => {
+  if (r && r.conversationId === props.conversation?.id) void applySuggestion(r.text);
+});
 
 // ── Helpers ─────────────────────────────────────────────────────────────────
 function formatMessageTime(d: string) {
@@ -2070,10 +2078,32 @@ watch(() => props.editingMessage?.id, async (id) => {
 </script>
 
 <style scoped>
+/* ── GĐ2 đa kênh ─────────────────────────────────────────────── */
+.ch-channel-pill {
+  display: inline-flex; align-items: center; gap: 5px;
+  font-size: 12px; font-weight: 600; color: var(--ch-color, #4F46E5);
+}
+.ch-channel-dot {
+  width: 16px; height: 16px; border-radius: 50%;
+  display: inline-flex; align-items: center; justify-content: center;
+  color: #fff; font-size: 8px; font-weight: 700; letter-spacing: -0.2px;
+}
+/* Lô 2c: dải vàng mỏng sát dưới đầu khung (ảnh B1) */
+.channel-window-banner {
+  display: flex; align-items: center; gap: 8px;
+  padding: 8px 20px;
+  background: var(--omni-warning-soft); border-bottom: 1px solid rgba(245, 158, 11, 0.25);
+  color: #92400E; font-size: 12.5px; font-weight: 500;
+  flex-shrink: 0;
+}
+html[data-theme="dark"] .channel-window-banner { color: #FCD34D; }
+.channel-window-banner.closed { background: var(--omni-danger-soft); border-color: rgba(220, 38, 38, 0.25); color: var(--omni-danger); }
+.cwb-icon { font-size: 14px; }
+
 .message-thread {
   display: flex; flex-direction: column;
   height: 100%;
-  background: var(--smax-grey-100);
+  background: var(--omni-bg);
   overflow: hidden;
   position: relative;
 }
@@ -2218,13 +2248,41 @@ watch(() => props.editingMessage?.id, async (id) => {
   color: var(--smax-grey-700);
 }
 
+/* ════════ Màn điện thoại (ảnh B7): đầu khung gọn ════════ */
+.message-thread.is-mobile .ch-back { margin-left: -6px; flex-shrink: 0; }
+.message-thread.is-mobile .ch-info { cursor: pointer; }
+.message-thread.is-mobile .zlbl-trigger,
+.message-thread.is-mobile .ch-merged,
+.message-thread.is-mobile .ch-counts,
+.message-thread.is-mobile .last-online,
+.message-thread.is-mobile .friend-hover-group,
+.message-thread.is-mobile .btn-action,
+.message-thread.is-mobile .ch-assignee { display: none !important; }
+.message-thread.is-mobile .chat-header { flex-wrap: wrap; row-gap: 8px; }
+.message-thread.is-mobile .ch-info { flex: 1 1 0; min-width: 0; }
+.message-thread.is-mobile .ch-actions { order: 3; flex-basis: 100%; flex-wrap: wrap; justify-content: flex-end; }
+/* Ô nhập: dòng chữ chiếm cả hàng, công cụ + nút gửi ở hàng dưới (ảnh B7) */
+.message-thread.is-mobile .input-row { flex-wrap: wrap; row-gap: 6px; }
+.message-thread.is-mobile .input-row .editor-wrap { order: -1; flex: 1 1 100%; }
+.message-thread.is-mobile .input-row .nick-avatar-halo { display: none; }
+.message-thread.is-mobile .input-row .ai-compose-btn { margin-left: auto; }
+
 /* ════════ Chat header (2-row layout) ════════ */
 .chat-header {
-  background: var(--smax-bg);
-  padding: 10px 17px;
-  border-bottom: 1px solid var(--smax-grey-200);
-  display: flex; align-items: center; gap: 13px;
+  background: var(--omni-surface);
+  min-height: 68px;
+  padding: 10px 20px;
+  border-bottom: 1px solid var(--omni-border);
+  display: flex; align-items: center; gap: 12px;
   flex-shrink: 0;
+}
+.ch-sub { font-size: 12.5px; color: var(--omni-text-2); white-space: nowrap; }
+.ch-merged { overflow: hidden; text-overflow: ellipsis; min-width: 0; flex-shrink: 1; }
+.ch-counts { color: var(--omni-text-3); }
+.ch-assignee {
+  display: inline-flex; align-items: center; height: 32px; padding: 0 11px;
+  border: 1px solid var(--omni-border); border-radius: var(--omni-radius-btn);
+  font-size: 12.5px; font-weight: 600; color: var(--omni-text); white-space: nowrap; background: var(--omni-surface);
 }
 
 .ch-info {
@@ -2239,8 +2297,8 @@ watch(() => props.editingMessage?.id, async (id) => {
   flex-wrap: nowrap; overflow: hidden;
 }
 .ch-name {
-  font-weight: 600; font-size: 16px;
-  color: var(--smax-text);
+  font-weight: 700; font-size: 16px;
+  color: var(--omni-text);
   /* min-width: 0 + flex-shrink để ellipsis hoạt động khi thread narrow.
      max-width: 100% theo flex parent, không cố định 320px (HD thread ~360px
      trừ avatar+actions, max-width 320 sẽ đè actions). */
@@ -2477,15 +2535,15 @@ watch(() => props.editingMessage?.id, async (id) => {
 .btn-webhook:disabled { opacity: 0.5; cursor: not-allowed; }
 
 .icon-btn {
-  width: 33px; height: 33px;
-  border-radius: 7px;
+  width: 34px; height: 34px;
+  border-radius: var(--omni-radius-btn);
   background: transparent; border: none;
   display: flex; align-items: center; justify-content: center;
   cursor: pointer;
-  color: var(--smax-grey-700);
-  font-size: 15px;
+  color: var(--omni-text-2);
+  font-size: 18px; font-weight: 700;
 }
-.icon-btn:hover { background: var(--smax-grey-100); }
+.icon-btn:hover { background: var(--omni-surface-2); color: var(--omni-text); }
 .icon-btn.on {
   background: var(--smax-primary-soft);
   color: var(--smax-primary);
@@ -2503,12 +2561,12 @@ watch(() => props.editingMessage?.id, async (id) => {
      từ msg content (URL dài, code block) cũng KHÔNG được scroll ngang.
      Chat UI must NEVER scroll horizontally (anh chốt). */
   overflow-x: hidden;
-  padding: 14px 26px;
-  display: flex; flex-direction: column; gap: 5px;
+  padding: 16px 28px;
+  display: flex; flex-direction: column; gap: 6px;
 }
 .msg-divider {
-  text-align: center; margin: 13px 0 9px;
-  color: var(--smax-grey-700); font-size: 11px;
+  text-align: center; margin: 12px 0 10px;
+  color: var(--omni-text-3); font-size: 12px; font-weight: 500;
 }
 /* E07 Image lightbox — anh chốt 2026-05-21: nút ‹ › + arrow keys, KHÔNG loop. */
 .lightbox-wrap {
@@ -2620,144 +2678,109 @@ watch(() => props.editingMessage?.id, async (id) => {
  * BỊ CHẶN ở 45% chiều cao của .message-thread (column 3) → message list luôn
  * còn tối thiểu 55%. Editor max-height computed: container 45% - chrome (~110px)
  * cho tag bar + outer toolbar + send row + padding. Đảm bảo không che message list. */
+/* ── Ô nhập theo ảnh B1: một khung bo góc, một hàng công cụ ── */
 .input-area {
-  background: var(--smax-bg);
-  border-top: 1px solid var(--smax-grey-200);
-  padding: 7px 13px 9px;
+  background: var(--omni-surface);
+  border-top: 1px solid var(--omni-border);
+  padding: 10px 20px 14px;
   flex-shrink: 0;
   flex-grow: 0;
-  max-height: 45%;          /* Cap 45% chiều cao của .message-thread */
+  max-height: 45%;
   display: flex;
   flex-direction: column;
+  gap: 6px;
   overflow: hidden;
-  /* Truyền max-height cho editor: 45% .message-thread - 110px chrome = available */
-  --editor-max-h: calc(45dvh - 130px);
+  --editor-max-h: calc(45dvh - 120px);
 }
-/* Editor content area chiếm phần còn lại trong .input-area */
-.input-area .input-row {
-  flex: 1 1 auto;
-  min-height: 0;
-}
-.input-toolbar-top {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  margin-bottom: 6px;
-  padding: 2px 0 6px;
-  border-bottom: 1px solid var(--smax-grey-100);
-  flex-wrap: wrap;
-}
-.toolbar-divider {
-  width: 1px;
-  height: 18px;
-  background: var(--smax-grey-200, #ebedf0);
-  margin: 0 4px;
-  flex-shrink: 0;
-}
+.input-area .input-row { flex: 1 1 auto; min-height: 0; }
 .icon-tool {
-  width: 32px; height: 32px;
+  width: 34px; height: 34px;
   display: flex; align-items: center; justify-content: center;
-  border-radius: 6px;
+  border-radius: 8px;
   cursor: pointer;
-  font-size: 16px;
-  color: var(--smax-grey-700);
+  color: var(--omni-text-2);
   background: transparent; border: none;
   font-family: inherit;
   outline: none;
-  /* Reset focus visual để sticker không bị "lệch" outline */
+  flex-shrink: 0;
   -webkit-tap-highlight-color: transparent;
 }
-.icon-tool:hover { background: var(--smax-grey-100); color: var(--smax-primary); }
-.icon-tool:focus { outline: none; }
-.icon-tool:focus-visible {
-  outline: 2px solid var(--smax-primary-soft, #bbdefb);
-  outline-offset: -1px;
+.icon-tool:hover { background: var(--omni-surface-2); color: var(--omni-primary); }
+.icon-tool:focus-visible { outline: 2px solid var(--omni-primary); outline-offset: -1px; }
+.icon-tool.active { background: var(--omni-primary-soft); color: var(--omni-primary); }
+.composer-menu {
+  background: var(--omni-surface);
+  border: 1px solid var(--omni-border);
+  border-radius: 12px;
+  box-shadow: var(--omni-shadow-2);
+  padding: 6px;
+  min-width: 210px;
+  display: flex; flex-direction: column;
 }
-.icon-tool.active {
-  background: var(--smax-primary-soft, #e3f2fd);
-  color: var(--smax-primary, #2962ff);
+.composer-menu button {
+  display: flex; align-items: center; gap: 10px;
+  padding: 8px 10px; border: none; background: none; border-radius: 8px;
+  font: inherit; font-size: 13.5px; color: var(--omni-text); cursor: pointer; text-align: left;
 }
-.icon-tool.spacer-after {
-  border-right: 1px solid var(--smax-grey-200);
-  margin-right: 4px; padding-right: 4px;
-}
-.icon-tool.ai-btn { color: #9c27b0; }
+.composer-menu button:hover:not(:disabled) { background: var(--omni-surface-2); }
+.composer-menu button:disabled { opacity: 0.45; cursor: default; }
 
 .input-row {
-  /* Anh chốt 2026-05-22 (issue 3): sticker avatar căn giữa trục dọc với editor.
-     align-items:center thay vì flex-end → halo nick + input baseline cân đối. */
-  display: flex; align-items: center; gap: 8px;
+  display: flex; align-items: center; gap: 4px;
   position: relative;
+  border: 1px solid var(--omni-border);
+  border-radius: 14px;
+  background: var(--omni-surface);
+  padding: 5px 6px 5px 8px;
+  transition: border-color 0.15s, box-shadow 0.15s;
 }
-.editor-wrap {
-  flex: 1; min-width: 0;
-  position: relative;
-}
+.input-row:focus-within { border-color: var(--omni-primary); box-shadow: 0 0 0 3px var(--omni-primary-soft); }
+.editor-wrap { flex: 1; min-width: 0; position: relative; padding: 0 4px; }
 .input-editor { width: 100%; }
+/* Khung bo góc nằm ở .input-row → bỏ viền riêng của trình soạn để không thành hai khung lồng nhau */
+.input-row :deep(.rich-text-editor) { border: none !important; box-shadow: none !important; background: transparent !important; }
 
-/* ── Avatar nick halo: gradient cam-đỏ-vàng đậm xoay quanh avatar ───────
- * Inspired Instagram Stories halo. Conic-gradient rotate 3s linear infinite.
- * Avatar bên trong 36px, halo ring 42px (padding 3px tạo viền).
- * Hover: tăng speed + brightness để feedback. */
+/* Avatar nick/kênh đang gửi: vòng tĩnh màu chính, nhỏ gọn */
 .nick-avatar-halo {
   flex-shrink: 0;
-  width: 42px;
-  height: 42px;
+  width: 32px; height: 32px;
   border-radius: 50%;
-  padding: 3px;
-  background: conic-gradient(
-    from var(--halo-angle, 0deg),
-    #ef6c00 0%,        /* cam đậm */
-    #c62828 25%,       /* đỏ đậm */
-    #f9a825 50%,       /* vàng đậm */
-    #ef6c00 75%,
-    #c62828 100%
-  );
-  animation: haloSpin 3s linear infinite;
-  /* Bỏ margin-bottom vì .input-row giờ dùng align-items:center → tự cân đối */
+  padding: 2px;
+  background: var(--omni-primary-soft);
   cursor: help;
-  transition: filter 0.18s;
-}
-.nick-avatar-halo:hover {
-  filter: brightness(1.12) saturate(1.2);
-  animation-duration: 1.8s;
 }
 .nick-avatar-halo .sender-nick-avatar {
   display: block;
-  border: 2px solid var(--smax-bg, #fff);
+  
   border-radius: 50%;
-}
-@property --halo-angle {
-  syntax: '<angle>';
-  initial-value: 0deg;
-  inherits: false;
-}
-@keyframes haloSpin {
-  to { --halo-angle: 360deg; }
-}
-/* Fallback nếu trình duyệt không hỗ trợ @property — dùng rotate transform */
-@supports not (background: conic-gradient(from 0deg, red, blue)) {
-  .nick-avatar-halo {
-    animation: haloRotate 3s linear infinite;
-  }
-  @keyframes haloRotate {
-    to { transform: rotate(360deg); }
-  }
 }
 
+.ai-compose-btn {
+  display: inline-flex; align-items: center; gap: 6px;
+  height: 34px; padding: 0 12px; flex-shrink: 0;
+  border-radius: 10px;
+  border: 1px solid var(--omni-ai-border);
+  background: var(--omni-ai-soft);
+  color: var(--omni-ai-text);
+  font: inherit; font-size: 13px; font-weight: 600; cursor: pointer;
+}
+.ai-compose-btn:hover:not(:disabled) { filter: brightness(0.97); }
+.ai-compose-btn:disabled { opacity: 0.5; cursor: default; }
+.ai-compose-btn:focus-visible { outline: 2px solid var(--omni-primary); outline-offset: 2px; }
+
 .send-btn {
-  background: var(--smax-primary);
-  color: white;
-  width: 40px; height: 40px;
-  border-radius: 50%;
+  background: var(--omni-primary);
+  color: var(--omni-on-primary);
+  width: 38px; height: 38px;
+  border-radius: 10px;
   border: none;
   cursor: pointer;
   display: flex; align-items: center; justify-content: center;
   flex-shrink: 0;
-  margin-bottom: 1px;
 }
-.send-btn:hover:not(:disabled) { background: var(--smax-primary-hover); }
-.send-btn:disabled { opacity: 0.4; cursor: not-allowed; background: var(--smax-grey-300); }
+.send-btn:hover:not(:disabled) { background: var(--omni-primary-hover); }
+.send-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+.send-btn:focus-visible { outline: 2px solid var(--omni-primary); outline-offset: 2px; }
 
 /* EmojiPicker trigger — emoji icon next to send button */
 .input-row :deep(.emoji-trigger) {

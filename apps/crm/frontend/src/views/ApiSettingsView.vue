@@ -2,31 +2,8 @@
   <div style="max-width: 700px;">
     <h1 class="text-h5 mb-4">
       <v-icon class="mr-2" style="color: #00F2FF;">mdi-api</v-icon>
-      API & Webhook
+      AI & Webhook
     </h1>
-
-    <!-- API Key section -->
-    <v-card class="mb-4">
-      <v-card-title class="text-body-1">API Key</v-card-title>
-      <v-card-text>
-        <v-text-field
-          v-model="apiKey"
-          label="API Key"
-          readonly
-          append-inner-icon="mdi-content-copy"
-          @click:append-inner="copyKey"
-        />
-        <v-btn
-          color="primary"
-          variant="outlined"
-          prepend-icon="mdi-refresh"
-          :loading="generatingKey"
-          @click="generateKey"
-        >
-          Tạo key mới
-        </v-btn>
-      </v-card-text>
-    </v-card>
 
     <!-- Webhook section -->
     <v-card class="mb-4">
@@ -65,25 +42,12 @@
       </v-card-text>
     </v-card>
 
-    <!-- API Docs -->
+    <!-- Sự kiện webhook gửi ra ngoài -->
     <v-card>
-      <v-card-title class="text-body-1">API Documentation</v-card-title>
+      <v-card-title class="text-body-1">Sự kiện webhook</v-card-title>
       <v-card-text>
-        <pre style="font-size: 12px; overflow-x: auto; white-space: pre-wrap;">Header: X-API-Key: your-key
-
-GET  /api/public/contacts
-POST /api/public/contacts
-GET  /api/public/conversations
-POST /api/public/messages/send
-GET  /api/public/appointments
-POST /api/public/appointments
-
-Webhook events:
-- message.received
-- message.sent
-- contact.created
-- zalo.connected
-- zalo.disconnected</pre>
+        <pre style="font-size: 12px; overflow-x: auto; white-space: pre-wrap;">message.received · message.sent · contact.created · zalo.connected · zalo.disconnected
+Ký HMAC bằng Secret ở trên.</pre>
       </v-card-text>
     </v-card>
 
@@ -105,8 +69,6 @@ import { ref, onMounted } from 'vue';
 import { api } from '@/api';
 import AiConfigDialog from '@/components/ai/ai-config-dialog.vue';
 
-const apiKey = ref('');
-const generatingKey = ref(false);
 const webhookUrl = ref('');
 const webhookSecret = ref('');
 const saving = ref(false);
@@ -119,15 +81,6 @@ const snack = ref({ show: false, text: '', color: 'success' });
 
 function showSnack(text: string, color = 'success') {
   snack.value = { show: true, text, color };
-}
-
-async function loadApiKey() {
-  try {
-    const res = await api.get('/settings/api-key');
-    apiKey.value = res.data.apiKey ?? '';
-  } catch {
-    apiKey.value = '';
-  }
 }
 
 async function loadWebhook() {
@@ -155,24 +108,6 @@ async function loadAiConfig() {
   }
 }
 
-async function generateKey() {
-  generatingKey.value = true;
-  try {
-    const res = await api.post('/settings/api-key/generate');
-    apiKey.value = res.data.apiKey ?? '';
-    showSnack('API key mới đã được tạo');
-  } catch {
-    showSnack('Tạo key thất bại', 'error');
-  } finally {
-    generatingKey.value = false;
-  }
-}
-
-async function copyKey() {
-  if (!apiKey.value) return;
-  await navigator.clipboard.writeText(apiKey.value);
-  showSnack('Đã sao chép API key');
-}
 
 async function saveWebhook() {
   saving.value = true;
@@ -221,6 +156,6 @@ async function saveAiConfig(value: { provider: string; model: string; maxDaily: 
 }
 
 onMounted(async () => {
-  await Promise.all([loadApiKey(), loadWebhook(), loadAiConfig()]);
+  await Promise.all([ loadWebhook(), loadAiConfig()]);
 });
 </script>

@@ -13,7 +13,7 @@
           Sau khi disconnect:
         </p>
         <ul class="text-body-2 pl-4 mb-3">
-          <li>Lead mới từ trang này <strong>sẽ không</strong> về ZaloCRM.</li>
+          <li>Lead mới từ trang này <strong>sẽ không</strong> về TAKI OmniChat.</li>
           <li v-if="activeMappingCount > 0">
             <strong>{{ activeMappingCount }} form mapping</strong> sẽ bị vô hiệu hóa (lịch sử được giữ lại).
           </li>

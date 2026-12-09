@@ -1,3 +1,4 @@
+// Đã sửa bởi TAKI Academy — 07/12/2026 — GĐ2: hội thoại kênh ngoài Zalo (zaloAccountId rỗng).
 /**
  * group-service.ts — AI tự trả lời trong NHÓM Zalo được chỉ định.
  *
@@ -752,6 +753,11 @@ export async function evaluateGroupMessage(input: {
 
   /* ── Gửi thật ─────────────────────────────────────────────────────────── */
   const accountId = conversation.zaloAccountId;
+  if (!accountId) { // GĐ2: nhóm chỉ có ở Zalo — chặn phòng hờ
+    const d: GroupDecision = { decision: 'failed', reason: 'Hội thoại không thuộc Zalo', content: parsed.reply, latencyMs };
+    await log(orgId, conversationId, last.id, d);
+    return d;
+  }
   const instance = zaloPool.getInstance(accountId);
   if (!instance?.api) {
     const d: GroupDecision = { decision: 'failed', reason: 'Nick Zalo đang mất kết nối', content: parsed.reply, latencyMs };

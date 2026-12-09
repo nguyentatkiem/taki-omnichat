@@ -25,6 +25,12 @@ api.interceptors.response.use(
   (response) => response,
   (error) => {
     if (error.response?.status === 401) {
+      // Yêu cầu gửi đi khi chưa có token (hoặc bằng token cũ) mà về muộn, sau khi
+      // vừa đăng nhập (vd link /demo), không được xoá token mới và đá về /login.
+      const sent = String(error.config?.headers?.Authorization ?? '');
+      const current = readToken();
+      if (current && sent !== `Bearer ${current}`) return Promise.reject(error);
+      if (router.currentRoute.value.path === '/demo') return Promise.reject(error);
       localStorage.removeItem('token');
       sessionStorage.removeItem('token');
       // Use Vue Router instead of hard reload to prevent redirect loops

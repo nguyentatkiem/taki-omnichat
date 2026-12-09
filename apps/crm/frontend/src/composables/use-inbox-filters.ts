@@ -1,3 +1,5 @@
+// Đã sửa bởi TAKI Academy — 08/12/2026 — GĐ3 bước 10: tab AI (handling: AI đang xử lý · Cần người · Xong).
+// Đã sửa bởi TAKI Academy — 07/12/2026 — GĐ2: thêm lọc theo kênh (channel).
 /**
  * use-inbox-filters.ts — Composable cho Phase 6+ Inbox Triage Filter (Cột 1 + Cột 2).
  *
@@ -17,6 +19,7 @@
  *   - getPresets() / createPreset() / updatePreset() / deletePreset() / usePreset()
  *   - buildQueryParams() — convert state → URLSearchParams cho GET /conversations
  */
+import type { ChannelKey } from '@/constants/channels';
 import { ref, reactive, computed } from 'vue';
 import { api } from '@/api/index';
 
@@ -57,6 +60,10 @@ export type QuickPillKey = 'unread' | 'unanswered' | 'stuck' | 'ready';
  *   other    = Move qua Khác
  */
 export type ActiveTab = 'personal' | 'group' | 'main' | 'other';
+/** GĐ2 — lọc theo kênh. */
+export type ChannelFilter = 'all' | ChannelKey;
+/** GĐ3 bước 10 — AI đang xử lý · Cần người · Xong ('' = tất cả). */
+export type HandlingFilter = '' | 'ai' | 'human' | 'done';
 export type SortMode = 'recent' | 'unread-first';
 export type TimeAxis =
   | 'last-interaction'
@@ -76,6 +83,10 @@ export interface FilterState {
   saleAssigneeId: SaleAssigneeFilter;
   /** Tab single-active (1 trong 4: personal/group/main/other). Default = main. */
   activeTab: ActiveTab;
+  /** GĐ2 — chip lọc kênh: all | zalo | webchat | messenger | instagram … */
+  channel: ChannelFilter;
+  /** GĐ3 bước 10 — tab AI: '' = tất cả (như cũ) | ai | human | done */
+  handling: HandlingFilter;
   quickPills: Set<QuickPillKey>;
   tagsZalo: string[];
   tagsCrm: string[];
@@ -109,6 +120,8 @@ export function defaultFilterState(): FilterState {
     folderId: null,
     saleAssigneeId: null,
     activeTab: 'personal', // Default: Cá nhân (user-user 1-1)
+    channel: 'all',
+    handling: '',
     quickPills: new Set(),
     tagsZalo: [],
     tagsCrm: [],
@@ -190,6 +203,7 @@ export function useInboxFilters() {
       folderId: state.folderId,
       saleAssigneeId: state.saleAssigneeId,
       activeTab: state.activeTab,
+      channel: state.channel,
       quickPills: Array.from(state.quickPills),
       tagsZalo: state.tagsZalo,
       tagsCrm: state.tagsCrm,
@@ -213,6 +227,7 @@ export function useInboxFilters() {
     if (j.folderId !== undefined) state.folderId = j.folderId;
     if (j.saleAssigneeId !== undefined) state.saleAssigneeId = j.saleAssigneeId;
     if (j.activeTab) state.activeTab = j.activeTab;
+    if (j.channel) state.channel = j.channel;
     if (j.quickPills) state.quickPills = new Set(j.quickPills as QuickPillKey[]);
     if (j.tagsZalo) state.tagsZalo = j.tagsZalo;
     if (j.tagsCrm) state.tagsCrm = j.tagsCrm;
@@ -245,6 +260,16 @@ export function useInboxFilters() {
     activePresetId.value = null;
   }
 
+  function setChannel(c: ChannelFilter) {
+    state.channel = c;
+    activePresetId.value = null;
+  }
+
+  /** GĐ3 bước 10 — đổi tab AI. */
+  function setHandling(h: HandlingFilter) {
+    state.handling = h;
+  }
+
   function clearAll() {
     Object.assign(state, defaultFilterState());
     activePresetId.value = null;
@@ -271,6 +296,8 @@ export function useInboxFilters() {
         break;
     }
     if (state.sortMode === 'unread-first') params.sortMode = 'unread-first';
+    if (state.channel && state.channel !== 'all') params.channel = state.channel; // GĐ2
+    if (state.handling) params.handling = state.handling; // GĐ3 bước 10
 
     // Quick pills → individual query params
     if (state.quickPills.has('unread')) params.unread = 'true';
@@ -500,6 +527,8 @@ export function useInboxFilters() {
     toggleQuickPill,
     setSortMode,
     setActiveTab,
+    setChannel,
+    setHandling,
     clearAll,
     // Query
     buildQueryParams,

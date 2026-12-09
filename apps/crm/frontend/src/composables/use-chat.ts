@@ -1,3 +1,6 @@
+// Đã sửa bởi TAKI Academy — 07/12/2026 — GĐ2: kiểu hội thoại/tin có kênh (channelType, channelAccount, sendStatus) + sự kiện chat:message-status.
+// Đã sửa bởi TAKI Academy — 08/12/2026 — GĐ3 bước 10: hội thoại có handledBy + trạng thái AI từng dòng (ai); tin có agentRunId.
+// Đã sửa bởi TAKI Academy — 08/12/2026 — GĐ3 bước 6: tin có origin ('human' | 'ai') để gắn nhãn "AI".
 import { ref, computed } from 'vue';
 import { api } from '@/api/index';
 import { io, Socket } from 'socket.io-client';
@@ -109,6 +112,28 @@ export interface Conversation {
   isReplied: boolean;
   isPinned?: boolean;
   messages?: ConversationMessage[];
+  /** GĐ2 đa kênh — rỗng/zalo_personal = Zalo; webchat | messenger | instagram … = kênh ngoài Zalo (zaloAccount = null). */
+  channelType?: string | null;
+  channelAccountId?: string | null;
+  channelAccount?: { id: string; type: string; displayName: string | null } | null;
+  /** GĐ3 bước 10 — ai đang lo: ai | human | done (rỗng = hội thoại cũ, coi như AI) */
+  handledBy?: string | null;
+  /** GĐ3 bước 10 — trạng thái AI trên dòng (backend aiRowStates) */
+  ai?: AiRowState | null;
+}
+
+/** GĐ3 bước 10 — trạng thái AI của một hội thoại trong danh sách. */
+export interface AiRowState {
+  state: 'handoff' | 'human' | 'done' | 'awaiting' | 'sent' | 'composing';
+  tab: 'ai' | 'human' | 'done';
+  runId?: string;
+  confidence?: number | null;
+  handoffId?: string;
+  reason?: string;
+  reasonText?: string;
+  slaDueAt?: string;
+  accepted?: boolean;
+  overdue?: boolean;
 }
 
 export interface MessageReactionView {
@@ -142,6 +167,13 @@ export interface Message {
   /** Read receipts (Wave 1+2) — chỉ có giá trị cho tin OUTGOING (senderType='self') */
   deliveredAt?: string | null;
   seenAt?: string | null;
+  /** GĐ2 — trạng thái gửi qua kênh ngoài Zalo: sending | sent | delivered | read | failed */
+  sendStatus?: string | null;
+  sendError?: string | null;
+  /** GĐ3 bước 6 — 'ai' = bộ AI tự gửi (nhãn "AI"); 'human' / trống = người gửi */
+  origin?: string | null;
+  /** GĐ3 bước 10 — lượt AI đã gửi tin này (mở ngăn "Vì sao AI trả lời vậy") */
+  agentRunId?: string | null;
 }
 
 /** Sort comparator: primary by zaloMsgIdNum (Zalo Snowflake), fallback sentAt cho row chưa echo */
@@ -547,7 +579,7 @@ export function useChat() {
 
   async function sendMessage(content: string, replyMessageId?: string | null, styles?: Array<{ st: string; start: number; len: number }>) {
     if (!selectedConvId.value || !content.trim()) return;
-    await sendMessageTo(selectedConvId.value, content, replyMessageId, styles);
+    return sendMessageTo(selectedConvId.value, content, replyMessageId, styles);
   }
 
   /** Insert message vào messages.value đúng vị trí — primary key zaloMsgIdNum (Zalo Snowflake),
@@ -570,7 +602,7 @@ export function useChat() {
     arr.splice(lo, 0, msg);
   }
 
-  async function sendMessageTo(conversationId: string, content: string, replyMessageId?: string | null, styles?: Array<{ st: string; start: number; len: number }>) {
+  async function sendMessageTo(conversationId: string, content: string, replyMessageId?: string | null, styles?: Array<{ st: string; start: number; len: number }>): Promise<Message | undefined> {
     if (!content.trim()) return;
     sendingMsg.value = true;
     try {
@@ -584,6 +616,7 @@ export function useChat() {
           insertMessageSorted(res.data);
         }
       }
+      return res.data as Message;
     } catch (err) {
       console.error('Failed to send message:', err);
       throw err;
@@ -664,6 +697,15 @@ export function useChat() {
       // Debounce sync from server: chỉ fetch sau 3s im lặng → reconcile state
       // (tránh chạy mỗi tin → lag list khi nhận burst).
       scheduleConvSync();
+    });
+
+    // GĐ2 — trạng thái gửi tin kênh ngoài Zalo (Messenger báo lỗi quá 24h…)
+    socket.on('chat:message-status', (data: { messageId: string; sendStatus: string; sendError?: string | null }) => {
+      const msg = messages.value.find(m => m.id === data.messageId);
+      if (msg) {
+        msg.sendStatus = data.sendStatus;
+        if (data.sendError !== undefined) msg.sendError = data.sendError;
+      }
     });
 
     socket.on('chat:deleted', (data: { messageId?: string; zaloMsgId?: string }) => {

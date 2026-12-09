@@ -1,8 +1,13 @@
+// Đã sửa bởi TAKI Academy — 08/12/2026 — GĐ3 bước 11: trang Cài đặt AI (/settings/crm/ai).
+// Đã sửa bởi TAKI Academy — 08/12/2026 — GĐ3 bước 8: trang Kho tri thức AI (/settings/crm/knowledge).
+// Đã sửa bởi TAKI Academy — 07/12/2026 — GĐ2 bước 10: trang Kênh kết nối (/settings/channels/overview).
 // Đã sửa bởi TAKI Academy (09/2026): thêm tính năng AI trả lời tự động. Xem NGUON-GOC.md.
 import { createRouter, createWebHistory } from 'vue-router';
 import { useAuthStore } from '@/stores/auth';
 
 const routes = [
+  // Trang chủ = màn Chat (lô 1 tinh gọn: bỏ Dashboard).
+  { path: '/', redirect: '/chat' },
   {
     path: '/login',
     name: 'Login',
@@ -10,16 +15,17 @@ const routes = [
     meta: { layout: 'auth' },
   },
   {
+    // Link demo một chạm: tự đăng nhập tài khoản demo rồi vào Chat.
+    path: '/demo',
+    name: 'Demo',
+    component: () => import('@/views/DemoView.vue'),
+    meta: { layout: 'auth' },
+  },
+  {
     path: '/setup',
     name: 'Setup',
     component: () => import('@/views/SetupView.vue'),
     meta: { layout: 'auth' },
-  },
-  {
-    path: '/',
-    name: 'Dashboard',
-    component: () => import('@/views/DashboardView.vue'),
-    meta: { requiresAuth: true },
   },
   {
     path: '/chat/:convId?',
@@ -51,27 +57,23 @@ const routes = [
     meta: { requiresAuth: true },
   },
   {
+    // Lô 9: Tổng quan quản trị — chỉ chủ và quản trị (người khác về /reports).
+    path: '/admin',
+    name: 'Admin',
+    component: () => import('@/views/AdminView.vue'),
+    meta: { requiresAuth: true, requiresAdmin: true },
+  },
+  {
+    // Lô 8: bản tin tổng kết gửi trong app — chỉ chủ và quản trị.
+    path: '/ban-tin',
+    name: 'Digests',
+    component: () => import('@/views/DigestView.vue'),
+    meta: { requiresAuth: true, requiresAdmin: true },
+  },
+  {
     path: '/reports',
     name: 'Reports',
     component: () => import('@/views/ReportsView.vue'),
-    meta: { requiresAuth: true },
-  },
-  {
-    path: '/analytics',
-    name: 'Analytics',
-    component: () => import('@/views/AnalyticsView.vue'),
-    meta: { requiresAuth: true },
-  },
-  {
-    path: '/group-posts',
-    name: 'GroupPosts',
-    component: () => import('@/views/GroupPostsView.vue'),
-    meta: { requiresAuth: true },
-  },
-  {
-    path: '/chao-hang',
-    name: 'ChaoHang',
-    component: () => import('@/views/ChaoHangView.vue'),
     meta: { requiresAuth: true },
   },
   // ════════ NEW Settings — 6-group sidebar layout ════════
@@ -109,14 +111,18 @@ const routes = [
       { path: 'crm/scoring',     name: 'Settings.Scoring',     component: () => import('@/views/ScoringSettingsView.vue') },
       { path: 'crm/auto-reply',  name: 'Settings.AutoReply',   component: () => import('@/views/settings/AutoReplySettingsView.vue') },
       { path: 'crm/group-auto-reply', name: 'Settings.GroupAutoReply', component: () => import('@/views/settings/GroupAutoReplySettingsView.vue') },
+      // Lô 3 (ảnh B5): Kho tri thức nằm trong trang Cài đặt AI (mục "Kho tri thức"); đường cũ chuyển sang đó.
+      { path: 'crm/knowledge',   name: 'Settings.Knowledge',   redirect: { path: '/settings/crm/ai', query: { muc: 'knowledge' } } },
+      { path: 'crm/ai',          name: 'Settings.Ai',          component: () => import('@/views/settings/ai/AiSettingsView.vue'), meta: { standalone: true } },
 
       // 🔌 Channels & Integrations
+      { path: 'channels/overview',     name: 'Settings.Channels',     component: () => import('@/views/settings/channels/ChannelsView.vue'), meta: { standalone: true } },
       { path: 'channels/zalo',         name: 'Settings.ZaloAccounts', component: () => import('@/views/ZaloAccountsView.vue') },
       { path: 'channels/facebook',     name: 'Settings.Facebook',     component: () => import('@/views/settings/channels/FacebookChannelView.vue') },
       { path: 'channels/integrations', name: 'Settings.Integrations', component: () => import('@/views/IntegrationsView.vue') },
+      { path: 'dev/api',           name: 'Settings.Api',          component: () => import('@/views/ApiSettingsView.vue') },
 
       // 🛠 Dev & API
-      { path: 'dev/api',           name: 'Settings.Api',          component: () => import('@/views/ApiSettingsView.vue') },
     ],
   },
 
@@ -140,15 +146,8 @@ const routes = [
     component: () => import('@/views/ContactProfileView.vue'),
     meta: { requiresAuth: true },
   },
-  {
-    path: '/leads/stuck',
-    name: 'StuckLeads',
-    component: () => import('@/views/StuckLeadsView.vue'),
-    meta: { requiresAuth: true },
-  },
   // Legacy redirects — old routes moved under /settings/*
   { path: '/settings/scoring', redirect: '/settings/crm/scoring' },
-  { path: '/api-settings',     redirect: '/settings/dev/api' },
   { path: '/integrations',     redirect: '/settings/channels/integrations' },
   {
     path: '/automation',
@@ -170,18 +169,6 @@ const routes = [
       { path: 'lists',      name: 'BotAuto.Lists',      component: () => import('@/views/automation/ListsView.vue') },
       { path: 'lists/:id',  name: 'BotAuto.ListDetail', component: () => import('@/views/automation/ListDetailView.vue') },
     ],
-  },
-  {
-    path: '/groups',
-    name: 'Groups',
-    component: () => import('@/views/GroupsView.vue'),
-    meta: { requiresAuth: true },
-  },
-  {
-    path: '/friends',
-    name: 'Friends',
-    component: () => import('@/views/FriendsView.vue'),
-    meta: { requiresAuth: true },
   },
   {
     path: '/:pathMatch(.*)*',
@@ -218,7 +205,7 @@ router.beforeEach(async (to, _from, next) => {
   }
 
   // Skip guard for setup and login pages
-  if (to.name === 'Setup' || to.name === 'Login') {
+  if (to.name === 'Setup' || to.name === 'Login' || to.name === 'Demo') {
     return next();
   }
 
@@ -234,6 +221,7 @@ router.beforeEach(async (to, _from, next) => {
         return next('/login');
       }
     }
+    if (to.meta.requiresAdmin && !authStore.isAdmin) return next('/reports');
   }
 
   next();

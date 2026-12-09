@@ -67,7 +67,7 @@
 
         <div v-if="!tg.hasToken" class="gar-tg-steps mb-3">
           <b>Tạo bot (30 giây, trên điện thoại):</b> mở Telegram → tìm <b>@BotFather</b> → gõ <code>/newbot</code> →
-          đặt tên (vd <i>Trợ lý ZL CRM</i>) → đặt username kết thúc bằng <code>bot</code> → BotFather gửi lại một token dạng
+          đặt tên (vd <i>Trợ lý TAKI</i>) → đặt username kết thúc bằng <code>bot</code> → BotFather gửi lại một token dạng
           <code>123456789:ABC…</code>. Copy token đó dán vào ô dưới. Dùng bot <b>mới</b>, không dùng lại bot đang chạy ở chương trình khác.
         </div>
 

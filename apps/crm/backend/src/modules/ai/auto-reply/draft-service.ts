@@ -1,3 +1,5 @@
+// Đã sửa bởi TAKI Academy — 07/12/2026 — GĐ2: hội thoại kênh ngoài Zalo (zaloAccountId rỗng).
+// Đã sửa bởi TAKI Academy — 08/12/2026 — GĐ3 bước 13: nick đã chuyển nháp sang AI mới thì AI cũ im (ADR 0015).
 /**
  * draft-service.ts — sinh nháp trả lời cho một tin nhắn đến.
  *
@@ -12,6 +14,7 @@
  *   3. nick được phép, không riêng tư 8. trần số nháp trong ngày
  *   4. trong khung giờ làm việc      9. AI đang bật + có khoá
  *   5. tin không chứa từ khoá chặn
+ * (GĐ3 bước 13: sau cổng 3 — nick đã chuyển nháp sang bộ AI mới → AI cũ không soạn, kể cả khi bấm "AI viết lại".)
  */
 import { randomUUID } from 'node:crypto';
 import { prisma } from '../../../shared/database/prisma-client.js';
@@ -22,6 +25,7 @@ import { buildAutoReplyPrompt } from '../prompts/auto-reply.js';
 import { getAutoReplyConfig } from './config-service.js';
 import { buildAutoReplyContext, renderContextForPrompt, matchesAnyKeyword } from './context-builder.js';
 import { cleanStyle } from './group-service.js';
+import { zaloDraftOwnerFor } from '../../agent-bridge/ai-ownership.js';
 
 const VN_OFFSET_MS = 7 * 60 * 60 * 1000;
 
@@ -29,7 +33,7 @@ export type SkipReason =
   | 'disabled' | 'not_direct_chat' | 'not_text' | 'empty_text'
   | 'account_not_allowed' | 'account_private' | 'outside_hours'
   | 'blocked_keyword' | 'too_soon' | 'staff_just_replied'
-  | 'daily_cap' | 'ai_disabled' | 'no_provider_key';
+  | 'daily_cap' | 'ai_disabled' | 'no_provider_key' | 'omnichat';
 
 export type DraftOutcome =
   | { created: true; draftId: string; content: string }
@@ -103,6 +107,8 @@ export async function generateDraftForMessage(input: {
 
   /* Chỉ chat 1-1. Nhóm thì bỏ qua — đã chốt như vậy. */
   if (conversation.threadType !== 'user') return { created: false, reason: 'not_direct_chat' };
+  /* GĐ2: nháp tự động của ZL CRM chỉ cho Zalo; kênh khác do AI GĐ3 lo. */
+  if (!conversation.zaloAccountId) return { created: false, reason: 'not_direct_chat', detail: 'hội thoại không thuộc Zalo' };
 
   /* Nick riêng tư: nội dung bị che với người khác, không sinh nháp để khỏi rò. */
   if (conversation.zaloAccount?.privacyMode === 'main') {
@@ -111,6 +117,11 @@ export async function generateDraftForMessage(input: {
 
   if (config.accountIds.length > 0 && !config.accountIds.includes(conversation.zaloAccountId)) {
     return { created: false, reason: 'account_not_allowed' };
+  }
+
+  /* GĐ3 bước 13: nick này đã chuyển nháp sang bộ AI mới (và AI mới đang bật thật) → AI mới soạn, AI cũ im. */
+  if (await zaloDraftOwnerFor(orgId, conversation.zaloAccountId) === 'omnichat') {
+    return { created: false, reason: 'omnichat' };
   }
 
   if (!ignoreTiming) {

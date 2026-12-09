@@ -1,14 +1,17 @@
 {
-  "name": "ZaloCRM",
-  "short_name": "ZaloCRM",
-  "description": "Quản lý nhiều tài khoản Zalo cá nhân",
-  "start_url": "/",
+  "name": "TAKI OmniChat",
+  "short_name": "OmniChat",
+  "description": "Gom chat mọi kênh về một nơi, một não AI trả lời đa kênh",
+  "lang": "vi",
+  "start_url": "/chat",
+  "scope": "/",
   "display": "standalone",
-  "background_color": "#0A192F",
-  "theme_color": "#0A192F",
+  "background_color": "#F7F8FA",
+  "theme_color": "#4F46E5",
   "orientation": "portrait-primary",
   "icons": [
-    { "src": "/brand/zalocrm-logo.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
-    { "src": "/brand/zalocrm-logo.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+    { "src": "/brand/omnichat-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/brand/omnichat-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/brand/omnichat-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ]
 }

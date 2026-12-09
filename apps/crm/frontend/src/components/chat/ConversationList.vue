@@ -1,20 +1,25 @@
+<!-- Đã sửa bởi TAKI Academy — 08/12/2026 — GĐ3 bước 10: nhãn trạng thái AI trên từng dòng (đang soạn / chờ duyệt / AI đã trả lời / đã chuyển người · còn X phút). -->
+<!-- Đã sửa bởi TAKI Academy — 07/12/2026 — GĐ2: huy hiệu kênh trên avatar + nhãn kênh (Chat web/Messenger/Instagram) cho hội thoại ngoài Zalo. -->
 <template>
   <div class="conv-list">
     <!-- ════════ Header: search + label chip + tabs ════════ -->
     <div class="cl-header">
+      <div class="cl-title-row">
+        <h2 class="cl-title">Hội thoại</h2>
+        <button class="cl-new-msg" title="Bắt đầu cuộc trò chuyện mới" aria-label="Tin nhắn mới" @click="newMsgOpen = true">
+          <v-icon size="18">mdi-plus</v-icon>
+        </button>
+      </div>
       <div class="cl-search-row">
         <input
           class="cl-search"
           name="conv-list-search"
           autocomplete="off"
           :value="search"
-          placeholder="Tìm theo tên, SĐT, nội dung tin nhắn…"
+          aria-label="Tìm hội thoại"
+          placeholder="Tìm khách, số điện thoại, nội dung…"
           @input="onSearchInput"
         />
-        <button class="cl-new-msg" title="Bắt đầu cuộc trò chuyện mới" @click="newMsgOpen = true">
-          <v-icon size="18">mdi-message-plus</v-icon>
-          <span>Tin nhắn mới</span>
-        </button>
       </div>
 
       <!-- Label chip bar (filter theo tag CRM) — SINGLE-SELECT.
@@ -69,7 +74,7 @@
           :name="displayName(conv)"
           :size="41"
           :is-group="conv.threadType === 'group'"
-          :platform="conv.threadType === 'user' ? 'zalo' : null"
+          :platform="conv.threadType === 'user' ? channelOf(conv) : null"
           :gradient-seed="conv.id"
         />
 
@@ -82,10 +87,6 @@
             </div>
             <div class="ci-meta-right">
               <div class="ci-time">{{ formatTime(conv.lastMessageAt) }}</div>
-              <div
-                v-if="conv.unreadCount > 0 && conv.id !== selectedId"
-                class="ci-unread-count"
-              >{{ conv.unreadCount > 5 ? '5+' : conv.unreadCount }}</div>
               <!-- Phase 8 — Engagement pattern badge (tooltip teleport to body) -->
               <span
                 v-if="(conv as any).contact?.engagementPattern && (conv as any).contact?.engagementPattern !== 'noise'"
@@ -110,11 +111,17 @@
                Merge Contact.tags + Friend.crmTagsPerNick (Zalo-mirrored 🔵 X).
                Show 3 tag đầu + "+N" chip click xem rest qua v-menu. -->
           <div class="ci-tag-row">
+            <!-- GĐ3 bước 10: trạng thái AI (ảnh B1, B3) -->
+            <AiStatusChip v-if="conv.ai" :ai="conv.ai" />
             <!-- Nick nhận tin — chỉ hiện khi inbox gộp nhiều nick (≥2 nick trong list).
                  Giúp sale biết hội thoại thuộc nick nào mà không cần mở ra xem.
                  Auto-ẩn khi đã lọc về 1 nick (distinctNickCount <= 1). -->
             <span
-              v-if="conv.zaloAccount"
+              v-if="conv.unreadCount > 0 && conv.id !== selectedId && (!conv.ai || conv.ai.state === 'done' || conv.ai.state === 'human')"
+              class="ci-unread-chip"
+            >{{ conv.unreadCount > 99 ? '99+' : conv.unreadCount }} tin chưa đọc</span>
+            <span
+              v-if="conv.zaloAccount && distinctNickCount > 1"
               class="ci-nick-chip"
               :style="{ '--nick-color': nickColor(conv.zaloAccount?.id) }"
               :title="`Nick nhận: ${convNickName(conv)}`"
@@ -128,9 +135,8 @@
               <span v-else class="ci-nick-dot"></span>
               <span class="ci-nick-name">{{ convNickName(conv) }}</span>
             </span>
-
             <span
-              v-for="tag in mergedTags(conv).slice(0, 3)"
+              v-for="tag in mergedTags(conv).slice(0, 2)"
               :key="tag"
               class="tag-mini"
               :class="{ 'tag-zalo': isZaloManaged(tag), 'tag-crm': !isZaloManaged(tag) }"
@@ -140,7 +146,7 @@
             </span>
 
             <v-menu
-              v-if="mergedTags(conv).length > 3"
+              v-if="mergedTags(conv).length > 2"
               :close-on-content-click="false"
               location="top start"
               open-on-hover
@@ -149,13 +155,13 @@
                 <span
                   v-bind="actProps"
                   class="tag-overflow"
-                  :title="`Còn ${mergedTags(conv).length - 3} tag khác`"
+                  :title="`Còn ${mergedTags(conv).length - 2} tag khác`"
                   @click.stop
-                >+{{ mergedTags(conv).length - 3 }}</span>
+                >+{{ mergedTags(conv).length - 2 }}</span>
               </template>
               <div class="tag-overflow-popup">
                 <span
-                  v-for="tag in mergedTags(conv).slice(3)"
+                  v-for="tag in mergedTags(conv).slice(2)"
                   :key="tag"
                   class="tag-popup-pill"
                   :class="{ 'tag-zalo': isZaloManaged(tag), 'tag-crm': !isZaloManaged(tag) }"
@@ -236,11 +242,13 @@ import type { Conversation, AiSentiment } from '@/composables/use-chat';
 import { api } from '@/api/index';
 import AiSentimentBadge from '@/components/ai/ai-sentiment-badge.vue';
 import Avatar from '@/components/ui/Avatar.vue';
+import { channelOf } from '@/constants/channels';
 import NewMessageDialog from '@/components/chat/NewMessageDialog.vue';
 import ZaloBrandIcon from '@/components/icons/ZaloBrandIcon.vue';
 import { loadTagDefs, isZaloManaged, cleanTagName, tagColor } from '@/composables/use-crm-tag-defs';
 import { getOrgParts } from '@/composables/use-org-timezone';
 import PrivateBlur from '@/components/privacy/PrivateBlur.vue';
+import AiStatusChip from '@/components/chat/ai/AiStatusChip.vue'; // GĐ3 bước 10
 import { usePrivacyVisibility } from '@/composables/use-privacy-visibility';
 
 const privacyVisibility = usePrivacyVisibility();
@@ -271,6 +279,8 @@ const emit = defineEmits<{
 
 // ── Compose new message ─────────────────────────────────────────────────────
 const newMsgOpen = ref(false);
+/** Số nick Zalo khác nhau trong danh sách — chỉ hiện chip nick khi hộp thư gộp từ 2 nick trở lên. */
+const distinctNickCount = computed(() => new Set(props.conversations.map((c) => c.zaloAccount?.id).filter(Boolean)).size);
 const composeAccounts = computed(() => props.accounts || []);
 const composeDefaultAccountId = computed<string | null>(() => {
   const ids = props.selectedAccountIds || [];
@@ -815,47 +825,45 @@ function onPatternLeave() {
 
 <style scoped>
 .conv-list {
-  background: var(--smax-bg);
+  background: var(--omni-surface);
   display: flex; flex-direction: column;
   height: 100%; overflow: hidden;
 }
 
 .cl-header {
-  padding: 11px 13px;
-  border-bottom: 1px solid var(--smax-grey-200);
-  background: var(--smax-grey-50);
+  padding: 16px 16px 4px;
+  background: var(--omni-surface);
 }
-.cl-search-row {
-  display: flex; gap: 6px; align-items: center;
+.cl-title-row {
+  display: flex; align-items: center; justify-content: space-between;
+  margin-bottom: 12px;
 }
+.cl-title { font-size: 20px; font-weight: 700; color: var(--omni-text); margin: 0; letter-spacing: -0.01em; }
+.cl-new-msg {
+  width: 36px; height: 36px;
+  display: inline-flex; align-items: center; justify-content: center;
+  border: none; border-radius: var(--omni-radius-btn);
+  background: var(--omni-primary); color: var(--omni-on-primary);
+  cursor: pointer; flex-shrink: 0;
+  box-shadow: 0 2px 8px rgba(79, 70, 229, 0.25);
+}
+.cl-new-msg:hover { background: var(--omni-primary-hover); }
+.cl-new-msg:focus-visible { outline: 2px solid var(--omni-primary); outline-offset: 2px; }
+.cl-search-row { display: flex; gap: 6px; align-items: center; }
 .cl-search {
   flex: 1; min-width: 0;
-  padding: 9px 11px 9px 36px;
-  border: 1.5px solid var(--smax-grey-200);
-  border-radius: 9px;
-  font-size: 13px;
-  background: var(--smax-bg) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='17' height='17' viewBox='0 0 24 24' fill='none' stroke='%235a6478' stroke-width='2'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='M21 21l-4.35-4.35'/%3E%3C/svg%3E") no-repeat 11px center;
+  height: 40px;
+  padding: 0 12px 0 38px;
+  border: 1px solid var(--omni-border);
+  border-radius: var(--omni-radius-btn);
+  font-size: 13.5px;
+  color: var(--omni-text);
+  background: var(--omni-surface-2) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2394A3B8' stroke-width='2'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='M21 21l-4.35-4.35'/%3E%3C/svg%3E") no-repeat 12px center;
   outline: none;
   font-family: inherit;
 }
-.cl-search:focus { border-color: var(--smax-primary); }
-.cl-new-msg {
-  display: inline-flex; align-items: center; gap: 4px;
-  padding: 8px 10px;
-  border: 1.5px solid var(--smax-primary);
-  background: var(--smax-primary-soft);
-  color: var(--smax-primary);
-  border-radius: 9px;
-  font-size: 12px; font-weight: 600;
-  cursor: pointer;
-  font-family: inherit;
-  white-space: nowrap;
-  flex-shrink: 0;
-}
-.cl-new-msg:hover {
-  background: var(--smax-primary);
-  color: white;
-}
+.cl-search::placeholder { color: var(--omni-text-3); }
+.cl-search:focus { border-color: var(--omni-primary); background-color: var(--omni-surface); }
 
 .cl-label-bar {
   display: flex; gap: 4px; margin-top: 7px;
@@ -964,33 +972,34 @@ function onPatternLeave() {
 }
 
 .conv-item {
-  padding: 11px 13px;
-  display: flex; gap: 11px;
+  padding: 14px 16px 14px 18px;
+  display: flex; gap: 12px;
   align-items: flex-start;
   cursor: pointer;
-  border-bottom: 1px solid var(--smax-grey-100);
+  border-bottom: 1px solid var(--omni-border);
   position: relative;
   user-select: none;
-  /* Cố định chiều cao mỗi item — name + preview + tag row reserved */
-  min-height: 78px;
+  min-height: 84px;
   box-sizing: border-box;
+  transition: background 0.12s;
 }
-/* Avatar dịch xuống nhẹ để canh giữa với name + preview (bỏ qua tag row) */
 .conv-item :deep(.smax-av) { margin-top: 2px; flex-shrink: 0; }
-.conv-item:hover { background: var(--smax-grey-50); }
+.conv-item:hover { background: var(--omni-surface-2); }
 .conv-item.unread .ci-name { font-weight: 700; }
-/* Active: nền xanh nhạt đồng nhất + bo góc + viền xanh nhẹ */
+/* Đang chọn: nền indigo rất nhạt + vạch indigo bên trái (ảnh B1) */
 .conv-item.active,
 .conv-item.is-group.active {
-  background: var(--smax-primary-soft) !important;
-  border-radius: 12px;
-  margin: 2px 6px;
-  border-bottom-color: transparent !important;
-  box-shadow: inset 0 0 0 1.5px #64b5f6 !important;
+  background: var(--omni-primary-soft) !important;
 }
-.conv-item.active:hover,
-.conv-item.is-group.active:hover {
-  background: var(--smax-primary-soft) !important;
+.conv-item.active::before {
+  content: ''; position: absolute; left: 0; top: 0; bottom: 0;
+  width: 3px; background: var(--omni-primary);
+}
+.ci-unread-chip {
+  display: inline-flex; align-items: center;
+  height: 20px; padding: 0 8px; border-radius: 10px;
+  background: var(--omni-primary-soft); color: var(--omni-primary);
+  font-size: 11px; font-weight: 600; white-space: nowrap; flex-shrink: 0;
 }
 
 /* Unread count badge — pill xám mờ dưới timestamp */
@@ -1064,7 +1073,7 @@ function onPatternLeave() {
   padding-right: 38px;
 }
 .ci-name {
-  font-size: 14px;
+  font-size: 14.5px; font-weight: 600; color: var(--omni-text);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   display: inline-flex; align-items: center; gap: 4px;
   min-width: 0; flex: 1;
@@ -1084,15 +1093,15 @@ function onPatternLeave() {
   pointer-events: none;
 }
 .ci-time {
-  font-size: 11px; color: var(--smax-grey-700);
-  line-height: 1;
+  font-size: 12px; color: var(--omni-text-3);
+  line-height: 1.6;
 }
 .ci-preview {
-  font-size: 12px; color: var(--smax-grey-700);
+  font-size: 13px; color: var(--omni-text-2);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  margin-top: 2px;
-  height: 16px; line-height: 16px;
-  padding-right: 30px; /* chừa chỗ cho unread badge float trên */
+  margin-top: 3px;
+  height: 18px; line-height: 18px;
+  padding-right: 8px;
 }
 /* Tone preview cho cuộc gọi & recall (proposal E04, E17, E18) */
 .ci-preview.tone-danger {
@@ -1105,9 +1114,9 @@ function onPatternLeave() {
 }
 /* Tag row luôn reserve khoảng nhỏ — kể cả khi không có tag */
 .ci-tag-row {
-  display: flex; gap: 4px; margin-top: 3px; align-items: center;
+  display: flex; gap: 4px; margin-top: 7px; align-items: center;
   flex-wrap: nowrap; overflow: hidden;
-  height: 16px;
+  min-height: 20px;
 }
 /* Nick nhận tin — chip phân biệt nick trong inbox gộp. Style riêng (viền trái
    đậm theo màu nick) để KHÔNG nhầm với tag CRM. flex-shrink:0 giữ nguyên khi

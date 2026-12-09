@@ -1,3 +1,4 @@
+// Đã sửa bởi TAKI Academy — 08/12/2026 — GĐ3 bước 13: lý do 'omnichat' (nick do AI mới lo) chỉ ghi log mức debug.
 /**
  * listener.ts — nối tin nhắn đến với bộ soạn nháp.
  *
@@ -17,7 +18,7 @@ let started = false;
 
 /* Những lý do bỏ qua xảy ra liên tục trong ngày — chỉ ghi log ở mức debug để
    khỏi ngập log. Các lý do còn lại đáng để người vận hành nhìn thấy. */
-const QUIET_REASONS = new Set(['disabled', 'not_direct_chat', 'not_text', 'empty_text', 'too_soon', 'staff_just_replied']);
+const QUIET_REASONS = new Set(['disabled', 'not_direct_chat', 'not_text', 'empty_text', 'too_soon', 'staff_just_replied', 'omnichat']);
 
 export function startAutoReplyListener(): void {
   if (started) return;

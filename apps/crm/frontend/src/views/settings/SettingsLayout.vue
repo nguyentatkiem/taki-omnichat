@@ -1,5 +1,9 @@
 <template>
-  <div class="settings-layout">
+  <!-- Trang đứng riêng (meta.standalone: Cài đặt AI B5, Kênh kết nối B6): mở từ thanh icon trái, không cần cột menu Cài đặt -->
+  <div v-if="route.meta.standalone" class="settings-standalone">
+    <RouterView />
+  </div>
+  <div v-else class="settings-layout">
     <!-- Sidebar -->
     <aside class="sl-sidebar" aria-label="Cài đặt sidebar">
       <header class="sl-header">
@@ -141,22 +145,27 @@ onMounted(() => {
 </script>
 
 <style scoped>
+.settings-standalone {
+  min-height: calc(100vh - var(--omni-topbar-h));
+  background: var(--omni-bg);
+  color: var(--omni-text);
+}
 .settings-layout {
   display: grid;
   grid-template-columns: 260px 1fr;
   height: calc(100vh - 56px);
-  background: #FAFAFC;
-  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  background: var(--omni-surface-2);
+  font-family: var(--omni-font);
   font-size: 13.5px;
-  color: #1F2D3D;
+  color: var(--omni-text);
   -webkit-font-smoothing: antialiased;
   letter-spacing: -0.005em;
 }
 
 /* ── Sidebar ── */
 .sl-sidebar {
-  background: white;
-  border-right: 1px solid #E4E5E9;
+  background: var(--omni-surface);
+  border-right: 1px solid var(--omni-border);
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -164,7 +173,7 @@ onMounted(() => {
 
 .sl-header {
   padding: 16px 18px 12px;
-  border-bottom: 1px solid #E4E5E9;
+  border-bottom: 1px solid var(--omni-border);
   flex-shrink: 0;
 }
 .sl-title {
@@ -173,7 +182,7 @@ onMounted(() => {
   gap: 8px;
   font-size: 15px;
   font-weight: 700;
-  color: #1F2D3D;
+  color: var(--omni-text);
   margin: 0;
 }
 .sl-icon {
@@ -185,43 +194,43 @@ onMounted(() => {
   display: flex;
   align-items: center;
   gap: 8px;
-  border-bottom: 1px solid #E4E5E9;
-  background: white;
+  border-bottom: 1px solid var(--omni-border);
+  background: var(--omni-surface);
   flex-shrink: 0;
 }
 .sl-search input {
   flex: 1;
   border: none;
   outline: none;
-  background: #F4F4F7;
+  background: var(--omni-surface-2);
   border-radius: 6px;
   padding: 6px 10px;
   font-size: 12.5px;
   font-family: inherit;
-  color: #1F2D3D;
+  color: var(--omni-text);
   min-width: 0;
   border: 1px solid transparent;
 }
 .sl-search input:focus {
-  background: white;
-  border-color: #5E6AD2;
+  background: var(--omni-surface);
+  border-color: var(--omni-primary);
   box-shadow: 0 0 0 2px rgba(94, 106, 210, 0.12);
 }
 .sl-search .ic {
-  color: #97A0AC;
+  color: var(--omni-text-3);
   font-size: 13px;
 }
 .sl-search-clear {
   background: transparent;
   border: none;
-  color: #97A0AC;
+  color: var(--omni-text-3);
   cursor: pointer;
   padding: 4px 6px;
   border-radius: 4px;
   font-family: inherit;
   font-size: 10px;
 }
-.sl-search-clear:hover { color: #EF4444; background: #FEF2F2; }
+.sl-search-clear:hover { color: var(--omni-danger); background: var(--omni-danger-soft); }
 
 .sl-nav {
   flex: 1;
@@ -229,7 +238,7 @@ onMounted(() => {
   padding: 8px 6px 16px;
 }
 .sl-nav::-webkit-scrollbar { width: 5px; }
-.sl-nav::-webkit-scrollbar-thumb { background: #D4D6DB; border-radius: 2px; }
+.sl-nav::-webkit-scrollbar-thumb { background: var(--omni-border); border-radius: 2px; }
 
 .sl-group {
   margin-bottom: 4px;
@@ -248,7 +257,7 @@ onMounted(() => {
   text-align: left;
   user-select: none;
 }
-.sl-group-header:hover { background: #F4F4F7; }
+.sl-group-header:hover { background: var(--omni-surface-2); }
 .sl-group-icon {
   font-size: 13px;
   flex-shrink: 0;
@@ -257,12 +266,12 @@ onMounted(() => {
   flex: 1;
   font-size: 11px;
   font-weight: 700;
-  color: #6B7785;
+  color: var(--omni-text-2);
   text-transform: uppercase;
   letter-spacing: 0.06em;
 }
 .sl-chevron {
-  color: #97A0AC;
+  color: var(--omni-text-3);
   font-size: 10px;
   transition: transform 0.15s;
 }
@@ -289,18 +298,18 @@ onMounted(() => {
   padding: 7px 10px;
   border-radius: 6px;
   text-decoration: none;
-  color: #1F2D3D;
+  color: var(--omni-text);
   font-size: 12.5px;
   font-weight: 500;
   transition: all 0.12s;
 }
 .sl-item:hover {
-  background: #F4F4F7;
+  background: var(--omni-surface-2);
 }
 .sl-item.active,
 .sl-item.router-link-exact-active {
-  background: #EEF0FF;
-  color: #5E6AD2;
+  background: var(--omni-primary-soft);
+  color: var(--omni-primary);
   font-weight: 600;
   box-shadow: inset 3px 0 0 #5E6AD2;
 }
@@ -317,7 +326,7 @@ onMounted(() => {
 .sl-empty {
   padding: 20px 14px;
   font-size: 12px;
-  color: #97A0AC;
+  color: var(--omni-text-3);
   text-align: center;
   font-style: italic;
 }
@@ -327,7 +336,7 @@ onMounted(() => {
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  background: #FAFAFC;
+  background: var(--omni-surface-2);
 }
 .sl-breadcrumb {
   display: flex;
@@ -335,13 +344,13 @@ onMounted(() => {
   gap: 8px;
   padding: 12px 24px;
   font-size: 12px;
-  color: #6B7785;
-  background: white;
-  border-bottom: 1px solid #E4E5E9;
+  color: var(--omni-text-2);
+  background: var(--omni-surface);
+  border-bottom: 1px solid var(--omni-border);
   flex-shrink: 0;
 }
 .bc-root {
-  color: #5E6AD2;
+  color: var(--omni-primary);
   text-decoration: none;
   font-weight: 500;
 }
@@ -350,10 +359,10 @@ onMounted(() => {
   color: #D4D6DB;
 }
 .bc-group {
-  color: #6B7785;
+  color: var(--omni-text-2);
 }
 .bc-current {
-  color: #1F2D3D;
+  color: var(--omni-text);
   font-weight: 600;
 }
 .sl-content-body {
@@ -362,5 +371,5 @@ onMounted(() => {
   padding: 24px 32px;
 }
 .sl-content-body::-webkit-scrollbar { width: 8px; }
-.sl-content-body::-webkit-scrollbar-thumb { background: #D4D6DB; border-radius: 4px; }
+.sl-content-body::-webkit-scrollbar-thumb { background: var(--omni-border); border-radius: 4px; }
 </style>

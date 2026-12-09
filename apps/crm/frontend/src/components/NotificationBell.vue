@@ -1,7 +1,7 @@
 <template>
-  <v-menu offset-y :close-on-content-click="false" max-width="380">
+  <v-menu v-model="menuOpen" offset-y :close-on-content-click="false" max-width="380">
     <template #activator="{ props: menuProps }">
-      <v-btn icon variant="text" v-bind="menuProps" class="mr-1">
+      <v-btn icon variant="text" v-bind="menuProps" class="mr-1" :aria-label="notifications.length ? `Thông báo (${notifications.length})` : 'Thông báo'">
         <v-badge
           :content="notifications.length"
           :model-value="notifications.length > 0"
@@ -40,7 +40,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted, onUnmounted } from 'vue';
+import { ref, onMounted, onUnmounted, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { api } from '@/api/index';
 
@@ -53,6 +53,9 @@ interface Notification {
 }
 
 const notifications = ref<Notification[]>([]);
+const menuOpen = ref(false);
+// Mở chuông thì lấy số mới (đừng chờ vòng 60 giây).
+watch(menuOpen, (open) => { if (open) void fetchNotifications(); });
 const router = useRouter();
 let interval: ReturnType<typeof setInterval>;
 
@@ -66,10 +69,15 @@ async function fetchNotifications() {
 }
 
 function handleClick(n: Notification) {
+  menuOpen.value = false;
+  // Bản tin đã mở thì bỏ khỏi chuông ngay (máy chủ đánh dấu đã đọc khi trang Bản tin mở nó).
+  if (n.id.startsWith('digest-')) notifications.value = notifications.value.filter((x) => x.id !== n.id);
   if (n.id === 'unreplied') router.push('/chat');
   else if (n.id.startsWith('apt-')) router.push('/appointments');
   else if (n.id.startsWith('zalo-')) router.push('/zalo-accounts');
   else if (n.id === 'tmr-apts') router.push('/appointments');
+  else if (n.id.startsWith('digest-')) router.push({ path: '/ban-tin', query: { id: n.id.slice(7) } });
+  else if (n.id.startsWith('handoff-')) router.push('/chat');
 }
 
 onMounted(() => {

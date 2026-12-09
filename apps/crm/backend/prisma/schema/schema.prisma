@@ -1,4 +1,8 @@
 // Đã sửa bởi TAKI Academy (09/2026): thêm tính năng AI trả lời tự động. Xem NGUON-GOC.md.
+// Đã sửa bởi TAKI Academy — 08/12/2026 — GĐ3 bước 2: Conversation.handledBy, cột AgentRun (sources, latencyMs, costUsd, shadow, reviewedAt), AgentSettings, AgentIntentPolicy, Handoff, KnowledgeDoc/Chunk. Chỉ cộng thêm. Xem opc/docs/plans/GD3.md.
+// Đã sửa bởi TAKI Academy — 08/12/2026 — GĐ3 bước 9: AgentAction (việc AI làm qua công cụ: đổi trạng thái, gắn tag, đặt lịch, đơn nháp). Chỉ cộng thêm.
+// Đã sửa bởi TAKI Academy — 08/12/2026 — GĐ3 bước 8: KnowledgeDoc.source (bản gốc bảng giá / FAQ dạng dòng).
+// Đã sửa bởi TAKI Academy — 07/12/2026 — đa kênh GĐ2: zaloAccountId của Conversation cho phép rỗng (hội thoại kênh ngoài Zalo), ChannelAccountAccess, ContactMergeSuggestion, Message.sendStatus/sendError. Xem opc/docs/plans/GD2.md.
 // Đã sửa bởi TAKI Academy — 07/12/2026 — đa kênh GĐ1 (ChannelAccount, ContactIdentity, AgentRun, cột kênh). Chỉ cộng thêm. Xem opc/docs/plans/GD1.md.
 generator client {
   provider = "prisma-client-js"
@@ -89,7 +93,15 @@ model Organization {
   // Đa kênh — TAKI OmniChat GĐ1 (12/2026)
   channelAccounts      ChannelAccount[]
   contactIdentities    ContactIdentity[]
+  contactMergeSuggestions ContactMergeSuggestion[]
   agentRuns            AgentRun[]
+  // Bộ AI chung — TAKI OmniChat GĐ3 (12/2026)
+  agentSettings        AgentSettings?
+  agentIntentPolicies  AgentIntentPolicy[]
+  handoffs             Handoff[]
+  knowledgeDocs        KnowledgeDoc[]
+  agentActions         AgentAction[]
+  knowledgeChunks      KnowledgeChunk[]
 
   @@map("organizations")
 }
@@ -144,6 +156,7 @@ model User {
   team                      Team?                        @relation(fields: [teamId], references: [id])
   zaloAccounts              ZaloAccount[]
   zaloAccess                ZaloAccountAccess[]
+  channelAccess             ChannelAccountAccess[]
   assignedContacts          Contact[]                    @relation("AssignedContacts")
   contactAccess             ContactAccess[]
   appointments              Appointment[]
@@ -389,6 +402,8 @@ model Contact {
   conversations     Conversation[]
   // Đa kênh GĐ1 — danh tính của khách trên từng kênh
   identities        ContactIdentity[]
+  mergeSuggestions  ContactMergeSuggestion[] @relation("MergeSuggestionContact")
+  mergeCandidates   ContactMergeSuggestion[] @relation("MergeSuggestionCandidate")
   appointments      Appointment[]
   attempts          FriendshipAttempt[]
   friends           Friend[]
@@ -521,7 +536,7 @@ model Status {
 model Conversation {
   id                String    @id @default(uuid())
   orgId             String    @map("org_id")
-  zaloAccountId     String    @map("zalo_account_id")
+  zaloAccountId     String?   @map("zalo_account_id")
   contactId         String?   @map("contact_id")
   threadType        String    @default("user") // user, group
   externalThreadId  String?   @map("external_thread_id")
@@ -535,14 +550,20 @@ model Conversation {
   tab               String    @default("main") @map("tab") // main, other
   createdAt         DateTime  @default(now()) @map("created_at")
   // Đa kênh GĐ1 — rỗng với dữ liệu cũ, điền dần bởi modules/channels/channel-sync.ts.
-  // zaloAccountId VẪN bắt buộc cho tới khi qua cổng GĐ1.
+  // GĐ2: zaloAccountId RỖNG = hội thoại kênh ngoài Zalo (chat web, Messenger, Instagram…) — khi đó
+  // channelAccountId + channelType bắt buộc có. Migration 20261207100000_gd2_channels: chỉ áp sau cổng GĐ1.
   channelAccountId  String?   @map("channel_account_id")
   channelType       String?   @map("channel_type")
+  // GĐ3: ai đang lo hội thoại — 3 tab "AI đang xử lý · Cần người · Xong". ai | human | done; RỖNG = chưa phân
+  // (hội thoại cũ / bộ AI chưa bật) → màn chat cũ hiển thị như trước. Migration 20261208000000_gd3_agent.
+  handledBy         String?   @map("handled_by")
 
   org           Organization         @relation(fields: [orgId], references: [id], onDelete: Cascade)
-  zaloAccount   ZaloAccount          @relation(fields: [zaloAccountId], references: [id], onDelete: Cascade)
+  zaloAccount   ZaloAccount?         @relation(fields: [zaloAccountId], references: [id], onDelete: Cascade)
   channelAccount ChannelAccount?     @relation(fields: [channelAccountId], references: [id], onDelete: SetNull)
   agentRuns     AgentRun[]
+  handoffs      Handoff[]
+  agentActions  AgentAction[]
   contact       Contact?             @relation(fields: [contactId], references: [id])
   messages      Message[]
   aiSuggestions AiSuggestion[]
@@ -563,6 +584,7 @@ model Conversation {
   @@index([orgId, threadType, zaloAccountId, lastMessageAt(sort: Desc)])
   // Tab Chính/Khác: filter tab + accountId, sort lastMessageAt desc.
   @@index([orgId, tab, zaloAccountId, lastMessageAt(sort: Desc)])
+  @@index([orgId, handledBy, lastMessageAt(sort: Desc)])
   @@map("conversations")
 }
 
@@ -614,6 +636,9 @@ model Message {
   origin          String? // contact | human | ai | automation
   agentRunId      String?   @map("agent_run_id")
   raw             Json?
+  // GĐ2 — trạng thái gửi qua kênh ngoài Zalo: sending | sent | delivered | read | failed. Zalo vẫn dùng deliveredAt/seenAt.
+  sendStatus      String?   @map("send_status")
+  sendError       String?   @map("send_error")
 
   conversation Conversation      @relation(fields: [conversationId], references: [id], onDelete: Cascade)
   repliedBy    User?             @relation("RepliedMessages", fields: [repliedByUserId], references: [id])
@@ -2587,6 +2612,8 @@ model ChannelAccount {
   org           Organization   @relation(fields: [orgId], references: [id], onDelete: Cascade)
   zaloAccount   ZaloAccount?   @relation(fields: [zaloAccountId], references: [id], onDelete: Cascade)
   conversations Conversation[]
+  access        ChannelAccountAccess[]
+  intentPolicies AgentIntentPolicy[]
 
   @@unique([orgId, type, externalAccountId])
   @@index([orgId, type])
@@ -2612,6 +2639,44 @@ model ContactIdentity {
   @@map("contact_identities")
 }
 
+// GĐ2 — quyền của nhân viên trên một tài khoản kênh ngoài Zalo (như ZaloAccountAccess). Owner/admin không cần dòng này.
+model ChannelAccountAccess {
+  id               String   @id @default(uuid())
+  channelAccountId String   @map("channel_account_id")
+  userId           String   @map("user_id")
+  permission       String   @default("read") // read, chat, admin
+  createdAt        DateTime @default(now()) @map("created_at")
+
+  channelAccount ChannelAccount @relation(fields: [channelAccountId], references: [id], onDelete: Cascade)
+  user           User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([channelAccountId, userId])
+  @@index([userId])
+  @@map("channel_account_access")
+}
+
+// GĐ2 — gợi ý gộp hồ sơ: khách mới từ kênh khác trùng SĐT/email CHƯA xác thực với hồ sơ có sẵn.
+// Không tự gộp (ai cũng gõ được SĐT người khác) — nhân viên bấm Gộp / Không phải.
+model ContactMergeSuggestion {
+  id          String    @id @default(uuid())
+  orgId       String    @map("org_id")
+  contactId   String    @map("contact_id") // hồ sơ mới sinh từ kênh mới
+  candidateId String    @map("candidate_id") // hồ sơ có sẵn nghi là cùng người
+  reason      String // phone | email
+  status      String    @default("pending") // pending | merged | rejected
+  decidedBy   String?   @map("decided_by")
+  decidedAt   DateTime? @map("decided_at")
+  createdAt   DateTime  @default(now()) @map("created_at")
+
+  org       Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  contact   Contact      @relation("MergeSuggestionContact", fields: [contactId], references: [id], onDelete: Cascade)
+  candidate Contact      @relation("MergeSuggestionCandidate", fields: [candidateId], references: [id], onDelete: Cascade)
+
+  @@unique([contactId, candidateId])
+  @@index([orgId, status])
+  @@map("contact_merge_suggestions")
+}
+
 // Mỗi lượt AI xử lý một tin — để giải thích "vì sao AI trả lời vậy" và đo chất lượng.
 // GĐ1 chỉ tạo bảng; ghi dữ liệu từ GĐ3 (Agent Runtime).
 model AgentRun {
@@ -2632,6 +2697,14 @@ model AgentRun {
   guardrailHits    Json     @default("[]") @map("guardrail_hits")
   reviewedBy       String?  @map("reviewed_by")
   createdAt        DateTime @default(now()) @map("created_at")
+  // GĐ3: nguồn trích dẫn [{ kind, id, title }] · thời gian soạn · tiền (USD) · lượt chạy bóng (chỉ ghi, không hiện, không gửi)
+  sources          Json     @default("[]")
+  latencyMs        Int?     @map("latency_ms")
+  costUsd          Decimal? @map("cost_usd") @db.Decimal(10, 6)
+  shadow           Boolean  @default(false)
+  reviewedAt       DateTime? @map("reviewed_at")
+  handoffs         Handoff[]
+  feedback         AiFeedback[]
 
   org          Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
   conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
@@ -2639,6 +2712,103 @@ model AgentRun {
   @@index([conversationId, createdAt])
   @@index([orgId, status, createdAt])
   @@map("agent_runs")
+}
+
+// Lô 6 (09/12/2026) — vòng học: mỗi tín hiệu nhân viên để lại trên một câu AI soạn.
+//   verbatim  — gửi nguyên văn nháp AI
+//   edited    — sửa ít rồi gửi (editRatio ≤ 0.5)
+//   rewritten — gần như viết lại (editRatio > 0.5)
+//   dismissed — bỏ nháp, kèm reason: wrong_info | wrong_tone | no_reply_needed | other
+//   flagged   — bấm "Báo AI trả lời sai", kèm note
+// beforeText = câu AI soạn · afterText = câu nhân viên gửi thật (chỉ có ở verbatim/edited/rewritten).
+// editRatio = khoảng cách sửa ký tự / độ dài câu dài hơn (0 = y nguyên, 1 = khác hoàn toàn).
+model AiFeedback {
+  id             String   @id @default(uuid())
+  orgId          String   @map("org_id")
+  runId          String   @map("run_id")
+  conversationId String   @map("conversation_id")
+  kind           String
+  reason         String?
+  note           String?  @db.Text
+  editRatio      Float?   @map("edit_ratio")
+  beforeText     String?  @map("before_text") @db.Text
+  afterText      String?  @map("after_text") @db.Text
+  messageId      String?  @map("message_id")
+  userId         String?  @map("user_id")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  run AgentRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+
+  @@index([orgId, createdAt])
+  @@index([runId])
+  @@map("ai_feedback")
+}
+
+// Lô 8 (09/12/2026, Sếp chốt "gửi app"): bản tin tổng kết (sáng / chiều / tuần) — dashboard/digest.ts.
+// Nội dung dựng từ số Tổng quan quản trị bằng khuôn cố định (không gọi model). readBy: id người đã mở.
+model AiDigest {
+  id        String   @id @default(uuid())
+  orgId     String   @map("org_id")
+  kind      String
+  periodKey String   @map("period_key")
+  fromDay   String   @map("from_day")
+  toDay     String   @map("to_day")
+  title     String
+  headline  String   @db.Text
+  sections  Json
+  readBy    Json     @default("[]") @map("read_by")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@unique([orgId, kind, periodKey])
+  @@index([orgId, createdAt])
+  @@map("ai_digests")
+}
+
+// Lô 7b (09/12/2026, Sếp chốt "Bật nhớ"): trí nhớ theo khách — điều khách TỰ KỂ trong chat (bộ phân loại rút).
+// Gắn vào hồ sơ GỐC (gia đình hồ sơ gộp). Nhân viên xem / xoá được (xoá thật). Không chứa SĐT, email, số tài khoản.
+model ContactMemory {
+  id             String   @id @default(uuid())
+  orgId          String   @map("org_id")
+  contactId      String   @map("contact_id")
+  fact           String
+  /// Chữ thường, bỏ dấu — chống trùng.
+  factKey        String   @map("fact_key")
+  conversationId String?  @map("conversation_id")
+  runId          String?  @map("run_id")
+  channelType    String?  @map("channel_type")
+  timesSeen      Int      @default(1) @map("times_seen")
+  createdAt      DateTime @default(now()) @map("created_at")
+  lastSeenAt     DateTime @default(now()) @map("last_seen_at")
+
+  @@unique([contactId, factKey])
+  @@index([orgId, contactId, lastSeenAt])
+  @@map("contact_memories")
+}
+
+// Lô 7 (09/12/2026): sổ bài học của AI. Đề xuất rút từ vòng học (nhân viên sửa / bỏ / báo sai nháp AI) hoặc chủ tự viết;
+// CHỈ bài đã duyệt mới đưa vào não. kind: rule (điều cần nhớ) | example (câu mẫu vàng: câu khách → câu trả lời tốt).
+// Chữ đã ẩn danh trước khi lưu. Không phải nguồn sự thật: giá, số vẫn chỉ lấy từ kho tri thức.
+model AiLesson {
+  id            String    @id @default(uuid())
+  orgId         String    @map("org_id")
+  kind          String
+  status        String    @default("proposed")
+  source        String
+  intent        String?
+  text          String    @db.Text
+  question      String?   @db.Text
+  badAnswer     String?   @map("bad_answer") @db.Text
+  /// Chữ đề xuất ban đầu (trước khi người duyệt sửa) — để lần quét sau nhận ra đề xuất trùng.
+  originText    String?   @map("origin_text") @db.Text
+  feedbackId    String?   @unique @map("feedback_id")
+  createdById   String?   @map("created_by_id")
+  reviewedById  String?   @map("reviewed_by_id")
+  reviewedAt    DateTime? @map("reviewed_at")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+
+  @@index([orgId, status])
+  @@map("ai_lessons")
 }
 
 // Con trỏ của các bộ phát tin lên bus (zalo-relay…): đã phát tới đâu. Mất Redis → đọc tiếp từ đây.
@@ -2651,4 +2821,167 @@ model ChannelRelayCursor {
   updatedAt     DateTime @updatedAt @map("updated_at")
 
   @@map("channel_relay_cursors")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// TAKI OmniChat GĐ3 (12/2026) — bộ AI chung cho mọi kênh. Xem opc/docs/plans/GD3.md, ADR 0004.
+// Chỉ cộng thêm. Migration 20261208000000_gd3_agent; gỡ: prisma/rollback/20261208_gd3_agent_down.sql
+// ─────────────────────────────────────────────────────────────────────────────
+
+// Cài đặt bộ AI của tổ chức (trang Cài đặt AI). Chưa có dòng = mặc định an toàn: bộ AI TẮT, chạy bóng.
+model AgentSettings {
+  id                String   @id @default(uuid())
+  orgId             String   @unique @map("org_id")
+  // Công tắc tổng: false = bộ AI không làm gì (kể cả nháp)
+  enabled           Boolean  @default(false)
+  // Chạy bóng: AI soạn trên tin thật nhưng CHỈ GHI LẠI (AgentRun.shadow), không hiện nháp, không gửi
+  shadowMode        Boolean  @default(true) @map("shadow_mode")
+  // Giờ AI được tự gửi (giờ VN, "HH:MM"). Ngoài giờ: chỉ nháp. end < start = qua đêm.
+  activeFrom        String   @default("08:00") @map("active_from")
+  activeTo          String   @default("21:00") @map("active_to")
+  // Nhân viên vừa trả lời tay → AI im lặng bấy nhiêu phút
+  humanHoldMinutes  Int      @default(30) @map("human_hold_minutes")
+  // Hạn xử lý một lượt chuyển người (phút) — quá hạn thì báo lên
+  handoffSlaMinutes Int      @default(15) @map("handoff_sla_minutes")
+  // Đơn từ mức này (VND) phải chuyển người. Rỗng = không xét theo giá trị đơn.
+  handoffOrderVnd   Int?     @map("handoff_order_vnd")
+  // Trần chi tiêu Claude API mỗi ngày (USD). Vượt → AI ngừng, chuyển người hết.
+  dailyBudgetUsd    Decimal  @default(5) @map("daily_budget_usd") @db.Decimal(10, 2)
+  // Cụm từ AI không bao giờ được viết (ngoài các luật cứng trong code)
+  bannedPhrases     Json     @default("[]") @map("banned_phrases")
+  // Giọng thương hiệu: cách AI viết (xưng hô, độ dài, cảm xúc). Chỉ là văn phong, không thay luật cứng.
+  brandVoice        String   @default("") @map("brand_voice") @db.Text
+  /// Lô 7b: AI nhớ điều khách tự kể (Sếp chốt bật 09/12/2026). Tắt → không ghi thêm, không đưa trí nhớ cũ vào AI.
+  customerMemory    Boolean  @default(true) @map("customer_memory")
+  updatedBy         String?  @map("updated_by")
+  createdAt         DateTime @default(now()) @map("created_at")
+  updatedAt         DateTime @updatedAt @map("updated_at")
+
+  org Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+  @@map("agent_settings")
+}
+
+// Ý định nào được TỰ GỬI trên kênh nào (chỉ có tác dụng khi ChannelAccount.autonomyLevel ≥ 1 và kênh không
+// phải Zalo cá nhân). Không có dòng = không tự gửi ý định đó. Anh bật từng kênh × ý định (quyết định 5 GĐ3).
+model AgentIntentPolicy {
+  id               String   @id @default(uuid())
+  orgId            String   @map("org_id")
+  channelAccountId String   @map("channel_account_id")
+  intent           String
+  autoSend         Boolean  @default(false) @map("auto_send")
+  minConfidence    Float    @default(0.8) @map("min_confidence")
+  updatedBy        String?  @map("updated_by")
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @updatedAt @map("updated_at")
+
+  org            Organization   @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  channelAccount ChannelAccount @relation(fields: [channelAccountId], references: [id], onDelete: Cascade)
+
+  @@unique([channelAccountId, intent])
+  @@index([orgId])
+  @@map("agent_intent_policies")
+}
+
+// Một lần AI (hoặc nhân viên) chuyển hội thoại cho người — tab "Cần người".
+model Handoff {
+  id             String    @id @default(uuid())
+  orgId          String    @map("org_id")
+  conversationId String    @map("conversation_id")
+  agentRunId     String?   @map("agent_run_id")
+  // customer_request | negative_sentiment | low_confidence | repeated_question | high_value_order |
+  // complaint | guardrail | budget | ai_error | manual (khớp HANDOFF_REASONS, GĐ3 bước 7)
+  reason         String
+  fromAgent      String    @map("from_agent")
+  // Người nhận (soft FK users.id): người phụ trách khách, không có thì admin
+  toUserId       String?   @map("to_user_id")
+  summary        String    @db.Text
+  slaDueAt       DateTime  @map("sla_due_at")
+  acceptedAt     DateTime? @map("accepted_at")
+  resolvedAt     DateTime? @map("resolved_at")
+  resolvedBy     String?   @map("resolved_by")
+  createdAt      DateTime  @default(now()) @map("created_at")
+
+  org          Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  agentRun     AgentRun?    @relation(fields: [agentRunId], references: [id], onDelete: SetNull)
+
+  @@index([orgId, resolvedAt, slaDueAt])
+  @@index([conversationId, createdAt])
+  @@index([toUserId, resolvedAt])
+  @@map("handoffs")
+}
+
+// GĐ3 bước 9 (ADR 0011): một việc bộ AI làm qua công cụ GHI — nhật ký + đơn nháp chờ người xác nhận.
+// Mỗi lượt AI gọi mỗi công cụ tối đa một lần (unique agent_run_id × tool) → chạy lại lượt không ghi hai lần.
+model AgentAction {
+  id             String    @id @default(uuid())
+  orgId          String    @map("org_id")
+  conversationId String    @map("conversation_id")
+  contactId      String?   @map("contact_id")
+  // Lượt AI (soft ref agent_runs.id): việc được ghi NGAY TRƯỚC khi lượt được ghi.
+  agentRunId     String    @map("agent_run_id")
+  // set_status | add_tags | create_appointment | draft_order (AGENT_WRITE_TOOLS)
+  tool           String
+  input          Json
+  // Kết quả: id lịch hẹn, trạng thái cũ/mới, tag đã thêm, tổng tiền đơn…
+  result         Json      @default("{}")
+  // done = đã ghi · proposed = đơn nháp chờ xác nhận · confirmed / dismissed = người đã bấm · shadow = chạy bóng, không đổi gì
+  status         String
+  summary        String
+  decidedBy      String?   @map("decided_by")
+  decidedAt      DateTime? @map("decided_at")
+  createdAt      DateTime  @default(now()) @map("created_at")
+
+  org          Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@unique([agentRunId, tool])
+  @@index([orgId, status, createdAt])
+  @@index([conversationId, createdAt])
+  @@map("agent_actions")
+}
+
+// Tài liệu trong kho tri thức (bảng giá, câu hỏi thường gặp, tài liệu tải lên…).
+model KnowledgeDoc {
+  id         String   @id @default(uuid())
+  orgId      String   @map("org_id")
+  title      String
+  // price_list | faq | document | dna | manual
+  kind       String
+  // active | archived — chỉ "active" được AI dùng
+  status     String   @default("active")
+  fileName   String?  @map("file_name")
+  // GĐ3 bước 8: bản gốc có cấu trúc để sửa lại — price_list: { rows: [{ name, priceVnd, note? }] } · faq: { rows: [{ q, a }] }
+  source     Json?
+  chunkCount Int      @default(0) @map("chunk_count")
+  createdBy  String?  @map("created_by")
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  org    Organization     @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  chunks KnowledgeChunk[]
+
+  @@index([orgId, status])
+  @@map("knowledge_docs")
+}
+
+// Một đoạn của tài liệu. Tìm toàn văn trên search_text (chữ thường, BỎ DẤU — làm trong code, không cần
+// extension unaccent): chỉ mục GIN to_tsvector('simple', search_text) tạo bằng SQL trong migration (Prisma
+// không khai được chỉ mục biểu thức). Chưa có cột vector — thêm khi chuyển sang pgvector (quyết định 3 GĐ3).
+model KnowledgeChunk {
+  id         String   @id @default(uuid())
+  orgId      String   @map("org_id")
+  docId      String   @map("doc_id")
+  position   Int
+  content    String   @db.Text
+  searchText String   @map("search_text") @db.Text
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  org Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  doc KnowledgeDoc @relation(fields: [docId], references: [id], onDelete: Cascade)
+
+  @@unique([docId, position])
+  @@index([orgId])
+  @@map("knowledge_chunks")
 }

@@ -1,8 +1,11 @@
+<!-- Đã sửa bởi TAKI Academy — 07/12/2026 — GĐ2: trạng thái gửi của kênh ngoài Zalo lấy từ sendStatus (có "Gửi lỗi") -->
+<!-- Đã sửa bởi TAKI Academy — 08/12/2026 — GĐ3 bước 10: nhãn "AI" bấm được → ngăn "Vì sao AI trả lời vậy". -->
+<!-- Đã sửa bởi TAKI Academy — 08/12/2026 — GĐ3 bước 6: nhãn "AI" cho tin bộ AI tự gửi (origin='ai') -->
 <template>
   <div class="msg-row" :class="{ self: isSelf }">
     <!-- Avatar bên trái cho tin nhắn đến (cả group + 1-1) — click → mở Zalo user info -->
     <Avatar
-      v-if="!isSelf"
+      v-if="!isSelf && isGroup"
       :src="senderAvatarUrl"
       :name="message.senderName || '?'"
       :size="32"
@@ -19,12 +22,21 @@
       <!-- Bubble -->
       <div
         class="message-bubble"
-        :class="{ 'is-self': isSelf, 'is-other': !isSelf }"
+        :class="{ 'is-self': isSelf, 'is-other': !isSelf, 'is-ai': isSelf && message.origin === 'ai' }"
         @contextmenu.prevent="emit('contextmenu', $event)"
       >
         <!-- Tên người gửi: hiện cho group + non-self, click → mở Zalo user info.
              Phase A UI fix (2026-05-21): chuyển vào TRONG bubble (trên đầu nội dung)
              theo style Zalo native. Trước fix nằm ngoài bubble. -->
+        <!-- Lô 2c (ảnh B1): tin AI tự gửi có nhãn "✦ AI" trên đầu bong bóng; bấm để xem vì sao AI trả lời vậy -->
+        <button
+          v-if="isSelf && message.origin === 'ai' && message.agentRunId"
+          type="button"
+          class="ai-head ai-head-btn"
+          title="Trợ lý AI tự gửi tin này — bấm xem vì sao AI trả lời vậy"
+          @click.stop="aiDrawer.open(message.agentRunId)"
+        >✦ AI</button>
+        <div v-else-if="isSelf && message.origin === 'ai'" class="ai-head" title="Trợ lý AI tự gửi tin này">✦ AI</div>
         <div
           v-if="isGroup && !isSelf"
           class="sender-name sender-name-clickable"
@@ -207,6 +219,11 @@
         <!-- Timestamp -->
         <div class="bubble-time" :class="{ 'text-end': isSelf }">
           {{ formatTime(message.sentAt) }}
+          <span
+            v-if="message.origin === 'ai' && !isSelf"
+            class="ai-badge"
+            title="Trợ lý AI tự gửi tin này"
+          >✦ AI</span>
           <!-- Bug 3 fix: badge "(đã sửa)" + tooltip hover xem nội dung gốc.
                Edit không sync Zalo — KH ở Zalo vẫn thấy bản cũ. Tooltip giúp sale tự verify. -->
           <span
@@ -247,6 +264,11 @@
           <svg v-else-if="receiptState === 'delivered'" width="13" height="9" viewBox="0 0 18 12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
             <polyline points="2 6 7 11 16 1" />
           </svg>
+          <svg v-else-if="receiptState === 'failed'" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="9" />
+            <line x1="12" y1="7.5" x2="12" y2="13" />
+            <line x1="12" y1="16.5" x2="12" y2="16.5" />
+          </svg>
           <svg v-else width="16" height="9" viewBox="0 0 22 12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
             <polyline points="2 6 7 11 16 1" />
             <polyline points="8 6 13 11 21 2" />
@@ -272,6 +294,7 @@ import SpecialMessageRenderer from '@/components/chat/special-message-renderer.v
 import ReactionDisplay from '@/components/chat/reaction-display.vue';
 import ReactionPicker from '@/components/chat/reaction-picker.vue';
 import Avatar from '@/components/ui/Avatar.vue';
+import { useAiRunDrawer } from '@/composables/use-ai-run-drawer'; // GĐ3 bước 10
 
 const props = defineProps<{
   message: Message;
@@ -287,6 +310,7 @@ const props = defineProps<{
    *  chốt 2026-05-22). Tin cuối seen ⇒ ngầm hiểu mọi tin trên cũng seen. */
   isLastSelf?: boolean;
 }>();
+const aiDrawer = useAiRunDrawer(); // GĐ3 bước 10
 
 const emit = defineEmits<{
   contextmenu: [event: MouseEvent];
@@ -449,8 +473,15 @@ const formattedText = computed(() => {
  *   sending   — chưa có deliveredAt VÀ tin > 3s tuổi (clock outline)
  *   sent      — < 3s (vừa gửi, chưa có confirm) — hiện không icon (giảm noise)
  */
-const receiptState = computed<'sending' | 'delivered' | 'seen' | 'sent'>(() => {
+const receiptState = computed<'sending' | 'delivered' | 'seen' | 'sent' | 'failed'>(() => {
   const m = props.message;
+  // GĐ2: tin kênh ngoài Zalo có trạng thái gửi thật từ Gateway/Chatwoot → dùng luôn, không đoán theo tuổi tin.
+  if (m.sendStatus) {
+    if (m.sendStatus === 'failed') return 'failed';
+    if (m.sendStatus === 'read' || m.seenAt) return 'seen';
+    if (m.sendStatus === 'delivered' || m.deliveredAt) return 'delivered';
+    return m.sendStatus === 'sending' ? 'sending' : 'sent';
+  }
   if (m.seenAt) return 'seen';
   if (m.deliveredAt) return 'delivered';
   const ageMs = Date.now() - new Date(m.sentAt).getTime();
@@ -463,6 +494,7 @@ const receiptTooltip = computed<string>(() => {
     case 'seen':      return `KH đã xem${m.seenAt ? ' lúc ' + formatTime(m.seenAt) : ''}`;
     case 'delivered': return `Đã gửi tới KH${m.deliveredAt ? ' lúc ' + formatTime(m.deliveredAt) : ''}`;
     case 'sending':   return 'Đang gửi...';
+    case 'failed':    return m.sendError ? `Gửi lỗi: ${m.sendError}` : 'Gửi lỗi';
     default:          return '';
   }
 });
@@ -473,6 +505,7 @@ const receiptLabel = computed<string>(() => {
     case 'seen':      return m.seenAt ? `Đã xem ${formatTime(m.seenAt)}` : 'Đã xem';
     case 'delivered': return 'Đã nhận';
     case 'sending':   return 'Đang gửi';
+    case 'failed':    return 'Gửi lỗi';
     default:          return '';
   }
 });
@@ -745,35 +778,70 @@ function openFile(href: string) {
 .sender-name-clickable { cursor: pointer; }
 .sender-name-clickable:hover { text-decoration: underline; }
 
+/* Lô 2c (ảnh B1): khách = xám nhạt · nhân viên = indigo đặc · AI = nền trắng, viền chuyển sắc tím → xanh ngọc */
 .message-bubble {
-  padding: 8px 13px;
-  border-radius: 15px;
+  padding: 10px 15px;
+  border-radius: 18px;
   font-size: 14px;
-  line-height: 1.45;
+  line-height: 1.5;
   word-wrap: break-word;
   word-break: break-word;
   position: relative;
-  box-shadow: 0 1px 1px rgba(0, 0, 0, 0.06);
 }
 .message-bubble.is-other {
-  background: var(--smax-bg, #ffffff);
-  color: var(--smax-text, #212121);
-  border-radius: 4px 15px 15px 15px;
-  border: 1px solid var(--smax-grey-200, #ebedf0);
+  background: var(--omni-bubble-in);
+  color: var(--omni-text);
+  border-radius: 18px 18px 18px 6px;
 }
 .message-bubble.is-self {
-  background: var(--smax-bubble-self, #d0e6ff);
-  color: var(--smax-text, #212121);
-  border-radius: 15px 15px 4px 15px;
+  background: var(--omni-bubble-out);
+  color: var(--omni-bubble-out-text);
+  border-radius: 18px 18px 6px 18px;
 }
+.message-bubble.is-self .bubble-time { color: rgba(255, 255, 255, 0.75); }
+.message-bubble.is-self :deep(a) { color: #fff; text-decoration: underline; }
+.message-bubble.is-ai {
+  color: var(--omni-text);
+  border: 1.5px solid transparent;
+  background:
+    linear-gradient(var(--omni-surface), var(--omni-surface)) padding-box,
+    var(--omni-ai-gradient) border-box;
+}
+html[data-theme="dark"] .message-bubble.is-ai { box-shadow: 0 0 14px rgba(124, 58, 237, 0.22); }
+.message-bubble.is-ai .bubble-time { color: var(--omni-text-3); }
+.ai-head {
+  display: inline-block; margin-bottom: 3px;
+  font-size: 12.5px; font-weight: 700; line-height: 1.2;
+  background: var(--omni-ai-gradient); -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+.ai-head-btn { border: none; padding: 0; cursor: pointer; font-family: inherit; }
+.ai-head-btn:hover { text-decoration: underline; text-decoration-color: var(--omni-ai-from); }
+.ai-head-btn:focus-visible { outline: 2px solid var(--omni-primary); outline-offset: 2px; border-radius: 4px; }
 
 .bubble-time {
   font-size: 11px;
-  color: var(--smax-grey-700, #5a6478);
+  color: var(--omni-text-3);
   margin-top: 3px;
   padding: 0 2px;
 }
 .bubble-time.text-end { text-align: right; }
+/* GĐ3 bước 6: nhãn "AI" cho tin bộ AI tự gửi */
+.ai-badge {
+  display: inline-block;
+  margin-left: 4px;
+  padding: 0 4px;
+  border-radius: 4px;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 14px;
+  color: #6d28d9;
+  background: #ede9fe;
+  cursor: help;
+}
+/* GĐ3 bước 10: nhãn "AI" bấm được */
+.ai-badge-btn { border: none; font-family: inherit; cursor: pointer; }
+.ai-badge-btn:hover { background: #ddd6fe; }
+.ai-badge-btn:focus-visible { outline: 2px solid #4f46e5; outline-offset: 1px; }
 /* Badge "đã sửa" — italic xám nhạt, hover xem nội dung gốc qua title attr */
 .edited-badge {
   font-style: italic;
@@ -811,6 +879,10 @@ function openFile(href: string) {
   background: rgba(120, 130, 145, 0.10);
   color: rgba(75, 85, 105, 0.85);
   transition: background 0.18s ease, color 0.18s ease;
+}
+.receipt-chip.failed {
+  color: #DC2626;
+  background: #FEF2F2;
 }
 .receipt-chip.sending {
   background: rgba(120, 130, 145, 0.08);

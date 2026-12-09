@@ -483,7 +483,7 @@ onMounted(() => { void loadTagDefs(); });
 .tag-x:hover { opacity: 1; }
 
 .tag-add-btn {
-  background: #fff;
+  background: var(--omni-surface);
   border: 1.4px dashed var(--smax-grey-300);
   color: var(--smax-grey-600);
   border-radius: 12px;
@@ -505,7 +505,7 @@ onMounted(() => { void loadTagDefs(); });
 .tag-dropdown {
   width: 280px;
   max-height: 380px;
-  background: #fff;
+  background: var(--omni-surface);
   border-radius: 10px;
   box-shadow: 0 6px 24px rgba(0,0,0,0.15);
   display: flex;
@@ -527,7 +527,7 @@ onMounted(() => { void loadTagDefs(); });
   outline: none;
   background: var(--smax-grey-50);
 }
-.dd-search input:focus { border-color: var(--smax-primary); background: #fff; }
+.dd-search input:focus { border-color: var(--smax-primary); background: var(--omni-surface); }
 
 .dd-state {
   padding: 16px;

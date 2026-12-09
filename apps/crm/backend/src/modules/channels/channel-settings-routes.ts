@@ -1,0 +1,51 @@
+/**
+ * channel-settings-routes.ts — TAKI OmniChat GĐ2 bước 10 (12/2026). Trang "Kênh kết nối" (Cài đặt).
+ *
+ *   GET  /api/v1/channels                 kênh của tổ chức + sức khoẻ + mã nhúng chat web   (owner/admin)
+ *   POST /api/v1/channels/sync-chatwoot   đồng bộ inbox Chatwoot → tài khoản kênh            (owner/admin)
+ *   PATCH /api/v1/channels/:id/welcome    {enabled} bật/tắt tin chào kèm nút (Chat web, Lô 10b) (owner/admin)
+ *
+ * Xem channel-settings.ts. Không có route sửa/xoá kênh ở GĐ 2: thêm/xoá inbox làm trong Chatwoot rồi bấm Đồng bộ.
+ */
+import type { FastifyInstance } from 'fastify';
+import { logger } from '../../shared/utils/logger.js';
+import { authMiddleware } from '../auth/auth-middleware.js';
+import { requireRole } from '../auth/role-middleware.js';
+import { ChannelSettingsError, listChannels, syncChatwootInboxes } from './channel-settings.js';
+import { setWelcomeEnabled, WelcomeError } from './welcome.js';
+
+export async function channelSettingsRoutes(app: FastifyInstance): Promise<void> {
+  const guard = [authMiddleware, requireRole('owner', 'admin')];
+
+  app.get('/api/v1/channels', { preHandler: guard }, async (request) => {
+    return listChannels(request.user!.orgId);
+  });
+
+  app.patch('/api/v1/channels/:id/welcome', { preHandler: guard }, async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const enabled = (request.body as { enabled?: unknown } | null)?.enabled;
+    if (typeof enabled !== 'boolean') return reply.status(400).send({ error: 'enabled phải là true/false' });
+    try {
+      return { welcome: await setWelcomeEnabled(request.user!.orgId, id, enabled) };
+    } catch (err) {
+      if (err instanceof WelcomeError) return reply.status(err.status).send({ error: err.message });
+      throw err;
+    }
+  });
+
+  let syncing = false;
+  app.post('/api/v1/channels/sync-chatwoot', { preHandler: guard }, async (request, reply) => {
+    if (syncing) return reply.status(409).send({ error: 'Đang đồng bộ — chờ vài giây rồi thử lại' });
+    syncing = true;
+    try {
+      const result = await syncChatwootInboxes(request.user!.orgId);
+      return { ...result, ...(await listChannels(request.user!.orgId)) };
+    } catch (err) {
+      if (err instanceof ChannelSettingsError) return reply.status(err.status).send({ error: err.message });
+      logger.error('[channels.settings] đồng bộ lỗi:', err);
+      return reply.status(500).send({ error: 'Không đồng bộ được — xem log ZL CRM' });
+    } finally {
+      syncing = false;
+    }
+  });
+}

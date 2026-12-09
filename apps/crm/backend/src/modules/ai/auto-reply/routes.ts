@@ -1,3 +1,5 @@
+// Đã sửa bởi TAKI Academy — 08/12/2026 — GĐ3 bước 6: nháp của bộ AI OmniChat dùng thanh nháp này; Dùng/Bỏ ghi vào lượt AI.
+// Đã sửa bởi TAKI Academy — 08/12/2026 — GĐ3 bước 13: thông báo khi nick đã chuyển nháp sang bộ AI mới.
 /**
  * routes.ts — API cho tính năng trả lời tự động theo ngữ cảnh.
  *
@@ -5,6 +7,7 @@
  * nội dung vào ô soạn tin và gửi qua route chat sẵn có — người chịu trách nhiệm
  * vẫn là người bấm gửi.
  */
+import { parseDismissReason, recordDismiss } from '../../agent-bridge/ai-feedback.js';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { prisma } from '../../../shared/database/prisma-client.js';
 import { logger } from '../../../shared/utils/logger.js';
@@ -30,6 +33,7 @@ const SKIP_LABELS: Record<string, string> = {
   daily_cap: 'Đã chạm trần số nháp trong ngày',
   ai_disabled: 'AI đang tắt cho tổ chức này',
   no_provider_key: 'Chưa cấu hình khoá cho nhà cung cấp AI',
+  omnichat: 'Nick này đã chuyển nháp sang bộ AI mới — dùng thanh nháp AI mới',
 };
 
 export async function autoReplyRoutes(app: FastifyInstance) {
@@ -84,7 +88,9 @@ export async function autoReplyRoutes(app: FastifyInstance) {
           provider: true, model: true, createdAt: true,
         },
       });
-      return { draft, enabled: config.enabled };
+      // GĐ3 bước 6: nháp của bộ AI OmniChat (provider "omnichat") hiện cả khi auto-reply cũ đang tắt.
+      const omnichat = await prisma.agentSettings.findUnique({ where: { orgId }, select: { enabled: true, shadowMode: true } });
+      return { draft, enabled: config.enabled || (!!omnichat?.enabled && !omnichat.shadowMode) || draft?.provider === 'omnichat' };
     } catch (err) {
       logger.error('[auto-reply] đọc nháp lỗi:', err);
       return reply.status(500).send({ error: 'Không đọc được nháp' });
@@ -98,7 +104,15 @@ export async function autoReplyRoutes(app: FastifyInstance) {
 
   /** Nhân viên bỏ nháp. */
   app.post('/api/v1/auto-reply/drafts/:id/dismiss', async (request: FastifyRequest, reply: FastifyReply) => {
-    return markDraft(request, reply, 'dismissed');
+    // Lô 6: lý do bỏ (tuỳ chọn) → vòng học. Không gửi lý do vẫn bỏ được như cũ.
+    const parsed = parseDismissReason(request.body);
+    if ('error' in parsed) return reply.status(400).send({ error: parsed.error });
+    const res = await markDraft(request, reply, 'dismissed');
+    if (reply.statusCode < 400) {
+      const { id } = request.params as { id: string };
+      await recordDismiss({ orgId: request.user!.orgId, runId: id, userId: request.user!.id, reason: parsed.reason, note: parsed.note });
+    }
+    return res;
   });
 
   async function markDraft(request: FastifyRequest, reply: FastifyReply, state: 'used' | 'dismissed') {
@@ -119,6 +133,11 @@ export async function autoReplyRoutes(app: FastifyInstance) {
           usedAt: state === 'used' ? new Date() : null,
         },
         select: { id: true, state: true },
+      });
+      // GĐ3 bước 6: nháp của bộ AI có id = id lượt AI → ghi người duyệt vào lượt (dùng = approved, bỏ = rejected).
+      await prisma.agentRun.updateMany({
+        where: { id, orgId: user.orgId, status: 'drafted', shadow: false },
+        data: { status: state === 'used' ? 'approved' : 'rejected', reviewedBy: user.id, reviewedAt: new Date() },
       });
       return updated;
     } catch (err) {

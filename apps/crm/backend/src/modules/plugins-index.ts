@@ -11,7 +11,6 @@ import type { ZaloCrmPlugin } from '../plugin-api/index.js';
 import { licensePlugin } from '../core/license-routes.js';
 import { brandingPlugin } from './branding/index.js';
 import { dashboardPlugin } from './dashboard/index.js';
-import { analyticsPlugin } from './analytics/index.js';
 import { searchPlugin } from './search/index.js';
 import { notificationsPlugin } from './notifications/index.js';
 import { scoringPlugin } from './scoring/index.js';
@@ -29,7 +28,6 @@ export const corePlugins: ZaloCrmPlugin[] = [
   // Batch 1
   brandingPlugin,
   dashboardPlugin,
-  analyticsPlugin,
   searchPlugin,
   notificationsPlugin,
   // Batch 2

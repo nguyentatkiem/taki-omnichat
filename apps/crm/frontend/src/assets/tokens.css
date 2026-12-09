@@ -1,34 +1,92 @@
 /* ════════════════════════════════════════════════════════════
-   Smax design tokens — mirrors frontend/public/chat-smax-v3.html
-   Used by DefaultLayout (top nav), ChatView, ContactsView, FriendsView.
+   TAKI OmniChat design tokens — prompts/02 khối [A].
+   --omni-*  : bộ biến mới, dùng cho mọi màn dựng lại (lô 2 trở đi).
+   --smax-*  : tên cũ, GIỮ để các component chưa dựng lại vẫn chạy, nhưng
+               giá trị đã trỏ sang bảng màu mới → đổi theme sáng/tối là đổi luôn.
+   Tối: html[data-theme="dark"] (do useOmniTheme gắn) — phủ cả menu/hộp thoại.
    ════════════════════════════════════════════════════════════ */
 :root {
-  /* Brand palette */
-  --smax-primary: #2962ff;
-  --smax-primary-hover: #1565c0;
-  --smax-primary-soft: #e3f2fd;
-  --smax-success: #00c853;
-  --smax-warning: #ff9100;
-  --smax-info: #2196f3;
-  --smax-error: #ff3d00;
+  /* Nền & chữ */
+  --omni-bg: #F7F8FA;
+  --omni-surface: #FFFFFF;
+  --omni-surface-2: #F1F3F6;
+  --omni-border: #E6E8EC;
+  --omni-text: #0F172A;
+  --omni-text-2: #64748B;
+  --omni-text-3: #94A3B8;
 
-  /* Grey scale */
-  --smax-grey-50: #fafbfc;
-  --smax-grey-100: #f5f6fa;
-  --smax-grey-200: #ebedf0;
-  --smax-grey-300: #d4d8de;
-  --smax-grey-700: #5a6478;
-  --smax-text: #212121;
+  /* Thương hiệu */
+  --omni-primary: #4F46E5;
+  --omni-primary-hover: #4338CA;
+  --omni-primary-soft: #EEF2FF;
+  --omni-on-primary: #FFFFFF;
 
-  /* Surfaces */
-  --smax-bg: #ffffff;
-  --smax-header-bg: #1f2330;
-  --smax-bubble-self: #d0e6ff;
-  --smax-group-bg: #ffeae3;
+  /* AI */
+  --omni-ai-from: #7C3AED;
+  --omni-ai-to: #06B6D4;
+  --omni-ai-gradient: linear-gradient(135deg, #7C3AED 0%, #06B6D4 100%);
+  --omni-ai-soft: #F5F3FF;
+  --omni-ai-text: #6D28D9;
+  --omni-ai-border: #DDD6FE;
 
-  /* Gender */
-  --smax-female: #e91e63;
-  --smax-male: #1e88e5;
+  /* Trạng thái */
+  --omni-success: #16A34A;  --omni-success-soft: #DCFCE7;
+  --omni-warning: #F59E0B;  --omni-warning-soft: #FEF3C7;
+  --omni-danger: #DC2626;   --omni-danger-soft: #FEE2E2;
+  --omni-info: #2563EB;     --omni-info-soft: #DBEAFE;
+
+  /* Bong bóng */
+  --omni-bubble-in: #EEF1F5;
+  --omni-bubble-out: #4F46E5;
+  --omni-bubble-out-text: #FFFFFF;
+
+  /* Màu kênh */
+  --ch-zalo: #0068FF;
+  --ch-messenger: linear-gradient(135deg, #0099FF 0%, #A033FF 100%);
+  --ch-instagram: linear-gradient(135deg, #F58529 0%, #DD2A7B 50%, #8134AF 100%);
+  --ch-tiktok: #000000;
+  --ch-shopee: #EE4D2D;
+  --ch-lazada: #0F146D;
+  --ch-whatsapp: #25D366;
+  --ch-telegram: #229ED9;
+  --ch-email: #64748B;
+  --ch-web: #4F46E5;
+
+  /* Hình khối */
+  --omni-radius-card: 12px;
+  --omni-radius-btn: 10px;
+  --omni-radius-bubble: 20px;
+  --omni-shadow-1: 0 1px 2px rgba(15, 23, 42, 0.04), 0 1px 3px rgba(15, 23, 42, 0.06);
+  --omni-shadow-2: 0 4px 16px rgba(15, 23, 42, 0.08);
+  --omni-rail-w: 64px;
+  --omni-topbar-h: 56px;
+  --omni-col-list: 340px;
+  --omni-col-side: 320px;
+  --omni-font: 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+
+  /* ── Tên cũ trỏ sang bảng màu mới ── */
+  --smax-primary: var(--omni-primary);
+  --smax-primary-hover: var(--omni-primary-hover);
+  --smax-primary-soft: var(--omni-primary-soft);
+  --smax-success: var(--omni-success);
+  --smax-warning: var(--omni-warning);
+  --smax-info: var(--omni-info);
+  --smax-error: var(--omni-danger);
+
+  --smax-grey-50: #FAFBFC;
+  --smax-grey-100: var(--omni-bg);
+  --smax-grey-200: var(--omni-border);
+  --smax-grey-300: #D5D9E0;
+  --smax-grey-700: var(--omni-text-2);
+  --smax-text: var(--omni-text);
+
+  --smax-bg: var(--omni-surface);
+  --smax-header-bg: #0F172A;
+  --smax-bubble-self: var(--omni-primary-soft);
+  --smax-group-bg: #FFEDD5;
+
+  --smax-female: #DB2777;
+  --smax-male: #2563EB;
 
   /* CRM label chip colors */
   --smax-chip-red: #ef5350;            --smax-chip-red-text: #c62828;
@@ -44,18 +102,59 @@
   --smax-chip-yellow: #fbc02d;         --smax-chip-yellow-text: #f57f17;
   --smax-chip-yellow-active: #f9a825;
 
-  /* Typography (mockup uses 14.3px base — +10% from 13px) */
-  --smax-font-base: 14.3px;
+  --smax-font-base: 14px;
   --smax-font-small: 12px;
   --smax-font-tiny: 11px;
-  --smax-line-height: 1.45;
+  --smax-line-height: 1.5;
 
-  /* Spacing & radii (mockup-derived) */
-  --smax-radius-sm: 4px;
-  --smax-radius-md: 7px;
-  --smax-radius-lg: 9px;
-  --smax-radius-xl: 13px;
-  --smax-topnav-h: 52px;
+  --smax-radius-sm: 6px;
+  --smax-radius-md: 10px;
+  --smax-radius-lg: 12px;
+  --smax-radius-xl: 16px;
+  --smax-topnav-h: var(--omni-topbar-h);
+}
+
+/* ════════ Chế độ tối (ảnh B2) ════════ */
+html[data-theme="dark"] {
+  --omni-bg: #0B0F1A;
+  --omni-surface: #111827;
+  --omni-surface-2: #1F2937;
+  --omni-border: #1F2937;
+  --omni-text: #E5E7EB;
+  --omni-text-2: #9CA3AF;
+  --omni-text-3: #6B7280;
+
+  --omni-primary: #818CF8;
+  --omni-primary-hover: #A5B4FC;
+  --omni-primary-soft: rgba(129, 140, 248, 0.16);
+  --omni-on-primary: #0B0F1A;
+
+  --omni-ai-soft: rgba(124, 58, 237, 0.16);
+  --omni-ai-text: #C4B5FD;
+  --omni-ai-border: rgba(167, 139, 250, 0.35);
+
+  --omni-success-soft: rgba(22, 163, 74, 0.18);
+  --omni-warning-soft: rgba(245, 158, 11, 0.18);
+  --omni-danger-soft: rgba(220, 38, 38, 0.20);
+  --omni-info-soft: rgba(37, 99, 235, 0.20);
+
+  --omni-bubble-in: #1F2937;
+  --omni-bubble-out: #4F46E5;
+  --omni-bubble-out-text: #FFFFFF;
+
+  --omni-shadow-1: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --omni-shadow-2: 0 8px 24px rgba(0, 0, 0, 0.45);
+
+  --smax-grey-50: #151C2C;
+  --smax-grey-300: #374151;
+  --smax-header-bg: #0B0F1A;
+  --smax-group-bg: rgba(234, 88, 12, 0.18);
+  --smax-chip-red-text: #fca5a5;
+  --smax-chip-purple-text: #d8b4fe;
+  --smax-chip-orange-text: #fdba74;
+  --smax-chip-green-text: #86efac;
+  --smax-chip-blue-text: #93c5fd;
+  --smax-chip-yellow-text: #fde047;
 }
 
 /* ════════ Helper utility classes ════════ */
@@ -140,5 +239,5 @@
 
 /* Body sets light scrollbar that matches Smax */
 .smax-app, .smax-app * {
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-family: var(--omni-font);
 }

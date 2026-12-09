@@ -1,3 +1,4 @@
+<!-- Đã sửa bởi TAKI Academy — 07/12/2026 — GĐ2: huy hiệu kênh (Zalo, Chat web, Messenger, Instagram…) ở góc avatar. -->
 <template>
   <div
     class="smax-av"
@@ -42,17 +43,20 @@
       {{ gender === 'female' ? '♀' : '♂' }}
     </span>
 
-    <!-- Platform mark (Z badge cho Zalo) -->
+    <!-- Platform mark — huy hiệu kênh (Z Zalo, M Messenger, IG Instagram, W Chat web…) -->
     <span
-      v-if="!isGroup && platform === 'zalo'"
+      v-if="!isGroup && platformInfo"
       class="av-platform"
+      :class="`ch-${platformInfo.key}`"
       :style="platformBadgeStyle"
-    >Z</span>
+      :title="platformInfo.label"
+    >{{ platformInfo.glyph }}</span>
   </div>
 </template>
 
 <script setup lang="ts">
 import { ref, computed, watch } from 'vue';
+import { channelMeta } from '@/constants/channels';
 
 const props = withDefaults(defineProps<{
   src?: string | null;
@@ -61,7 +65,8 @@ const props = withDefaults(defineProps<{
   isGroup?: boolean;
   groupMembersCount?: number | null;
   gender?: string | null;
-  platform?: 'zalo' | null;
+  /** Kênh: 'zalo' | 'webchat' | 'messenger' | 'instagram' … (GĐ2) */
+  platform?: string | null;
   /** String dùng để hash ra gradient màu khi không có src (mặc định = name) */
   gradientSeed?: string;
   /** Title HTML tooltip */
@@ -146,12 +151,15 @@ const genderBadgeStyle = computed(() => {
     fontSize: `${Math.round(sz * 0.55)}px`,
   };
 });
+const platformInfo = computed(() => channelMeta(props.platform));
 const platformBadgeStyle = computed(() => {
   const sz = Math.max(13, Math.round(props.size * 0.35));
+  const glyphLen = platformInfo.value?.glyph.length ?? 1;
   return {
     width: `${sz}px`,
     height: `${sz}px`,
-    fontSize: `${Math.round(sz * 0.6)}px`,
+    fontSize: `${Math.round(sz * (glyphLen > 1 ? 0.42 : 0.6))}px`,
+    background: platformInfo.value?.background,
   };
 });
 </script>

@@ -1,3 +1,4 @@
+// Đã sửa bởi TAKI Academy — 07/12/2026 — GĐ2: hội thoại kênh ngoài Zalo (zaloAccount rỗng) không có chế độ nick Riêng tư
 /**
  * redact.ts — Phase Riêng Tư 2026-05-22
  *
@@ -26,11 +27,14 @@ export interface PrivacyContext {
  * - Sub-nick conv → always show.
  * - Main-nick conv → only owner + unlocked.
  */
+type PrivacyNick = { privacyMode: string; ownerUserId: string } | null | undefined;
+
 export function canSeeConversationContent(
-  conv: { zaloAccount: { privacyMode: string; ownerUserId: string } },
+  conv: { zaloAccount?: PrivacyNick },
   ctx: PrivacyContext,
 ): boolean {
-  if (conv.zaloAccount.privacyMode !== 'main') return true;
+  // GĐ2: kênh ngoài Zalo không gắn nick → quyền xem đã kiểm theo ChannelAccountAccess ở tầng truy vấn.
+  if (!conv.zaloAccount || conv.zaloAccount.privacyMode !== 'main') return true;
   const isOwner = conv.zaloAccount.ownerUserId === ctx.viewerUserId;
   return isOwner && ctx.privacyUnlocked;
 }
@@ -46,7 +50,7 @@ export function canSeeConversationContent(
  */
 export function redactMessage(
   msg: any,
-  conv: { zaloAccount: { privacyMode: string; ownerUserId: string } },
+  conv: { zaloAccount?: PrivacyNick },
   ctx: PrivacyContext,
 ): any {
   if (canSeeConversationContent(conv, ctx)) return msg;
@@ -84,7 +88,7 @@ export function redactConversationRow<T extends {
   lastMessageContent?: string | null;
   unreadCount?: number;
 }>(
-  conv: T & { zaloAccount: { privacyMode: string; ownerUserId: string } },
+  conv: T & { zaloAccount?: PrivacyNick },
   ctx: PrivacyContext,
 ): T & { redacted?: boolean } {
   if (canSeeConversationContent(conv, ctx)) return conv;

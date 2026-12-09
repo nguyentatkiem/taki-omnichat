@@ -1,3 +1,4 @@
+// Đã sửa bởi TAKI Academy — 08/12/2026 — GĐ3 bước 7: thêm thông báo việc "Cần người" (AI chuyển cho người) + quá hạn.
 /**
  * Notification routes — computed on-the-fly notifications for the authenticated user.
  * Sources: unreplied conversations, today/tomorrow appointments, disconnected Zalo accounts.
@@ -6,6 +7,8 @@ import type { FastifyInstance } from 'fastify';
 import { prisma } from '../../shared/database/prisma-client.js';
 import { authMiddleware } from '../auth/auth-middleware.js';
 import { zaloPool } from '../zalo/zalo-pool.js';
+import { handoffCounts } from '../agent-bridge/agent-handoff.js';
+import { unreadDigest } from '../dashboard/digest.js';
 
 interface NotificationItem {
   id: string;
@@ -104,6 +107,52 @@ export async function notificationRoutes(app: FastifyInstance) {
           detail: `Trạng thái: ${status}`,
           createdAt: new Date().toISOString(),
         });
+      }
+    }
+
+    // 5. GĐ3 bước 7: AI chuyển cho người — việc đang chờ (admin: cả tổ chức; nhân viên: của mình + chưa giao ai)
+    try {
+      const h = await handoffCounts(user);
+      if (h.overdue > 0) {
+        notifications.push({
+          id: 'handoff-overdue',
+          type: 'error',
+          priority: 'high',
+          title: `${h.overdue} khách chờ người quá hạn`,
+          detail: 'AI đã chuyển cho người nhưng chưa ai nhận — mở tab Cần người',
+          createdAt: new Date().toISOString(),
+        });
+      }
+      if (h.open - h.overdue > 0) {
+        notifications.push({
+          id: 'handoff-open',
+          type: 'warning',
+          priority: 'high',
+          title: `${h.open - h.overdue} khách cần người`,
+          detail: 'AI đã chuyển hội thoại cho người xử lý',
+          createdAt: new Date().toISOString(),
+        });
+      }
+    } catch {
+      // Bảng handoffs chưa có (chưa áp migration GĐ3) → bỏ qua, không làm hỏng chuông thông báo.
+    }
+
+    // 6. Lô 8: bản tin tổng kết mới (24 giờ) chưa đọc — chỉ chủ và quản trị
+    if (user.role === 'owner' || user.role === 'admin') {
+      try {
+        const d = await unreadDigest(user);
+        if (d) {
+          notifications.push({
+            id: `digest-${d.id}`,
+            type: 'info',
+            priority: 'normal',
+            title: d.title,
+            detail: d.headline,
+            createdAt: d.createdAt,
+          });
+        }
+      } catch {
+        // Bảng ai_digests chưa có → bỏ qua.
       }
     }
 

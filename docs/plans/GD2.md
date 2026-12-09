@@ -30,7 +30,7 @@ Khách: web widget (taki.vn) · Messenger · Instagram
         │ (Meta webhook / widget websocket — qua chat.takiuni.com, chỉ mở đường dẫn công khai)
         ▼
 Chatwoot ẩn (127.0.0.1:3100) — mỗi kênh = 1 Inbox ↔ 1 ChannelAccount
-        │ webhook có chữ ký  →  http://host.docker.internal:3210/hooks/chatwoot
+        │ webhook có chữ ký  →  https://chat.takiuni.com/opc-hooks/chatwoot → Gateway /hooks/chatwoot (bước 11)
         ▼
 Gateway: kiểm chữ ký + mốc thời gian → hàng đợi `chatwoot-events` (jobId = id tin Chatwoot) → trả 200 ngay
         │ worker (thử lại 5 lần) → chuẩn hoá NormalizedMessage
@@ -77,8 +77,8 @@ Relay GĐ 1 (mở cho mọi kênh) → bus → sổ đối soát → (GĐ 3) AI
 | 8 | **Gộp danh tính**: tạo/gắn `ContactIdentity`, gợi ý gộp, API Gộp / Không phải | `modules/channels/` + 1 route | Ít |
 | 9 | **Giao diện (thay đổi đầu tiên anh thấy)**, theo ảnh `docs/design/ui/` + màu kênh ở `prompts/02`: chip lọc kênh có màu (`ConversationFilterBar`); huy hiệu kênh trên avatar (`ConversationList`); header khung chat ghi kênh; ẩn tính năng Zalo-riêng (sticker, kết bạn, nhãn Zalo) với kênh khác; cảnh báo cửa sổ 24h; thẻ "Có thể là cùng người" ở cột phải | `frontend/src/components/chat/*` | **Có — giao diện chat** |
 | 10 | **Trang Kênh** (Cài đặt): danh sách kênh + sức khoẻ; "Đồng bộ inbox từ Chatwoot" (tự tạo `ChannelAccount`); mã nhúng chat web để dán vào website; mức tự chủ AI (chỉ hiển thị, GĐ 3 mới dùng) | trang mới | Không |
-| 11 | **Mở Chatwoot ra ngoài an toàn**: `chat.takiuni.com` qua tunnel `opc` → Caddy, **không** basic-auth nhưng **chỉ mở** đường dẫn widget, websocket, webhook Meta; chặn `/app`, `/auth`, `/api/v1/accounts`, `/super_admin`. `FRONTEND_URL`, `SAFE_FETCH_ALLOW_PRIVATE_NETWORK=true`, widget tiếng Việt + màu thương hiệu | `infra/chatwoot`, Caddy, cloudflared | Không |
-| 12 | Đối soát mở rộng cho mọi kênh; `dev-all`, CI, giấy phép; báo cáo GĐ 2 | gốc `opc` | Không |
+| 11 | **Mở Chatwoot ra ngoài an toàn**: `chat.takiuni.com` qua tunnel `opc` → Caddy, **không** basic-auth nhưng **chỉ mở** đường dẫn widget, websocket, webhook Meta; chặn `/app`, `/auth`, `/api/v1/accounts`, `/super_admin`. `FRONTEND_URL`, widget tiếng Việt + màu thương hiệu. **Đã làm 07/12/2026** — đổi so với kế hoạch: KHÔNG bật `SAFE_FETCH_ALLOW_PRIVATE_NETWORK` (cờ toàn cục, mở SSRF từ widget công khai); webhook đi qua `/opc-hooks/chatwoot` (xem ADR 0003) | `infra/chatwoot`, Caddy, cloudflared | Không |
+| 12 | Đối soát mở rộng cho mọi kênh; `dev-all`, CI, giấy phép; báo cáo GĐ 2. **Đã làm 07/12/2026**, gồm diễn tập migration trên bản sao dữ liệu thật → `GD2-BAO-CAO.md` | gốc `opc` | Không |
 
 **Thứ tự chạy thật:** chat web chạy đầu tiên (không cần ai duyệt) → Messenger + Instagram ở chế độ thử của Meta (chỉ tài khoản được thêm vào app) → bật thật khi Meta duyệt.
 
