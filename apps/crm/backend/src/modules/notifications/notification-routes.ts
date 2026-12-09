@@ -8,6 +8,7 @@ import { prisma } from '../../shared/database/prisma-client.js';
 import { authMiddleware } from '../auth/auth-middleware.js';
 import { zaloPool } from '../zalo/zalo-pool.js';
 import { handoffCounts } from '../agent-bridge/agent-handoff.js';
+import { unreadDigest } from '../dashboard/digest.js';
 
 interface NotificationItem {
   id: string;
@@ -134,6 +135,25 @@ export async function notificationRoutes(app: FastifyInstance) {
       }
     } catch {
       // Bảng handoffs chưa có (chưa áp migration GĐ3) → bỏ qua, không làm hỏng chuông thông báo.
+    }
+
+    // 6. Lô 8: bản tin tổng kết mới (24 giờ) chưa đọc — chỉ chủ và quản trị
+    if (user.role === 'owner' || user.role === 'admin') {
+      try {
+        const d = await unreadDigest(user);
+        if (d) {
+          notifications.push({
+            id: `digest-${d.id}`,
+            type: 'info',
+            priority: 'normal',
+            title: d.title,
+            detail: d.headline,
+            createdAt: d.createdAt,
+          });
+        }
+      } catch {
+        // Bảng ai_digests chưa có → bỏ qua.
+      }
     }
 
     return { notifications };

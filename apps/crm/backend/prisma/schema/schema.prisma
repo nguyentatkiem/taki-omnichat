@@ -2744,6 +2744,26 @@ model AiFeedback {
   @@map("ai_feedback")
 }
 
+// Lô 8 (09/12/2026, Sếp chốt "gửi app"): bản tin tổng kết (sáng / chiều / tuần) — dashboard/digest.ts.
+// Nội dung dựng từ số Tổng quan quản trị bằng khuôn cố định (không gọi model). readBy: id người đã mở.
+model AiDigest {
+  id        String   @id @default(uuid())
+  orgId     String   @map("org_id")
+  kind      String
+  periodKey String   @map("period_key")
+  fromDay   String   @map("from_day")
+  toDay     String   @map("to_day")
+  title     String
+  headline  String   @db.Text
+  sections  Json
+  readBy    Json     @default("[]") @map("read_by")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@unique([orgId, kind, periodKey])
+  @@index([orgId, createdAt])
+  @@map("ai_digests")
+}
+
 // Lô 7b (09/12/2026, Sếp chốt "Bật nhớ"): trí nhớ theo khách — điều khách TỰ KỂ trong chat (bộ phân loại rút).
 // Gắn vào hồ sơ GỐC (gia đình hồ sơ gộp). Nhân viên xem / xoá được (xoá thật). Không chứa SĐT, email, số tài khoản.
 model ContactMemory {

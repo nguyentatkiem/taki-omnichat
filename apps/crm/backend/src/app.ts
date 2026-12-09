@@ -101,6 +101,7 @@ import { conversationAiRoutes } from './modules/agent-bridge/conversation-ai-rou
 import { aiFeedbackRoutes } from './modules/agent-bridge/ai-feedback-routes.js';
 import { aiLessonRoutes } from './modules/agent-bridge/ai-lesson-routes.js';
 import { contactMemoryRoutes } from './modules/agent-bridge/contact-memory-routes.js';
+import { digestRoutes } from './modules/dashboard/digest-routes.js';
 import { assistantRoutes } from './modules/agent-bridge/assistant-routes.js';
 import { knowledgeRoutes } from './modules/knowledge/knowledge-routes.js';
 import { startHandoffOverdueSweep } from './modules/agent-bridge/agent-handoff.js';
@@ -281,6 +282,7 @@ async function bootstrap() {
   await app.register(aiFeedbackRoutes); // Lô 6: chỉ số vòng học
   await app.register(aiLessonRoutes); // Lô 7: sổ bài học có duyệt
   await app.register(contactMemoryRoutes); // Lô 7b: trí nhớ theo khách
+  await app.register(digestRoutes); // Lô 8: bản tin tổng kết trong app
   await app.register(conversationAiRoutes); // GĐ3 bước 10: 3 tab AI, tắt AI / Trả lại cho AI / Xong, ngăn "Vì sao AI trả lời vậy"
   await app.register(assistantRoutes); // GĐ3 bước 11: cột Trợ lý AI (tóm tắt, gợi ý, dịch, đơn / lịch nháp, chuyển người) + Cài đặt AI
 
@@ -375,6 +377,9 @@ async function bootstrap() {
     process.on('SIGINT', () => void gracefulShutdown('SIGINT'));
 
     startAppointmentReminder(io);
+    // Lô 8: bản tin tổng kết 08:00 / 18:00 / thứ Hai (gửi trong app)
+    const { startDigestCron } = await import('./modules/dashboard/digest.js');
+    startDigestCron((orgId, event, payload) => io.to(`org:${orgId}`).emit(event, payload));
     // GĐ3 bước 7: chuyển người quá hạn chưa ai nhận → handoff:overdue (mỗi phút)
     startHandoffOverdueSweep((orgId, event, payload) => io.to(`org:${orgId}`).emit(event, payload));
     startZaloHealthCheck();

@@ -158,7 +158,7 @@ const railItems: RailItem[] = [
   { path: '/appointments', label: 'Lịch hẹn', icon: CalendarIcon, match: ['/appointments'] },
   { path: '/automation/bot/triggers', label: 'Flow tự động', icon: FlowIcon, match: ['/automation'] },
   { path: '/reports', label: 'Báo cáo', icon: ReportIcon, match: ['/reports'] },
-  { path: '/admin', label: 'Tổng quan quản trị', icon: AdminIcon, match: ['/admin'], adminOnly: true },
+  { path: '/admin', label: 'Tổng quan quản trị', icon: AdminIcon, match: ['/admin', '/ban-tin'], adminOnly: true },
   { path: '/settings/crm/ai', label: 'Cài đặt AI', icon: AiIcon, match: ['/settings/crm/ai', '/settings/crm/knowledge', '/settings/crm/auto-reply'] },
   { path: '/settings/channels/overview', label: 'Kênh kết nối', icon: ChannelIcon, match: ['/settings/channels/overview', '/settings/channels/zalo', '/settings/channels/facebook', '/zalo-accounts'] },
 ];

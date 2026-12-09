@@ -14,6 +14,7 @@
         <div class="seg" role="group" aria-label="Khoảng ngày">
           <button v-for="n in RANGES" :key="n" type="button" :class="{ on: n === rangeDays }" :aria-pressed="n === rangeDays" @click="setRange(n)">{{ n }} ngày</button>
         </div>
+        <router-link class="btn" to="/ban-tin">Bản tin</router-link>
         <button type="button" class="btn" :disabled="loading" @click="load">{{ loading ? 'Đang tải…' : 'Làm mới' }}</button>
       </div>
     </header>
@@ -316,7 +317,7 @@ h3 { font-size: 13px; font-weight: 600; color: var(--omni-text-2); margin: 16px 
 .seg { display: inline-flex; padding: 3px; border: 1px solid var(--omni-border); border-radius: 10px; background: var(--omni-surface-2); }
 .seg button { border: 0; background: transparent; padding: 6px 12px; border-radius: 8px; font: inherit; font-size: 13px; font-weight: 500; color: var(--omni-text-2); cursor: pointer; }
 .seg button.on { background: var(--omni-surface); color: var(--omni-text); font-weight: 600; box-shadow: var(--omni-shadow-1); }
-.btn { border-radius: var(--omni-radius-btn, 10px); padding: 8px 14px; font-weight: 600; font-size: 14px; border: 1px solid var(--omni-border); background: var(--omni-surface); color: var(--omni-text); cursor: pointer; }
+.btn { text-decoration: none; border-radius: var(--omni-radius-btn, 10px); padding: 8px 14px; font-weight: 600; font-size: 14px; border: 1px solid var(--omni-border); background: var(--omni-surface); color: var(--omni-text); cursor: pointer; }
 .btn:disabled { opacity: .6; cursor: default; }
 .link { background: none; border: 0; color: var(--omni-primary); font-weight: 600; cursor: pointer; padding: 0; text-decoration: none; }
 .sm { font-size: 13px; }

@@ -64,6 +64,13 @@ const routes = [
     meta: { requiresAuth: true, requiresAdmin: true },
   },
   {
+    // Lô 8: bản tin tổng kết gửi trong app — chỉ chủ và quản trị.
+    path: '/ban-tin',
+    name: 'Digests',
+    component: () => import('@/views/DigestView.vue'),
+    meta: { requiresAuth: true, requiresAdmin: true },
+  },
+  {
     path: '/reports',
     name: 'Reports',
     component: () => import('@/views/ReportsView.vue'),

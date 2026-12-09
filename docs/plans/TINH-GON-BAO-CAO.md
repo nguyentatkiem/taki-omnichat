@@ -27,13 +27,14 @@ Mục tiêu Sếp chốt: gom chat mọi kênh về một nơi, một não AI, c
 | 6 | `40161dd` | Vòng học: bảng `ai_feedback`; gắn tin nhân viên gửi với nháp AI (nguyên văn / sửa ít / viết lại, đo mức sửa); bấm Bỏ hỏi lý do (4 nút); "Báo sai" vào vòng học; khối "Nháp AI: nhân viên dùng thế nào" ở Báo cáo (chủ, quản trị) |
 | 9 | `31321ca` | Tổng quan quản trị `/admin` (chỉ chủ, quản trị): hàng cảnh báo bấm tới chỗ xử lý (kênh mất kết nối, tin gửi lỗi, việc quá hạn, khách bực, chi phí sát trần, nháp bị bỏ nhiều, báo sai, AI tắt hoặc chạy bóng); 7 khối: sức khoẻ kênh, chất lượng AI + lần bị chốt chặn theo luật, chi phí AI theo ngày và loại, đội ngũ, khách và đơn, vòng học theo ngày, nhật ký thay đổi não. API `GET /admin/overview` |
 | 7a | `3dc3cc8` | Bộ não biết học, CÓ DUYỆT (Sếp chốt 09/12): bảng `ai_lessons`; đề xuất tự rút từ vòng học (nháp bị sửa đáng kể → câu mẫu; bỏ / báo sai CÓ ghi chú → điều cần nhớ), ẩn danh trước khi lưu, bỏ trùng; Cài đặt AI → "Bài học của AI" để duyệt (sửa chữ được), bỏ, gỡ, tự thêm. Chỉ bài đã duyệt vào não: điều cần nhớ ở phần prompt dùng chung, tối đa 3 câu mẫu đúng loại câu hỏi mỗi lượt. Không phải nguồn sự thật: giá trong câu mẫu vẫn bị lớp kiểm tra chặn |
-| 7b | (commit này) | Trí nhớ theo khách (Sếp chốt "Bật nhớ" 09/12): bộ phân loại của não AI rút 0–3 điều khách TỰ KỂ mỗi lượt (ngành, quy mô, nhu cầu, khoá quan tâm…), ZL CRM lưu vào hồ sơ gốc (bảng `contact_memories`, chống trùng, tối đa 30 điều), 10 điều mới nhất vào ngữ cảnh AI. Lọc SĐT, email, số tài khoản, chỗ đã che ở cả hai đầu; chat nhóm không nhớ. Hồ sơ khách có thẻ "AI nhớ về khách" (xoá từng điều / xoá hết, xoá thật, có nhật ký). Cài đặt AI có công tắc "Nhớ khách" (mặc định bật) |
+| 7b | `6f2020e` | Trí nhớ theo khách (Sếp chốt "Bật nhớ" 09/12): bộ phân loại của não AI rút 0–3 điều khách TỰ KỂ mỗi lượt (ngành, quy mô, nhu cầu, khoá quan tâm…), ZL CRM lưu vào hồ sơ gốc (bảng `contact_memories`, chống trùng, tối đa 30 điều), 10 điều mới nhất vào ngữ cảnh AI. Lọc SĐT, email, số tài khoản, chỗ đã che ở cả hai đầu; chat nhóm không nhớ. Hồ sơ khách có thẻ "AI nhớ về khách" (xoá từng điều / xoá hết, xoá thật, có nhật ký). Cài đặt AI có công tắc "Nhớ khách" (mặc định bật) |
+| 8 | (commit này) | Trợ lý tổng kết gửi trong app (Sếp chốt "gửi app" 09/12, không Telegram): bản tin sáng 08:00 (hôm qua), chiều 18:00 (hôm nay), tuần 08:00 thứ Hai (so tuần trước). Số lấy từ Tổng quan quản trị bằng khuôn cố định, không gọi AI viết nên không bịa số, không tốn tiền. Lịch quét 10 phút/lần, máy tắt đúng giờ thì bật lại vẫn tạo bù; mỗi (tổ chức, loại, ngày) một bản (bảng `ai_digests`). Chủ và quản trị thấy trên chuông thông báo, trang /ban-tin có nút tạo ngay. Mục "Cần để ý" bấm được tới chỗ xử lý |
 
 ## 3. Kiểm thử lần cuối (09/12/2026)
 
 | Phần | Kết quả |
 |---|---|
-| `apps/crm/backend` | 835/835 đạt, `tsc` sạch |
+| `apps/crm/backend` | 845/845 đạt, `tsc` sạch |
 | `apps/brain` (não AI) | 265 đạt, 3 bỏ qua (cần Redis thật) |
 | `packages/channel-sdk` | 108/108 |
 | `apps/gateway` | 34/34 |
