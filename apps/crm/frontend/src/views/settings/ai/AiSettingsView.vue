@@ -22,6 +22,10 @@
           <input type="checkbox" :checked="data.settings.shadowMode" :disabled="savingGeneral" @change="toggle('shadowMode', $event.target as HTMLInputElement)" />
           <span class="sw-dot" aria-hidden="true"></span> Chạy bóng
         </label>
+        <label class="sw" :class="{ on: data.settings.customerMemory }" title="AI nhớ điều khách tự kể (ngành, nhu cầu…) để lần sau tư vấn sát hơn">
+          <input type="checkbox" :checked="data.settings.customerMemory" :disabled="savingGeneral" @change="toggle('customerMemory', $event.target as HTMLInputElement)" />
+          <span class="sw-dot" aria-hidden="true"></span> Nhớ khách
+        </label>
       </div>
     </nav>
 
@@ -293,6 +297,8 @@ interface Settings {
   enabled: boolean; shadowMode: boolean; activeFrom: string; activeTo: string; humanHoldMinutes: number;
   handoffSlaMinutes: number; handoffOrderVnd: number | null; dailyBudgetUsd: number; bannedPhrases: string[];
   brandVoice: string;
+  /** Lô 7b: AI nhớ điều khách tự kể. */
+  customerMemory: boolean;
 }
 interface AiSettingsData {
   configured: boolean;
@@ -474,9 +480,11 @@ async function saveGeneral(keys: (keyof typeof general | 'bannedPhrases' | 'bran
   } finally { savingGeneral.value = false; }
 }
 
-async function toggle(key: 'enabled' | 'shadowMode', box: HTMLInputElement) {
+async function toggle(key: 'enabled' | 'shadowMode' | 'customerMemory', box: HTMLInputElement) {
   const value = box.checked;
-  const ask = key === 'enabled'
+  const ask = key === 'customerMemory'
+    ? (value ? 'Bật nhớ khách? AI ghi lại điều khách tự kể (ngành, nhu cầu…) để lần sau tư vấn sát hơn. Nhân viên xem và xoá được trong Hồ sơ khách.' : 'Tắt nhớ khách? AI không ghi thêm và không dùng những gì đã nhớ (dữ liệu cũ vẫn giữ, xoá được trong Hồ sơ khách).')
+    : key === 'enabled'
     ? (value ? 'Bật AI cho tổ chức? (Đang chạy bóng thì AI chỉ chạy thử ở nền.)' : 'Tắt AI? AI sẽ ngừng mọi việc, tin của khách chờ người.')
     : (value ? 'Bật chạy bóng? AI chỉ chạy thử ở nền, không hiện nháp.' : 'Tắt chạy bóng? AI bắt đầu soạn nháp cho nhân viên (và tự gửi ở những ô đã bật).');
   if (!window.confirm(ask)) { box.checked = !value; return; }

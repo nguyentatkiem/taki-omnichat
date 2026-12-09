@@ -122,7 +122,7 @@ async function shadowStats(db: Db, orgId: string, now: Date): Promise<Map<string
 
 function settingsView(s: typeof DEFAULT_AGENT_SETTINGS | {
   enabled: boolean; shadowMode: boolean; activeFrom: string; activeTo: string; humanHoldMinutes: number; handoffSlaMinutes: number;
-  handoffOrderVnd: number | null; dailyBudgetUsd: unknown; bannedPhrases: unknown; brandVoice?: string | null;
+  handoffOrderVnd: number | null; dailyBudgetUsd: unknown; bannedPhrases: unknown; brandVoice?: string | null; customerMemory?: boolean;
 }) {
   return {
     enabled: s.enabled,
@@ -135,6 +135,7 @@ function settingsView(s: typeof DEFAULT_AGENT_SETTINGS | {
     dailyBudgetUsd: Number(String(s.dailyBudgetUsd)),
     bannedPhrases: Array.isArray(s.bannedPhrases) ? (s.bannedPhrases as unknown[]).filter((p): p is string => typeof p === 'string') : [],
     brandVoice: s.brandVoice ?? '',
+    customerMemory: s.customerMemory ?? true,
   };
 }
 
@@ -238,7 +239,7 @@ export function validateSettingsPatch(body: unknown): Record<string, unknown> {
   const b = (body ?? {}) as Record<string, unknown>;
   const out: Record<string, unknown> = {};
   const bad = (m: string) => { throw new AgentBridgeError(400, m); };
-  for (const k of ['enabled', 'shadowMode'] as const) {
+  for (const k of ['enabled', 'shadowMode', 'customerMemory'] as const) {
     if (b[k] !== undefined) { if (typeof b[k] !== 'boolean') bad(`${k} phải là true/false`); out[k] = b[k]; }
   }
   for (const k of ['activeFrom', 'activeTo'] as const) {

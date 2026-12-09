@@ -87,6 +87,11 @@ function fakeAfterTools(p: Params, results: string[]): string {
   return "Dạ em đã ghi lịch gọi lại anh/chị lúc 15:00 ngày mai ạ (bản thử, chưa dùng model thật).";
 }
 
+function factOf(text: string): string[] {
+  const m = /(?:em|mình|tôi|bên em) (?:bán|làm|kinh doanh|mở) ([^.,!?\n]{3,60})/i.exec(text);
+  return m ? [`Kinh doanh ${m[1]!.trim()}`] : [];
+}
+
 export function fakeClassify(text: string) {
   const t = text.toLowerCase();
   const has = (...w: string[]) => w.some((x) => t.includes(x));
@@ -110,6 +115,8 @@ export function fakeClassify(text: string) {
     orderValueVnd: 0,
     confidence: intent === "khac" ? 0.5 : 0.9,
     summary: `Khách: ${intent}`,
+    // Lô 7b: câu "em bán …" / "bên em …" → một điều khách tự kể (đủ để thử trí nhớ khi chạy giả)
+    customerFacts: factOf(text),
   };
 }
 

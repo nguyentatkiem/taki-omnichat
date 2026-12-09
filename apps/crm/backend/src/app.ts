@@ -100,6 +100,7 @@ import { agentActionRoutes } from './modules/agent-bridge/agent-action-routes.js
 import { conversationAiRoutes } from './modules/agent-bridge/conversation-ai-routes.js';
 import { aiFeedbackRoutes } from './modules/agent-bridge/ai-feedback-routes.js';
 import { aiLessonRoutes } from './modules/agent-bridge/ai-lesson-routes.js';
+import { contactMemoryRoutes } from './modules/agent-bridge/contact-memory-routes.js';
 import { assistantRoutes } from './modules/agent-bridge/assistant-routes.js';
 import { knowledgeRoutes } from './modules/knowledge/knowledge-routes.js';
 import { startHandoffOverdueSweep } from './modules/agent-bridge/agent-handoff.js';
@@ -279,6 +280,7 @@ async function bootstrap() {
   await app.register(agentActionRoutes); // GĐ3 bước 9: việc AI đã làm, xác nhận / bỏ đơn nháp
   await app.register(aiFeedbackRoutes); // Lô 6: chỉ số vòng học
   await app.register(aiLessonRoutes); // Lô 7: sổ bài học có duyệt
+  await app.register(contactMemoryRoutes); // Lô 7b: trí nhớ theo khách
   await app.register(conversationAiRoutes); // GĐ3 bước 10: 3 tab AI, tắt AI / Trả lại cho AI / Xong, ngăn "Vì sao AI trả lời vậy"
   await app.register(assistantRoutes); // GĐ3 bước 11: cột Trợ lý AI (tóm tắt, gợi ý, dịch, đơn / lịch nháp, chuyển người) + Cài đặt AI
 

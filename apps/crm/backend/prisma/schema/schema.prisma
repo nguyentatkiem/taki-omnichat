@@ -2744,6 +2744,27 @@ model AiFeedback {
   @@map("ai_feedback")
 }
 
+// Lô 7b (09/12/2026, Sếp chốt "Bật nhớ"): trí nhớ theo khách — điều khách TỰ KỂ trong chat (bộ phân loại rút).
+// Gắn vào hồ sơ GỐC (gia đình hồ sơ gộp). Nhân viên xem / xoá được (xoá thật). Không chứa SĐT, email, số tài khoản.
+model ContactMemory {
+  id             String   @id @default(uuid())
+  orgId          String   @map("org_id")
+  contactId      String   @map("contact_id")
+  fact           String
+  /// Chữ thường, bỏ dấu — chống trùng.
+  factKey        String   @map("fact_key")
+  conversationId String?  @map("conversation_id")
+  runId          String?  @map("run_id")
+  channelType    String?  @map("channel_type")
+  timesSeen      Int      @default(1) @map("times_seen")
+  createdAt      DateTime @default(now()) @map("created_at")
+  lastSeenAt     DateTime @default(now()) @map("last_seen_at")
+
+  @@unique([contactId, factKey])
+  @@index([orgId, contactId, lastSeenAt])
+  @@map("contact_memories")
+}
+
 // Lô 7 (09/12/2026): sổ bài học của AI. Đề xuất rút từ vòng học (nhân viên sửa / bỏ / báo sai nháp AI) hoặc chủ tự viết;
 // CHỈ bài đã duyệt mới đưa vào não. kind: rule (điều cần nhớ) | example (câu mẫu vàng: câu khách → câu trả lời tốt).
 // Chữ đã ẩn danh trước khi lưu. Không phải nguồn sự thật: giá, số vẫn chỉ lấy từ kho tri thức.
@@ -2810,6 +2831,8 @@ model AgentSettings {
   bannedPhrases     Json     @default("[]") @map("banned_phrases")
   // Giọng thương hiệu: cách AI viết (xưng hô, độ dài, cảm xúc). Chỉ là văn phong, không thay luật cứng.
   brandVoice        String   @default("") @map("brand_voice") @db.Text
+  /// Lô 7b: AI nhớ điều khách tự kể (Sếp chốt bật 09/12/2026). Tắt → không ghi thêm, không đưa trí nhớ cũ vào AI.
+  customerMemory    Boolean  @default(true) @map("customer_memory")
   updatedBy         String?  @map("updated_by")
   createdAt         DateTime @default(now()) @map("created_at")
   updatedAt         DateTime @updatedAt @map("updated_at")

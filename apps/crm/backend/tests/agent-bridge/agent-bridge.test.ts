@@ -91,7 +91,7 @@ describe('buildAgentContext — thuần', () => {
     expect(ctx.contact).toEqual({
       id: 'ct-child', rootId: 'ct-root', displayName: 'Anh A (VIP)', status: 'Quan tâm', tags: ['vip', 'auto:hot'], leadScore: 42,
       assignedUserId: 'u-1', consentRevoked: true,
-      identities: [{ channelType: 'zalo_personal', displayName: 'A Zalo', verified: true }, { channelType: 'messenger', displayName: null, verified: false }],
+      identities: [{ channelType: 'zalo_personal', displayName: 'A Zalo', verified: true }, { channelType: 'messenger', displayName: null, verified: false }], memory: [],
       otherConversations: [{ id: 'conv-z', channelType: 'zalo_personal', lastMessageAt: '2026-12-01T00:00:00.000Z' }],
     });
     expect(JSON.stringify(ctx)).not.toMatch(/phone|email/i);

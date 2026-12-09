@@ -11,6 +11,7 @@
 import { randomUUID } from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import { prisma } from '../shared/database/prisma-client.js';
+import { factKeyOf } from '../modules/agent-bridge/contact-memory.js';
 
 const url = process.env.DATABASE_URL ?? '';
 const dbName = url.split('?')[0].split('/').pop() ?? '';
@@ -44,6 +45,7 @@ async function main() {
   await prisma.handoff.deleteMany({ where: { orgId } });
   await prisma.autoReplyDraft.deleteMany({ where: { orgId } });
   await prisma.aiLesson.deleteMany({ where: { orgId } });
+  await prisma.contactMemory.deleteMany({ where: { orgId } });
   await prisma.agentRun.deleteMany({ where: { orgId } });
   await prisma.message.deleteMany({ where: { conversationId: { in: convIds } } });
   await prisma.conversation.deleteMany({ where: { orgId } });
@@ -123,6 +125,8 @@ async function main() {
     msgs: Msg[];
     draft?: { text: string; confidence: number; intent: string; sources: string[] };
     handoff?: { reason: string; summary: string; slaMin: number };
+    /** Lô 7b: điều khách đã tự kể (trí nhớ theo khách), cũ → mới. */
+    memory?: string[];
   }
   const specs: Spec[] = [
     {
@@ -131,6 +135,7 @@ async function main() {
       meta: { industry: 'Mỹ phẩm online', scale: '5 nhân viên', temperature: 'hot' },
       identities: [{ ch: 'messenger', name: 'Lan Nguyễn' }, { ch: 'zalo_personal', name: 'Lan Mỹ Phẩm' }],
       handledBy: 'ai', isReplied: false,
+      memory: ['Thấy quảng cáo khoá AI cho chủ doanh nghiệp trên Facebook', 'Bán mỹ phẩm online, 5 nhân viên'],
       msgs: [
         { at: today('09:12'), from: 'contact', text: 'Chào em, chị thấy quảng cáo khoá AI cho chủ doanh nghiệp' },
         { at: today('09:12'), from: 'ai', text: 'Dạ em chào chị Lan! Chị đang kinh doanh lĩnh vực gì để em tư vấn lộ trình phù hợp ạ?' },
@@ -214,6 +219,12 @@ async function main() {
         metadata: (s.meta ?? {}) as object, firstContactDate: s.firstContactAt ?? s.msgs[0].at, lastActivity: s.msgs[s.msgs.length - 1].at,
       },
     });
+    for (const [i, fact] of (s.memory ?? []).entries()) {
+      const at = new Date(s.msgs[0].at.getTime() + i * 60_000);
+      await prisma.contactMemory.create({
+        data: { orgId, contactId: contact.id, fact, factKey: factKeyOf(fact), channelType: s.ch, createdAt: at, lastSeenAt: at },
+      });
+    }
     for (const id of s.identities ?? [{ ch: s.ch, name: s.name }]) {
       await prisma.contactIdentity.create({ data: { orgId, contactId: contact.id, channelType: id.ch, externalId: `demo-${randomUUID().slice(0, 12)}`, displayName: id.name, verified: true } });
     }

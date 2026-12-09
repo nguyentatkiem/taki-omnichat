@@ -6,7 +6,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { describe, expect, it, vi } from "vitest";
 import { parseAgentRunInput } from "@opc/channel-sdk/agent";
 import { ClaudeChatApi, type MessagesClient } from "./llm/claude-api.ts";
-import { parseClassification } from "./classify.ts";
+import { cleanFacts, parseClassification } from "./classify.ts";
 import { CrmError, createCrmClient } from "./crm-client.ts";
 import { ctx, fakeCrm, NOW } from "./test-fixtures.ts";
 import type { AgentContext } from "@opc/channel-sdk/agent";
@@ -297,6 +297,29 @@ describe("một lượt đầy đủ (ZL CRM giả + model giả)", () => {
     const none = deps(ctx(), scriptedClient({ cls: { intent: "hoi_gia" } }));
     await runTurn(JOB, none.d);
     expect((none.calls[1].system as Array<{ text: string }>).some((b) => /<bai_hoc>|<cau_mau/.test(b.text))).toBe(false);
+  });
+
+  it("Lô 7b trí nhớ khách: điều khách tự kể đi kèm lượt ghi về CRM; trí nhớ cũ nằm trong phần động", async () => {
+    const c = ctx({
+      contact: { ...ctx().contact!, memory: ["Bán mỹ phẩm online, 5 nhân viên", "Quan tâm khoá AI cho chủ doanh nghiệp"] },
+      messages: [{ id: "m2", direction: "inbound", origin: "contact", contentType: "text", text: "bên em bán đồ gia dụng, học phí bao nhiêu", sentAt: "2026-12-08T02:59:00.000Z" }],
+    });
+    const { d, calls, crm } = deps(c);
+    await runTurn(JOB, d);
+    expect(crm.runs[0].customerFacts).toEqual(["Kinh doanh đồ gia dụng"]);
+    const sys = (calls[1].system as Array<{ text: string }>).map((b) => b.text).join("\n");
+    expect(sys).toContain("Điều khách từng kể (trí nhớ, có thể đã cũ; dùng để tư vấn sát hơn, không đọc lại nguyên văn cho khách): Bán mỹ phẩm online, 5 nhân viên; Quan tâm khoá AI cho chủ doanh nghiệp");
+
+    const none = deps(ctx());
+    await runTurn(JOB, none.d);
+    expect(none.crm.runs[0].customerFacts).toBeUndefined();
+  });
+
+  it("Lô 7b: kẹp điều khách kể — tối đa 3, bỏ trùng, bỏ SĐT / email / số tài khoản / thông tin đã che", () => {
+    expect(cleanFacts(["Bán mỹ phẩm", "bán mỹ phẩm", "- Ở Hà Nội", "SĐT 0912 345 678", "mail a@b.vn", "[SĐT] gọi giờ hành chính", "STK 1903 4567 89", "ok", "Rảnh tối thứ 7"]))
+      .toEqual(["Bán mỹ phẩm", "Ở Hà Nội", "Rảnh tối thứ 7"]);
+    expect(cleanFacts(["x".repeat(200)])[0]).toHaveLength(120);
+    expect(parseClassification({ ...fakeClassify(""), customerFacts: undefined })?.customerFacts).toEqual([]);
   });
 
   it("Lô 7: giá trong câu mẫu đã duyệt KHÔNG mở khoá giá (lớp kiểm tra vẫn chặn)", async () => {

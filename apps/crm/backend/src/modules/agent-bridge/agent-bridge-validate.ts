@@ -78,6 +78,8 @@ export interface FamilyRow {
   contactId: string;
   identities: Array<{ channelType: string; displayName: string | null; verified: boolean }>;
   otherConversations: Array<{ id: string; channelType: string | null; accountType: string | null; lastMessageAt: Date | null }>;
+  /** Lô 7b: trí nhớ theo khách (mới nhất trước). Thiếu = []. */
+  memory?: string[];
 }
 
 export interface ChannelLimits {
@@ -113,6 +115,7 @@ export interface AgentContext {
     id: string; rootId: string; displayName: string | null; status: string | null; tags: string[]; leadScore: number;
     assignedUserId: string | null; consentRevoked: boolean;
     identities: Array<{ channelType: string; displayName: string | null; verified: boolean }>;
+    memory: string[];
     otherConversations: Array<{ id: string; channelType: ChannelType; lastMessageAt: string | null }>;
   } | null;
   messages: AgentContextMessage[];
@@ -213,6 +216,7 @@ export function buildAgentContext(
       assignedUserId: r.assignedUserId,
       consentRevoked: r.consentStatus === 'revoked',
       identities: family.identities.map((i) => ({ channelType: i.channelType, displayName: i.displayName, verified: i.verified })),
+      memory: (family.memory ?? []).slice(0, 10),
       otherConversations: family.otherConversations
         .filter((c) => c.id !== conv.id)
         .map((c) => ({ id: c.id, channelType: channelOf(c.channelType, c.accountType), lastMessageAt: c.lastMessageAt?.toISOString() ?? null })),
@@ -275,6 +279,8 @@ export interface AgentRunInput {
   latencyMs?: number;
   costUsd?: number;
   shadow: boolean;
+  /** Lô 7b: điều khách tự kể (bộ phân loại rút) → trí nhớ theo khách. */
+  customerFacts?: string[];
   /** Bước 6: draft → lên thanh nháp; auto_send → bộ AI sẽ gọi /runs/:id/send. Thiếu = draft. */
   delivery?: 'draft' | 'auto_send';
 }
@@ -354,6 +360,10 @@ export function validateRunInput(body: unknown): { ok: true; value: AgentRunInpu
     return { ok: false, error: 'costUsd phải trong 0–1000' };
   }
   if (b.shadow !== undefined && typeof b.shadow !== 'boolean') return { ok: false, error: 'shadow phải là true/false' };
+  const facts = b.customerFacts === undefined ? [] : b.customerFacts;
+  if (!Array.isArray(facts) || facts.length > 5 || facts.some((f) => !isStr(f) || !f.trim() || f.length > 160)) {
+    return { ok: false, error: 'customerFacts phải là mảng chữ (tối đa 5, mỗi mục ≤ 160 ký tự)' };
+  }
   if (b.delivery !== undefined && b.delivery !== 'draft' && b.delivery !== 'auto_send') return { ok: false, error: 'delivery phải là draft | auto_send' };
   if (b.status === 'drafted' && (!isStr(draftText) || !draftText.trim())) return { ok: false, error: 'Lượt "drafted" phải có draftText' };
 
@@ -381,6 +391,7 @@ export function validateRunInput(body: unknown): { ok: true; value: AgentRunInpu
       ...(typeof b.latencyMs === 'number' ? { latencyMs: b.latencyMs } : {}),
       ...(typeof b.costUsd === 'number' ? { costUsd: b.costUsd } : {}),
       shadow: b.shadow === true,
+      ...(facts.length ? { customerFacts: (facts as string[]).map((f) => f.trim()) } : {}),
       ...(b.delivery !== undefined ? { delivery: b.delivery as 'draft' | 'auto_send' } : {}),
     },
   };

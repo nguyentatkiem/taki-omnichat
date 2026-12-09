@@ -15,6 +15,7 @@ export const DEFAULT_AGENT_SETTINGS = {
   dailyBudgetUsd: 5,
   bannedPhrases: [] as string[],
   brandVoice: '',
+  customerMemory: true,
 };
 
 /** Giọng thương hiệu tối đa bấy nhiêu ký tự (đủ cho 1 đoạn mô tả văn phong, không thành tài liệu). */

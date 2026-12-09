@@ -128,6 +128,8 @@ export const agentContextSchema = z.object({
       displayName: z.string().nullable(),
       verified: z.boolean(),
     })),
+    /** Lô 7b: trí nhớ theo khách — điều khách từng tự kể (mới nhất trước, tối đa 10). Nhân viên xem / xoá được. */
+    memory: z.array(z.string().min(1).max(160)).max(10).default([]),
     /** Hội thoại khác của cùng khách (mọi kênh) — để AI biết khách đã nói chuyện ở đâu. */
     otherConversations: z.array(z.object({
       id: z.string().min(1),
@@ -197,6 +199,8 @@ export const agentRunInputSchema = z.object({
     title: z.string().max(200).optional(),
   })).max(20).default([]),
   latencyMs: z.number().int().nonnegative().optional(),
+  /** Lô 7b: điều khách tự kể trong lượt này (bộ phân loại rút) → ZL CRM lưu vào trí nhớ theo khách nếu tổ chức bật. */
+  customerFacts: z.array(z.string().min(1).max(160)).max(5).optional(),
   /** Tiền Claude API của lượt này (USD) — cộng dồn để giữ trần ngân sách ngày. */
   costUsd: z.number().nonnegative().max(1000).optional(),
   /** Lượt chạy bóng: chỉ để đo, không hiện cho nhân viên. */

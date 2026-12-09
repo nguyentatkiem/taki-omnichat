@@ -106,6 +106,8 @@ export function dynamicContext(ctx: AgentContext, c: Classification, now: Date):
     lines.push(`- Khách: ${ct.displayName ?? "chưa rõ tên"}${ct.status ? ` · trạng thái: ${ct.status}` : ""}${ct.tags.length ? ` · nhãn: ${ct.tags.slice(0, 10).join(", ")}` : ""}`);
     const others = [...new Set(ct.otherConversations.map((o) => o.channelType))];
     if (others.length) lines.push(`- Khách cũng đã nhắn qua: ${others.join(", ")}`);
+    const mem = (ct.memory ?? []).map((m) => m.replace(/\s+/g, " ").trim()).filter(Boolean).slice(0, 10);
+    if (mem.length) lines.push(`- Điều khách từng kể (trí nhớ, có thể đã cũ; dùng để tư vấn sát hơn, không đọc lại nguyên văn cho khách): ${mem.join("; ")}`);
     if (ct.consentRevoked) lines.push("- Khách đã từ chối nhận tin quảng cáo: chỉ trả lời điều khách hỏi, không chào mời thêm.");
   } else {
     lines.push("- Khách: chưa có hồ sơ");

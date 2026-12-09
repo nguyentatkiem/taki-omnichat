@@ -54,6 +54,9 @@
           <div class="c360-row"><span class="c360-k">Phụ trách</span><span class="c360-v">{{ c.assignee?.name || 'Chưa giao' }}</span></div>
         </section>
 
+        <!-- Lô 7b: điều khách tự kể mà AI nhớ (xem / xoá) -->
+        <ContactMemoryCard :contact-id="c.id" />
+
         <!-- Ảnh B3: tài liệu AI đã dựa vào trong hội thoại này -->
         <section v-if="data!.docs?.length" class="c360-sec">
           <h4>Chính sách liên quan</h4>
@@ -99,6 +102,7 @@ import { computed, toRef } from 'vue';
 import { FileText as FileTextIcon, Phone as PhoneIcon, UserRoundCog } from 'lucide-vue-next';
 import Avatar from '@/components/ui/Avatar.vue';
 import AiAssistantPanel from '@/components/chat/ai/AiAssistantPanel.vue';
+import ContactMemoryCard from '@/components/chat/ContactMemoryCard.vue';
 import { channelMeta } from '@/constants/channels';
 import { useCustomer360 } from '@/composables/use-customer-360';
 import { useMobile } from '@/composables/use-mobile';

@@ -24,7 +24,7 @@ const DAY_MS = 86_400_000;
 export const SETTING_LABEL: Record<string, string> = {
   enabled: 'Bật AI', shadowMode: 'Chạy bóng', activeFrom: 'Giờ bắt đầu', activeTo: 'Giờ kết thúc',
   humanHoldMinutes: 'Thời gian giữ cho người', handoffSlaMinutes: 'Hạn nhận việc', handoffOrderVnd: 'Ngưỡng đơn lớn',
-  dailyBudgetUsd: 'Trần chi tiêu ngày', bannedPhrases: 'Cụm từ cấm', brandVoice: 'Giọng thương hiệu',
+  dailyBudgetUsd: 'Trần chi tiêu ngày', bannedPhrases: 'Cụm từ cấm', brandVoice: 'Giọng thương hiệu', customerMemory: 'Nhớ khách',
 };
 /** Chốt chặn nội dung của não AI (apps/brain/src/guardrails.ts). Chỉ đếm các lần CHẶN này; điều phối (delivery, skip,
  *  model, handoff, tools) và sửa định dạng không phải "AI suýt nói sai" nên không tính. */
@@ -77,7 +77,7 @@ export function describeBrainLog(action: string, details: unknown): string {
     const parts = changed.map((k) => {
       const label = SETTING_LABEL[k] ?? k;
       const v = d[k] as { from?: unknown; to?: unknown } | undefined;
-      if (k === 'enabled' || k === 'shadowMode') return `${label}: ${v?.to ? 'bật' : 'tắt'}`;
+      if (k === 'enabled' || k === 'shadowMode' || k === 'customerMemory') return `${label}: ${v?.to ? 'bật' : 'tắt'}`;
       if (v && 'to' in v && typeof v.to !== 'object') return `${label}: ${String(v.from ?? '—')} → ${String(v.to)}`;
       return label;
     });

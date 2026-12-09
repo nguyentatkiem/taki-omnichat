@@ -11,6 +11,7 @@ import {
 } from './agent-bridge-validate.js';
 import { buildAgentPolicy } from './agent-policy.js';
 import { loadPolicyLessons } from './ai-lessons.js';
+import { loadMemoryForAi, rememberFacts } from './contact-memory.js';
 import { policyForOwner, readZaloDraftFlag, zaloDraftOwner } from './ai-ownership.js';
 
 /** Như channel-send: kênh không khai giới hạn riêng. */
@@ -40,7 +41,7 @@ async function loadFamily(orgId: string, contactId: string, conversationId: stri
   // bấm hoặc danh tính đã xác thực (luật GĐ2) → an toàn để AI dùng lịch sử chung.
   const children = await prisma.contact.findMany({ where: { orgId, parentContactId: root.id }, select: { id: true }, take: 50 });
   const familyIds = [root.id, ...children.map((c) => c.id)];
-  const [identities, others] = await Promise.all([
+  const [identities, others, memory] = await Promise.all([
     prisma.contactIdentity.findMany({
       where: { orgId, contactId: { in: familyIds } },
       select: { channelType: true, displayName: true, verified: true },
@@ -53,6 +54,7 @@ async function loadFamily(orgId: string, contactId: string, conversationId: stri
       orderBy: { lastMessageAt: { sort: 'desc', nulls: 'last' } },
       take: 20,
     }),
+    loadMemoryForAi(orgId, familyIds),
   ]);
   const toRow = (c: typeof own): ContactRow => ({
     id: c.id, fullName: c.fullName, crmName: c.crmName, status: c.status, statusName: c.statusRef?.name ?? null,
@@ -63,6 +65,7 @@ async function loadFamily(orgId: string, contactId: string, conversationId: stri
     contactId: own.id,
     identities,
     otherConversations: others.map((o) => ({ id: o.id, channelType: o.channelType, accountType: o.channelAccount?.type ?? null, lastMessageAt: o.lastMessageAt })),
+    memory,
   };
 }
 
@@ -178,6 +181,11 @@ export async function createAgentRun(input: AgentRunInput, deps: CreateRunDeps =
     // Hai yêu cầu cùng id chạy song song: bên sau đụng khoá chính → coi là trùng.
     if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') return { id: input.id, status: 'duplicate' };
     throw err;
+  }
+
+  // Lô 7b: điều khách tự kể → trí nhớ theo khách (không ném lỗi; tổ chức tắt thì bỏ qua).
+  if (input.customerFacts?.length) {
+    await rememberFacts({ orgId: conv.orgId, conversationId: conv.id, runId: input.id, facts: input.customerFacts });
   }
 
   // Lượt chạy bóng chỉ để đo — không báo màn chat.

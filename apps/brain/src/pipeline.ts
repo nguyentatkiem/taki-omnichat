@@ -195,6 +195,7 @@ export async function runTurn(job: TurnJob, deps: TurnDeps): Promise<TurnOutcome
       messageId: lastIn!.messageId,
       agent: agent.slice(0, 64),
       ...(cls ? { intent: cls.intent, confidence: cls.confidence } : {}),
+      ...(cls?.customerFacts.length ? { customerFacts: cls.customerFacts } : {}),
       ...(acc.model ? { model: acc.model } : {}),
       ...(acc.promptTokens || acc.completionTokens ? { promptTokens: acc.promptTokens, completionTokens: acc.completionTokens } : {}),
       toolsCalled: (tools?.calls ?? []).slice(0, 50),
