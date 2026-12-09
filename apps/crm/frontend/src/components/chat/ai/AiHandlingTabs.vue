@@ -17,7 +17,10 @@
       @click="$emit('update:modelValue', modelValue === t.key ? '' : t.key)"
     >
       <span v-if="t.key === 'ai'" class="aht-spark" aria-hidden="true">✦</span>
-      <span class="aht-label">{{ t.label }}</span>
+      <span class="aht-label">
+        <span class="aht-full">{{ t.label }}</span>
+        <span v-if="t.short" class="aht-short" aria-hidden="true">{{ t.short }}</span>
+      </span>
       <span
         v-if="t.count != null && t.key !== 'done'"
         class="aht-count"
@@ -36,17 +39,18 @@ const props = defineProps<{ modelValue: HandlingFilter; counts: HandlingCounts |
 defineEmits<{ 'update:modelValue': [v: HandlingFilter] }>();
 
 const tabs = computed(() => [
-  { key: 'ai' as const, label: 'AI đang xử lý', count: props.counts?.ai ?? null, title: 'Trợ lý AI đang lo: soạn nháp, chờ duyệt, đã tự trả lời' },
+  { key: 'ai' as const, label: 'AI đang xử lý', short: 'AI', count: props.counts?.ai ?? null, title: 'Trợ lý AI đang lo: soạn nháp, chờ duyệt, đã tự trả lời' },
   {
-    key: 'human' as const, label: 'Cần người', count: props.counts?.human ?? null,
+    key: 'human' as const, label: 'Cần người', short: '', count: props.counts?.human ?? null,
     title: props.counts?.overdue ? `${props.counts.overdue} việc quá hạn chưa ai nhận` : 'AI đã chuyển cho người, hoặc đã tắt AI cho hội thoại',
   },
-  { key: 'done' as const, label: 'Xong', count: props.counts?.done ?? null, title: 'Đã xong — khách nhắn lại sẽ tự về tab AI' },
+  { key: 'done' as const, label: 'Xong', short: '', count: props.counts?.done ?? null, title: 'Đã xong — khách nhắn lại sẽ tự về tab AI' },
 ]);
 </script>
 
 <style scoped>
 .aht {
+  container-type: inline-size;
   display: flex; gap: 2px;
   margin: 10px 12px 8px;
   padding: 4px;
@@ -55,11 +59,12 @@ const tabs = computed(() => [
   border-radius: 12px;
 }
 .aht-tab {
+  /* 09/12/2026: cho phép co lại (min-width: 0) để 3 tab luôn nằm gọn trong khung,
+     không tràn che chữ "Xong"; chữ dài tự rút gọn bằng dấu … */
   flex: 1 1 auto;
-  flex-basis: auto;
   display: inline-flex; align-items: center; justify-content: center; gap: 5px;
-  min-width: max-content;
-  height: 32px; padding: 0 8px;
+  min-width: 0;
+  height: 32px; padding: 0 7px;
   border: none; border-radius: 9px;
   background: transparent;
   font-size: 12.5px; font-weight: 500; letter-spacing: -0.01em;
@@ -73,6 +78,14 @@ const tabs = computed(() => [
 .aht-tab:focus-visible { outline: 2px solid var(--omni-primary); outline-offset: 1px; }
 .aht-label { overflow: hidden; text-overflow: ellipsis; }
 .aht-done { flex: 0 0 auto; }
+.aht-spark, .aht-count { flex-shrink: 0; }
+.aht-short { display: none; }
+/* Khung danh sách hẹp (máy tính cửa sổ nhỏ): "AI đang xử lý" rút thành "AI",
+   rê chuột vẫn thấy đủ nghĩa ở title. */
+@container (max-width: 300px) {
+  .aht-tab.aht-ai .aht-full { display: none; }
+  .aht-tab.aht-ai .aht-short { display: inline; }
+}
 .aht-spark {
   background: var(--omni-ai-gradient);
   -webkit-background-clip: text; background-clip: text; color: transparent;
