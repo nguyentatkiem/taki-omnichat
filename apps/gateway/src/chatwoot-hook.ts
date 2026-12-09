@@ -13,7 +13,7 @@ import { verifyChatwootSignature, normalizeChatwootEvent } from '@opc/adapter-ch
 import { isActionableInbound, messageJobId, parseNormalizedMessage, type IngestMessage, type NormalizedMessage } from '@opc/channel-sdk';
 
 /** Sự kiện cần đưa vào hàng đợi; còn lại trả 200 và bỏ. */
-export const QUEUED_EVENTS = new Set(['message_created', 'message_updated']);
+export const QUEUED_EVENTS = new Set(['message_created', 'message_updated', 'webwidget_triggered']);
 
 export interface ChatwootHookDeps {
   /** CHATWOOT_WEBHOOK_SECRET — trùng secret của webhook tạo trong Chatwoot. Rỗng = tắt route (503). */
@@ -27,6 +27,12 @@ export function chatwootJobId(payload: Record<string, unknown>): string | null {
   const acc = (payload.account as { id?: unknown } | undefined)?.id;
   const id = payload.id;
   if ((typeof acc !== 'number' && typeof acc !== 'string') || (typeof id !== 'number' && typeof id !== 'string')) return null;
+  if (payload.event === 'webwidget_triggered') {
+    // Lô 10b: khách mở khung chat. Chỉ xếp hàng khi cần gửi tin chào; mã theo hội thoại trước đó → mở lại nhiều lần
+    // trước khi hội thoại mới kịp tạo vẫn chỉ một tin chào.
+    const w = welcomeTarget(payload);
+    return w ? `cww_${acc}_${id}_${w.previousConversationId ?? 0}` : null;
+  }
   if (payload.event === 'message_created') return `cwc_${acc}_${id}`;
   if (payload.event === 'message_updated') {
     // Lô 10: khách bấm nút gợi ý — khác sự kiện "đã xem" cùng trạng thái, nên phải có mã riêng (trước đây bị gộp và mất).
@@ -68,6 +74,7 @@ export function registerChatwootHook(app: FastifyInstance, deps: ChatwootHookDep
       }
       if (!QUEUED_EVENTS.has(String(payload.event))) return { ok: true, ignored: payload.event };
       const jobId = chatwootJobId(payload);
+      if (!jobId && payload.event === 'webwidget_triggered') return { ok: true, ignored: 'webwidget_triggered' };
       if (!jobId) return reply.status(400).send({ error: 'Thiếu id tài khoản hoặc id tin' });
       await deps.enqueue(jobId, payload);
       return { ok: true, queued: jobId };
@@ -90,10 +97,45 @@ export interface ChatwootWorkerDeps {
   /** Lô 10: chuyển tin khách mới cho não AI (hàng đợi agent-inbound). Không đặt = tắt. */
   forwardToAgent?: (m: NormalizedMessage, jobId: string) => Promise<void>;
   updateStatus(input: { externalAccountId: string; externalMessageId: string; status: string; error?: string }): Promise<void>;
+  /** Lô 10b: gửi tin chào kèm nút cho khách vừa mở khung chat. Không đặt = tắt. */
+  sendWelcome?: (w: WelcomeTarget) => Promise<{ result: string; detail?: string }>;
   now?: () => Date;
 }
 
+/** Khách mở khung chat chat web, chưa có hội thoại đang mở → cần tin chào. */
+export interface WelcomeTarget {
+  accountId: string;
+  inboxId: string;
+  contactId: string;
+  contactInboxId: string;
+  sourceId: string;
+  previousConversationId: string | null;
+}
+
+/**
+ * Lô 10b: sự kiện webwidget_triggered → khách cần tin chào không. Cần khi khách chưa có hội thoại nào, hoặc hội thoại
+ * gần nhất đã xong (resolved) — tức lần mở này là một cuộc chat mới. Hội thoại đang mở / đang chờ → không chào lại. Thuần.
+ */
+export function welcomeTarget(payload: Record<string, unknown>): WelcomeTarget | null {
+  if (payload.event !== 'webwidget_triggered') return null;
+  const idOf = (v: unknown) => (typeof v === 'number' || (typeof v === 'string' && v !== '') ? String(v) : null);
+  const accountId = idOf((payload.account as { id?: unknown } | undefined)?.id);
+  const inboxId = idOf((payload.inbox as { id?: unknown } | undefined)?.id);
+  const contactId = idOf((payload.contact as { id?: unknown } | undefined)?.id);
+  const contactInboxId = idOf(payload.id);
+  const sourceId = typeof payload.source_id === 'string' && payload.source_id ? payload.source_id : null;
+  if (!accountId || !inboxId || !contactId || !contactInboxId || !sourceId) return null;
+  const cur = payload.current_conversation as { id?: unknown; status?: unknown } | null | undefined;
+  if (cur && cur.status !== 'resolved') return null;
+  return { accountId, inboxId, contactId, contactInboxId, sourceId, previousConversationId: cur ? idOf(cur.id) : null };
+}
+
 export async function processChatwootEvent(payload: unknown, deps: ChatwootWorkerDeps): Promise<{ result: string; detail?: string }> {
+  if ((payload as { event?: unknown } | null)?.event === 'webwidget_triggered') {
+    const w = welcomeTarget(payload as Record<string, unknown>);
+    if (!w || !deps.sendWelcome) return { result: 'skipped', detail: 'không cần tin chào' };
+    return deps.sendWelcome(w);
+  }
   const r = normalizeChatwootEvent(payload, deps.now?.() ?? new Date());
   if (r.kind === 'skip') return { result: 'skipped', detail: r.reason };
   if (r.kind === 'status') {

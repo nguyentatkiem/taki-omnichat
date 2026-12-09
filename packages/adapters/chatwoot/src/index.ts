@@ -10,6 +10,7 @@ export {
   channelTypeFromChatwoot,
   chatwootAccountKey,
   chatwootThreadId,
+  isWelcomeMessage,
   normalizeChatwootEvent,
   parseChatwootThreadId,
   scrubRaw,

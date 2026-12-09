@@ -40,6 +40,16 @@ export interface RouteFacts {
   orderVndLimit?: number | null;
 }
 
+/**
+ * Lô 10b: khách bấm nút "Nói chuyện với tư vấn viên" (hoặc gõ đúng câu đó) → chuyển người ngay, không gọi model. Thuần.
+ * Chỉ khớp NGUYÊN câu ngắn kiểu nút bấm; câu dài để bộ phân loại hiểu (wantsHuman).
+ */
+export function asksForHumanDirectly(text: string | undefined): boolean {
+  if (!text) return false;
+  const t = text.normalize("NFC").toLowerCase().replace(/[.!?\s]+$/u, "").replace(/\s+/g, " ").trim();
+  return /^(cho (em|mình|tôi|tui) )?(nói chuyện|gặp|chat) (với )?(tư vấn viên|nhân viên|người thật)( ạ)?$/u.test(t);
+}
+
 export function routeFor(c: Classification, f: RouteFacts = {}): Route {
   if (c.intent === "spam") return { action: "skip", agent: "router", reason: "spam" };
   if (c.intent === "noi_bo") return { action: "skip", agent: "router", reason: "internal" };

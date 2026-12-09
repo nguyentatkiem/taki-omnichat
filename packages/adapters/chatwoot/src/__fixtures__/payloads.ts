@@ -103,3 +103,15 @@ export const webChoiceSubmitted = {
     submitted_values: [{ title: 'Lịch khai giảng', value: 'lich' }],
   },
 };
+
+/** Lô 10b: khách mở khung chat lần đầu (chưa có hội thoại) — sự kiện webwidget_triggered (ContactInbox#webhook_data). */
+export const webWidgetTriggered = {
+  event: 'webwidget_triggered',
+  id: 77,
+  contact: { id: 9, name: 'Khách Thử' },
+  inbox: { id: 3, name: 'Website TAKI' },
+  account,
+  current_conversation: null,
+  source_id: 'nguon-widget-1',
+  event_info: { widget_language: 'vi' },
+};

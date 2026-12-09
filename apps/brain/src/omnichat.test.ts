@@ -14,7 +14,7 @@ import { createFakeMessagesClient, fakeClassify, fakeReply } from "./fake-model.
 import { BudgetBook, citeSources, orderValueOf, RetryableTurnError, runIdFor, runTurn, type TurnDeps } from "./pipeline.ts";
 import { BASE_RULES, brandVoiceBlock, dynamicContext, examplesBlock, knowledgeBlock, knowledgeQuery, lessonsBlock, precheck, toTurns } from "./prompt.ts";
 import { intakeToTurn } from "./queue.ts";
-import { handoffSummary, routeFor } from "./routes.ts";
+import { asksForHumanDirectly, handoffSummary, routeFor } from "./routes.ts";
 import { SkillLibrary, stripFrontmatter } from "./skills.ts";
 
 /** Client model: router trả JSON phân loại theo `cls`, reply trả `replyText`; hoặc lỗi theo thứ tự. */
@@ -502,6 +502,19 @@ describe("bước 7: chuyển người", () => {
       conversationId: "conv-1", agentRunId: runIdFor("conv-1", "m2"), reason: "customer_request", fromAgent: "router",
       summary: expect.stringMatching(/^Khách muốn gặp người\. Khách: muốn gặp tư vấn viên/),
     });
+  });
+
+  it("Lô 10b: khách bấm nút \"Nói chuyện với tư vấn viên\" → chuyển người ngay, không gọi model", async () => {
+    const m = scriptedClient();
+    const c = live({ messages: [{ id: "m2", direction: "inbound", origin: "contact", contentType: "text", text: "Nói chuyện với tư vấn viên", sentAt: "2026-12-08T02:59:00.000Z" }] });
+    const { d, crm, calls } = deps(c, m);
+    expect(await runTurn(JOB, d)).toMatchObject({ status: "handoff", reason: "customer_request", handoff: "created" });
+    expect(calls).toHaveLength(0);
+    expect(crm.handoff).toHaveBeenCalledWith(expect.objectContaining({ reason: "customer_request", summary: expect.stringMatching(/Nói chuyện với tư vấn viên/) }));
+    expect(asksForHumanDirectly("cho em gặp nhân viên ạ")).toBe(true);
+    expect(asksForHumanDirectly("Nói chuyện với tư vấn viên!")).toBe(true);
+    expect(asksForHumanDirectly("Tư vấn viên bên mình có biết lớp tối không?")).toBe(false);
+    expect(asksForHumanDirectly(undefined)).toBe(false);
   });
 
   it("chạy bóng → chỉ ghi lượt, KHÔNG chuyển người thật", async () => {

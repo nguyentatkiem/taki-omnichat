@@ -20,6 +20,10 @@ export interface CrmClientOptions {
   timeoutMs?: number;
 }
 
+export type WelcomeResponse =
+  | { send: false; reason?: string }
+  | { send: true; text: string; items: Array<{ title: string; value: string }> };
+
 export function createCrmClient(opts: CrmClientOptions) {
   const base = opts.crmUrl.replace(/\/+$/, '');
   const doFetch = opts.fetch ?? fetch;
@@ -42,6 +46,8 @@ export function createCrmClient(opts: CrmClientOptions) {
 
   return {
     ingest: (message: IngestMessage) => post<IngestResponse>('/api/internal/channels/ingest', message),
+    /** Lô 10b: kênh có bật tin chào kèm nút không, nội dung gì. */
+    welcome: (externalAccountId: string) => post<WelcomeResponse>('/api/internal/channels/welcome', { externalAccountId }),
     updateStatus: async (input: { externalAccountId: string; externalMessageId: string; status: string; error?: string }) => {
       await post('/api/internal/channels/message-status', input);
     },

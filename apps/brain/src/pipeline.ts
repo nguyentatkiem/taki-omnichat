@@ -14,7 +14,7 @@ import { CLASSIFY_JSON_SCHEMA, parseClassification, ROUTER_RULES, type Classific
 import { CrmError, type CrmApi } from "./crm-client.ts";
 import { amountsIn, guard, type DeliveryMode } from "./guardrails.ts";
 import { BASE_RULES, brandVoiceBlock, dynamicContext, examplesBlock, knowledgeBlock, knowledgeQuery, lessonsBlock, precheck, toTurns } from "./prompt.ts";
-import { handoffSummary, routeFor, type HandoffReason } from "./routes.ts";
+import { asksForHumanDirectly, handoffSummary, routeFor, type HandoffReason } from "./routes.ts";
 import { DNA_SKILL, type SkillLibrary } from "./skills.ts";
 import type { PancakeApi } from "./pancake.ts";
 import { RetryableTurnError, TurnTools } from "./tools.ts";
@@ -251,6 +251,9 @@ export async function runTurn(job: TurnJob, deps: TurnDeps): Promise<TurnOutcome
     acc.hits.push({ rule: "handoff", action: "block", detail: reason });
     return escalate(await record("handoff", agent, extra, reason), agent, reason, f);
   };
+
+  // Lô 10b: khách bấm nút "Nói chuyện với tư vấn viên" → chuyển người ngay (không tốn lượt model).
+  if (asksForHumanDirectly(lastInText)) return handoff("router", "customer_request");
 
   // 1. Phân loại
   const routerCall = await deps.claude.call({

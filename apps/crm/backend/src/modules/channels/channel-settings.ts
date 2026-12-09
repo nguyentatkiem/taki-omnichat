@@ -13,6 +13,7 @@ import { Prisma } from '@prisma/client';
 import { prisma } from '../../shared/database/prisma-client.js';
 import { logger } from '../../shared/utils/logger.js';
 import { CHANNEL_LABEL } from './ingest-validate.js';
+import { welcomeView } from './welcome.js';
 
 type Db = typeof prisma;
 
@@ -195,6 +196,7 @@ export async function listChannels(orgId: string, deps: ChannelSettingsDeps = {}
         conversationCount: s?._count._all ?? 0,
         lastMessageAt: s?._max.lastMessageAt ?? null,
         widget,
+        welcome: welcomeView(a.type, a.config),
       };
     });
 

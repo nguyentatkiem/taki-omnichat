@@ -86,6 +86,10 @@ export function normalizeChatwootEvent(payload: unknown, now = new Date()): Norm
   if (!accountId || !inboxId || !convId || !messageId) return { kind: 'skip', reason: 'thiếu id tài khoản/inbox/hội thoại/tin' };
   const externalAccountId = chatwootAccountKey(accountId, inboxId);
 
+  // Lô 10b: tin chào kèm nút do Gateway tự gửi khi khách mở khung chat — không lưu vào CRM (mỗi lượt mở khung chat sẽ
+  // thành một hội thoại rỗng). Hội thoại chỉ hiện ở OmniChat khi khách nhắn hoặc bấm nút.
+  if (event === 'message_created' && isWelcomeMessage(p)) return { kind: 'skip', reason: 'tin chào' };
+
   if (event === 'message_updated') {
     // Lô 10: khách bấm nút gợi ý (tin input_select) → Chatwoot KHÔNG tạo tin mới, chỉ cập nhật tin cũ với submitted_values.
     // Đổi thành một tin khách gửi (chữ trên nút), id riêng `<id tin>-chon` để chống trùng, giờ = lúc bấm.
@@ -104,6 +108,8 @@ export function normalizeChatwootEvent(payload: unknown, now = new Date()): Norm
         created_at: Math.floor(now.getTime() / 1000),
       }, now);
     }
+    // Tin chào kèm nút (Lô 10b) không có trong CRM → bỏ trạng thái đã xem/đã gửi của nó.
+    if (isWelcomeMessage(p)) return { kind: 'skip', reason: 'tin chào' };
     // Chỉ quan tâm trạng thái gửi ra nền tảng (vd Messenger từ chối vì quá 24h).
     const status = str(p.status) ?? 'sent';
     const error = str(obj(p.content_attributes).external_error);
@@ -180,4 +186,9 @@ export function submittedChoice(p: Record<string, unknown>): string | null {
   const items = Array.isArray(attrs.items) ? attrs.items : [];
   const hit = items.map(obj).find((it) => str(it.value) === value);
   return (str(hit?.title) ?? value).slice(0, 200);
+}
+
+/** Tin chào kèm nút do Gateway gửi (content_attributes.opc_welcome). Thuần. */
+export function isWelcomeMessage(p: Record<string, unknown>): boolean {
+  return obj(p.content_attributes).opc_welcome === true;
 }

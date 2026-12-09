@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { signChatwootPayload } from '@opc/adapter-chatwoot';
 import * as fx from '../../../packages/adapters/chatwoot/src/__fixtures__/payloads.ts';
-import { chatwootJobId, PermanentIngestError, processChatwootEvent } from './chatwoot-hook.ts';
+import { chatwootJobId, PermanentIngestError, processChatwootEvent, welcomeTarget } from './chatwoot-hook.ts';
 import { createCrmClient } from './crm-client.ts';
 import { Ledger, type LedgerRedis } from './ledger.ts';
 import { buildServer } from './server.ts';
@@ -54,6 +54,19 @@ describe('POST /hooks/chatwoot', () => {
     const r = await app.inject({ method: 'POST', url: '/hooks/chatwoot', ...signed(fx.conversationCreated) });
     expect(r.json()).toEqual({ ok: true, ignored: 'conversation_created' });
     expect(enqueue).not.toHaveBeenCalled();
+  });
+
+  it('Lô 10b: khách mở khung chat chưa có hội thoại → xếp hàng tin chào; đang có hội thoại mở → bỏ qua', async () => {
+    const { app, enqueue } = server();
+    const r = await app.inject({ method: 'POST', url: '/hooks/chatwoot', ...signed(fx.webWidgetTriggered) });
+    expect(r.json()).toEqual({ ok: true, queued: 'cww_1_77_0' });
+    const busy = { ...fx.webWidgetTriggered, current_conversation: { id: 5, status: 'open' } };
+    expect((await app.inject({ method: 'POST', url: '/hooks/chatwoot', ...signed(busy) })).json()).toEqual({ ok: true, ignored: 'webwidget_triggered' });
+    expect(enqueue).toHaveBeenCalledTimes(1);
+    // Hội thoại cũ đã xong → cuộc chat mới, mã theo hội thoại cũ
+    expect(chatwootJobId({ ...fx.webWidgetTriggered, current_conversation: { id: 5, status: 'resolved' } })).toBe('cww_1_77_5');
+    expect(welcomeTarget(fx.webWidgetTriggered)).toEqual({ accountId: '1', inboxId: '3', contactId: '9', contactInboxId: '77', sourceId: 'nguon-widget-1', previousConversationId: null });
+    expect(welcomeTarget({ ...fx.webWidgetTriggered, source_id: '' })).toBeNull();
   });
 
   it('chưa cấu hình secret → 503', async () => {
@@ -110,6 +123,15 @@ describe('worker processChatwootEvent', () => {
     const forwardToAgent = vi.fn(async () => {});
     await processChatwootEvent(fx.webIncomingText, { ingest: vi.fn(async () => ({ status: 'created', messageId: 'crm-1' })), updateStatus: vi.fn(), forwardToAgent, now });
     expect(forwardToAgent).not.toHaveBeenCalled();
+  });
+
+  it('Lô 10b: webwidget_triggered → gọi sendWelcome, không ingest; chưa cấu hình → bỏ qua', async () => {
+    const ingest = vi.fn();
+    const sendWelcome = vi.fn(async () => ({ result: 'welcome', detail: '41' }));
+    expect(await processChatwootEvent(fx.webWidgetTriggered, { ingest, updateStatus: vi.fn(), sendWelcome, now })).toEqual({ result: 'welcome', detail: '41' });
+    expect(sendWelcome).toHaveBeenCalledWith(expect.objectContaining({ contactId: '9', inboxId: '3' }));
+    expect(ingest).not.toHaveBeenCalled();
+    expect((await processChatwootEvent(fx.webWidgetTriggered, { ingest, updateStatus: vi.fn(), now })).result).toBe('skipped');
   });
 
   it('ghi chú nội bộ → bỏ, không gọi CRM', async () => {

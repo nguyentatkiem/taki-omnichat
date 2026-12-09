@@ -95,6 +95,32 @@ export class ChatwootClient {
     });
   }
 
+  /**
+   * Lô 10b: mở hội thoại cho khách vừa mở khung chat (chưa có hội thoại) rồi gửi tin chào kèm nút (input_select).
+   * Hội thoại mở bằng token quản trị; tin gửi bằng token "automation" (bot TAKI Academy). Trả id hội thoại + id tin.
+   */
+  async sendWelcome(input: { inboxId: number | string; contactId: number | string; sourceId: string; text: string; items: Array<{ title: string; value: string }>; opcKey: string }): Promise<{ conversationId: number; messageId: number }> {
+    const conv = await this.call<{ id: number }>('/conversations', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ inbox_id: Number(input.inboxId), contact_id: Number(input.contactId), source_id: input.sourceId, status: 'open' }),
+    });
+    const msg = await this.call<CreatedMessage>(`/conversations/${conv.id}/messages`, {
+      method: 'POST',
+      sending: true,
+      token: this.senderToken('automation'),
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        content: input.text,
+        message_type: 'outgoing',
+        private: false,
+        content_type: 'input_select',
+        content_attributes: { items: input.items, opc_key: input.opcKey, opc_welcome: true },
+      }),
+    });
+    return { conversationId: conv.id, messageId: Number((msg as { id?: unknown }).id) };
+  }
+
   /** Hội thoại sắp theo hoạt động gần nhất (job bù tin). */
   async listConversations(page = 1): Promise<ChatwootConversationSummary[]> {
     const body = await this.call<{ data?: { payload?: ChatwootConversationSummary[] } }>(`/conversations?status=all&sort_by=last_activity_at_desc&page=${page}`);

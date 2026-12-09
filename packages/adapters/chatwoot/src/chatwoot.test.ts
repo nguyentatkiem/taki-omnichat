@@ -160,6 +160,26 @@ describe('adapter gửi tin', () => {
     expect(new ChatwootClient({ baseUrl: 'x', accountId: 1, apiToken: 'admin' }).senderToken('ai')).toBe('admin');
   });
 
+  it('Lô 10b: tin chào — mở hội thoại bằng token quản trị, gửi nút bằng bot, đánh dấu opc_welcome; webhook của nó bị bỏ', async () => {
+    const fetchMock = vi.fn(async (url: string) => new Response(JSON.stringify({ id: String(url).endsWith('/conversations') ? 41 : 900 }), { status: 200 }));
+    const client = new ChatwootClient({ baseUrl: 'http://cw.test', accountId: 2, apiToken: 'admin', senderTokens: { human: 'staff-bot' }, fetch: fetchMock as unknown as typeof fetch });
+    const items = [{ title: 'Xem học phí', value: 'hoc_phi' }];
+    expect(await client.sendWelcome({ inboxId: '1', contactId: '9', sourceId: 'src', text: 'Chào', items, opcKey: 'welcome-77-0' })).toEqual({ conversationId: 41, messageId: 900 });
+    const [c1, c2] = fetchMock.mock.calls as unknown as Array<[string, RequestInit]>;
+    expect(c1![0]).toBe('http://cw.test/api/v1/accounts/2/conversations');
+    expect((c1![1].headers as Record<string, string>).api_access_token).toBe('admin');
+    expect(JSON.parse(String(c1![1].body))).toEqual({ inbox_id: 1, contact_id: 9, source_id: 'src', status: 'open' });
+    expect(c2![0]).toBe('http://cw.test/api/v1/accounts/2/conversations/41/messages');
+    expect((c2![1].headers as Record<string, string>).api_access_token).toBe('staff-bot');
+    expect(JSON.parse(String(c2![1].body))).toMatchObject({ content_type: 'input_select', content_attributes: { items, opc_key: 'welcome-77-0', opc_welcome: true } });
+    const welcome = { ...fx.webOutgoingFromBot, content_type: 'input_select', content_attributes: { items, opc_welcome: true } };
+    expect(normalizeChatwootEvent(welcome, NOW)).toEqual({ kind: 'skip', reason: 'tin chào' });
+    expect(normalizeChatwootEvent({ ...welcome, event: 'message_updated', status: 'read' }, NOW)).toEqual({ kind: 'skip', reason: 'tin chào' });
+    // Khách bấm nút trên tin chào → vẫn thành tin khách
+    const clicked = normalizeChatwootEvent({ ...welcome, event: 'message_updated', content_attributes: { ...welcome.content_attributes, submitted_values: [{ title: 'Xem học phí', value: 'hoc_phi' }] } }, NOW);
+    expect(clicked.kind === 'message' && clicked.message.text).toBe('Xem học phí');
+  });
+
   it('422 (vd quá 24h) → permanent; 503 → retryable', async () => {
     const a = setup({ status: 422, body: { error: 'outside window' } });
     await expect(a.adapter.send({ id: 'ca-1', orgId: 'o', type: 'messenger', config: {} }, a.req)).rejects.toMatchObject({ kind: 'permanent', status: 422 });

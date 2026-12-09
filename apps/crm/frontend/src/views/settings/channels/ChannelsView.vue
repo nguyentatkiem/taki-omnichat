@@ -120,7 +120,11 @@
               </div>
               <div class="wpv-body">
                 <div class="wpv-msg">{{ widget.widget!.welcomeTitle || 'Chào anh chị 👋' }}<template v-if="widget.widget!.welcomeTagline"> {{ widget.widget!.welcomeTagline }}</template></div>
-                <div class="wpv-ai"><span class="wpv-ai-tag">✦ Trợ lý AI</span>Tin AI trả lời hiện ở đây, mang tên tài khoản gửi trong Chatwoot.</div>
+                <div v-if="widget.welcome?.enabled" class="wpv-msg">
+                  {{ widget.welcome.text }}
+                  <span class="wpv-btns"><span v-for="b in widget.welcome.buttons" :key="b" class="wpv-btn">{{ b }}</span></span>
+                </div>
+                <div class="wpv-ai"><span class="wpv-ai-tag">✦ Trợ lý AI</span>Tin AI tự gửi mang tên "✦ Trợ lý AI"; tin nhân viên mang tên "TAKI Academy".</div>
               </div>
               <div class="wpv-input"><span>Nhập tin nhắn…</span><i aria-hidden="true">➤</i></div>
             </div>
@@ -135,6 +139,16 @@
               </li>
             </ul>
             <p class="hint">Đổi màu, lời chào trong hộp thư chat web rồi bấm Đồng bộ kênh.</p>
+            <div v-if="widget.welcome" class="welcome-row">
+              <button
+                type="button" role="switch" class="tg" :aria-checked="widget.welcome.enabled" :disabled="savingWelcome"
+                aria-labelledby="welcome-lbl" @click="toggleWelcome(widget)"
+              ><span aria-hidden="true"></span></button>
+              <div>
+                <b id="welcome-lbl">Tin chào kèm 3 nút gợi ý</b>
+                <p class="hint">Khách mở khung chat lần đầu sẽ thấy câu chào và nút {{ widget.welcome.buttons.join(' · ') }}. Bấm "Nói chuyện với tư vấn viên" thì hội thoại sang tab Cần người.</p>
+              </div>
+            </div>
           </div>
         </div>
       </section>
@@ -187,6 +201,7 @@ interface Account {
   id: string; type: string; label: string; displayName: string | null; status: string; autonomyLevel: number;
   source: 'chatwoot' | 'other'; inboxId: number | null; reauthorizationRequired: boolean; missingInChatwoot: boolean;
   syncedAt: string | null; conversationCount: number; autoIntents?: number; lastMessageAt: string | null; widget: Widget | null;
+  welcome?: { enabled: boolean; text: string; buttons: string[] } | null;
 }
 interface ChannelsData {
   health: { gateway: 'up' | 'down'; chatwoot: 'ok' | 'down' | 'off' | 'unknown' };
@@ -323,6 +338,22 @@ async function sync() {
   }
 }
 
+const savingWelcome = ref(false);
+async function toggleWelcome(acc: Account) {
+  if (!acc.welcome) return;
+  const enabled = !acc.welcome.enabled;
+  savingWelcome.value = true;
+  try {
+    const { data: r } = await api.patch<{ welcome: Account['welcome'] }>(`/channels/${acc.id}/welcome`, { enabled });
+    acc.welcome = r.welcome;
+    toast.push(enabled ? 'Đã bật tin chào kèm nút' : 'Đã tắt tin chào kèm nút', 'success', 2500);
+  } catch (err) {
+    toast.push(errMsg(err, 'Không lưu được'), 'error', 4000);
+  } finally {
+    savingWelcome.value = false;
+  }
+}
+
 async function copy(text: string) {
   try {
     await navigator.clipboard.writeText(text);
@@ -423,6 +454,17 @@ a.card-ai:hover { text-decoration: underline; }
 .wpv-min { font-weight: 700; opacity: .9; }
 .wpv-body { padding: 12px; display: flex; flex-direction: column; gap: 8px; }
 .wpv-msg, .wpv-ai { background: var(--omni-surface-2); border-radius: 14px; padding: 9px 12px; font-size: 13px; color: var(--omni-text); max-width: 92%; }
+.wpv-btns { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+.wpv-btn { border: 1px solid var(--wpv); color: var(--wpv); background: var(--omni-surface); border-radius: 999px; padding: 4px 12px; font-size: 12.5px; align-self: flex-start; }
+.welcome-row { display: flex; gap: 12px; align-items: flex-start; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--omni-border); }
+.welcome-row b { font-size: 13.5px; color: var(--omni-text); }
+.welcome-row .hint { margin: 2px 0 0; }
+.tg { flex: none; width: 38px; height: 22px; border-radius: 999px; border: 0; background: var(--omni-border); position: relative; cursor: pointer; padding: 0; margin-top: 1px; }
+.tg span { position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: transform .15s; box-shadow: 0 1px 2px rgba(0, 0, 0, .2); }
+.tg[aria-checked="true"] { background: var(--omni-primary); }
+.tg[aria-checked="true"] span { transform: translateX(16px); }
+.tg:disabled { opacity: .6; cursor: default; }
+.tg:focus-visible { outline: 2px solid var(--omni-primary); outline-offset: 2px; }
 .wpv-ai-tag { display: block; color: var(--omni-ai, #7c3aed); font-weight: 600; font-size: 12px; margin-bottom: 2px; }
 .wpv-input { margin: 0 12px 12px; border: 1px solid var(--omni-border); border-radius: 12px; padding: 8px 8px 8px 12px; display: flex; align-items: center; justify-content: space-between; font-size: 13px; color: var(--omni-text-3); }
 .wpv-input i { font-style: normal; width: 30px; height: 30px; border-radius: 9px; background: var(--wpv); color: #fff; display: flex; align-items: center; justify-content: center; font-size: 13px; }

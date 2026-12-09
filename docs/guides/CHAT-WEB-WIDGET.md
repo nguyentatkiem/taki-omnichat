@@ -26,7 +26,7 @@ Sau đó vào OmniChat → Cài đặt → Kênh kết nối → **Đồng bộ 
 | Ở B8 | Hiện trạng | Muốn có thì làm gì |
 |---|---|---|
 | Tin AI mang nhãn "✦ Trợ lý AI" | **Xong (Lô 10).** Gateway gửi tin bằng token Agent Bot theo nguồn: tin AI tự gửi hiện "✦ Trợ lý AI", tin nhân viên (kể cả nháp AI nhân viên bấm Gửi) hiện "TAKI Academy". Khách không thấy tên cá nhân của tài khoản quản trị. Biến `CHATWOOT_AI_BOT_TOKEN`, `CHATWOOT_STAFF_BOT_TOKEN` trong `apps/gateway/.env`. | Thiếu `CHATWOOT_STAFF_BOT_TOKEN` thì khách thấy tên tài khoản quản trị: Gateway cảnh báo lúc khởi động. |
-| 3 nút gợi ý "Xem học phí / Lịch khai giảng / Nói chuyện với tư vấn viên" | **Nửa xong (Lô 10).** Đã thử trên widget thật: tin `input_select` hiện đúng 3 nút; khách bấm thì OmniChat nhận chữ trên nút như một tin khách và AI soạn nháp. CHƯA có chỗ tự gửi tin chào kèm nút. | Sếp duyệt câu chào + chữ trên 3 nút, rồi làm: tin chào kèm nút gửi khi khách mở cuộc chat mới (bật/tắt trong Kênh kết nối). |
+| 3 nút gợi ý "Xem học phí / Lịch khai giảng / Nói chuyện với tư vấn viên" | **Xong (Lô 10b, Sếp duyệt chữ 09/12/2026).** Khách mở khung chat lần đầu (hoặc hội thoại cũ đã xong) → Gateway nhận sự kiện `webwidget_triggered`, hỏi ZL CRM, mở hội thoại và gửi tin chào "Chào anh chị 👋 TAKI có thể giúp gì ạ?" kèm 3 nút, tên người gửi "TAKI Academy". Bấm nút → OmniChat nhận chữ trên nút như tin khách. "Nói chuyện với tư vấn viên" → chuyển người ngay (tab Cần người), không gọi model. Tin chào KHÔNG lưu vào OmniChat: hội thoại chỉ hiện khi khách nhắn hoặc bấm nút. Bật/tắt: Kênh kết nối → thẻ Chat web → "Tin chào kèm 3 nút gợi ý" (mặc định bật). | Webhook Chatwoot phải tick thêm sự kiện `webwidget_triggered`. Sửa chữ trên nút: sửa `apps/crm/backend/src/modules/channels/welcome.ts`, cần Sếp duyệt lại. |
 | Chân khung "Cuộc trò chuyện có trợ lý AI hỗ trợ" | Chân khung do Chatwoot hiển thị | Bản Chatwoot tự cài: đổi thương hiệu ở Super Admin → Installation config (`BRAND_NAME`, `WIDGET_BRAND_URL`). Cân nhắc giấy phép Chatwoot trước khi bỏ dòng thương hiệu gốc. |
 
 ## 3. Điều kiện trước khi dán mã lên taki.vn
@@ -58,3 +58,5 @@ Lỗi tìm ra khi chạy thật và đã sửa trong Lô 10:
 3. Khách thấy tên cá nhân của tài khoản quản trị trên mọi tin gửi đi → nay gửi bằng Agent Bot "TAKI Academy" / "✦ Trợ lý AI".
 4. Nhân viên bấm Gửi nguyên văn nháp AI cũng bị tính là "trả lời tay" → AI im 30 phút, khách nhắn tiếp không có nháp. Nay tin gửi nguyên văn được gắn với lượt AI.
 5. Khách bấm nút gợi ý bị mất: sự kiện trùng mã chống trùng với sự kiện "đã xem". Nay có mã riêng và thành tin khách.
+
+Giới hạn còn lại: màn hình đầu của widget Chatwoot hiện nút "Tiếp tục hội thoại"; khách bấm nút đó mới thấy tin chào kèm nút (do giao diện Chatwoot, chưa đổi được từ phía OmniChat).

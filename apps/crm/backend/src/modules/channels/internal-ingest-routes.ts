@@ -3,6 +3,7 @@
  *
  *   POST /api/internal/channels/ingest          body: IngestMessage → { status, messageId, conversationId }
  *   POST /api/internal/channels/message-status  body: { externalAccountId, externalMessageId, status, error? }
+ *   POST /api/internal/channels/welcome         body: { externalAccountId } → tin chào kèm nút (Lô 10b)
  *
  * CHỈ cho Channel Gateway cùng máy — cùng 3 lớp bảo vệ với route gửi Zalo GĐ1:
  * token nội bộ (OPC_INTERNAL_TOKEN) · chỉ loopback · từ chối request đi qua proxy.
@@ -14,6 +15,7 @@ import type { Server } from 'socket.io';
 import { logger } from '../../shared/utils/logger.js';
 import { IngestError, ingestMessage, updateMessageStatus, validateIngest, validateStatus } from './channel-ingest.js';
 import { isDirectLoopback, tokenMatches } from './internal-send-routes.js';
+import { welcomeFor } from './welcome.js';
 
 function guard(request: FastifyRequest, reply: FastifyReply): boolean {
   const token = process.env.OPC_INTERNAL_TOKEN ?? '';
@@ -44,6 +46,17 @@ export async function channelIngestRoutes(app: FastifyInstance): Promise<void> {
       return await ingestMessage(parsed.value, { emit });
     } catch (err) {
       return fail(reply, err, 'lưu tin');
+    }
+  });
+
+  app.post('/api/internal/channels/welcome', async (request, reply) => {
+    if (!guard(request, reply)) return reply;
+    const ext = (request.body as { externalAccountId?: unknown } | null)?.externalAccountId;
+    if (typeof ext !== 'string' || !ext || ext.length > 200) return reply.status(400).send({ error: 'Thiếu externalAccountId' });
+    try {
+      return await welcomeFor(ext);
+    } catch (err) {
+      return fail(reply, err, 'đọc tin chào');
     }
   });
 

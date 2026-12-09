@@ -11,7 +11,7 @@ import { Queue, UnrecoverableError, Worker } from 'bullmq';
 import { Redis } from 'ioredis';
 import { QUEUES, type ChannelAdapter, type ChannelType } from '@opc/channel-sdk';
 import { createZaloPersonalAdapter } from '@opc/adapter-zalo-personal';
-import { CHATWOOT_CHANNELS, ChatwootClient, createChatwootAdapter, toSafeInbox, type SafeInbox } from '@opc/adapter-chatwoot';
+import { CHATWOOT_CHANNELS, ChatwootClient, chatwootAccountKey, createChatwootAdapter, toSafeInbox, type SafeInbox } from '@opc/adapter-chatwoot';
 import { PermanentIngestError, processChatwootEvent } from './chatwoot-hook.ts';
 import { createCrmClient } from './crm-client.ts';
 import { ContractViolation, processInbound } from './inbound.ts';
@@ -101,6 +101,21 @@ if (chatwootOn) {
         return await processChatwootEvent(job.data, {
           ...crm,
           ...(agentQueue ? { forwardToAgent: async (m, jobId) => { await agentQueue.add('message', m, { jobId }); } } : {}),
+          // Lô 10b: tin chào kèm nút. Hỏi ZL CRM (công tắc + nội dung ở Kênh kết nối); lỗi Chatwoot → bỏ, không thử lại
+          // (thử lại có thể mở hai hội thoại; thiếu một tin chào thì vô hại).
+          sendWelcome: async (w) => {
+            const cfg = await crm.welcome(chatwootAccountKey(w.accountId, w.inboxId));
+            if (!cfg.send) return { result: 'skipped', detail: cfg.reason ?? 'tin chào tắt' };
+            try {
+              const r = await client.sendWelcome({
+                inboxId: w.inboxId, contactId: w.contactId, sourceId: w.sourceId, text: cfg.text, items: cfg.items,
+                opcKey: `welcome-${w.contactInboxId}-${w.previousConversationId ?? 0}`,
+              });
+              return { result: 'welcome', detail: String(r.conversationId) };
+            } catch (err) {
+              throw new PermanentIngestError(`không gửi được tin chào: ${(err as Error).message}`);
+            }
+          },
         });
       } catch (err) {
         if (err instanceof PermanentIngestError) throw new UnrecoverableError(err.message);
