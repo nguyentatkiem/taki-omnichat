@@ -15,6 +15,13 @@ const routes = [
     meta: { layout: 'auth' },
   },
   {
+    // Link demo một chạm: tự đăng nhập tài khoản demo rồi vào Chat.
+    path: '/demo',
+    name: 'Demo',
+    component: () => import('@/views/DemoView.vue'),
+    meta: { layout: 'auth' },
+  },
+  {
     path: '/setup',
     name: 'Setup',
     component: () => import('@/views/SetupView.vue'),
@@ -184,7 +191,7 @@ router.beforeEach(async (to, _from, next) => {
   }
 
   // Skip guard for setup and login pages
-  if (to.name === 'Setup' || to.name === 'Login') {
+  if (to.name === 'Setup' || to.name === 'Login' || to.name === 'Demo') {
     return next();
   }
 

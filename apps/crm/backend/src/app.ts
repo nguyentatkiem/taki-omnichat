@@ -39,6 +39,7 @@ import { config } from './config/index.js';
 import { prisma } from './shared/database/prisma-client.js';
 import { logger } from './shared/utils/logger.js';
 import { authRoutes } from './modules/auth/auth-routes.js';
+import { demoLoginRoutes } from './modules/auth/demo-login.js';
 import { ensureBootstrapAdmin } from './modules/auth/ensure-admin.js';
 import { zaloRoutes } from './modules/zalo/zalo-routes.js';
 import { chatRoutes } from './modules/chat/chat-routes.js';
@@ -212,6 +213,7 @@ async function bootstrap() {
   // ── Routes ────────────────────────────────────────────────────────────────
 
   await app.register(authRoutes);
+  await app.register(demoLoginRoutes);
 
   // ── Plugin host ───────────────────────────────────────────────────────────
   // Nạp plugin core (12 module: branding, dashboard, analytics, search,

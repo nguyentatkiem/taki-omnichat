@@ -67,6 +67,23 @@ export const useAuthStore = defineStore('auth', () => {
     persistToken(res.data.token, remember);
   }
 
+  // Đăng nhập demo một chạm (/demo). Backend chỉ bật khi chạy local có DEMO_AUTOLOGIN_PHONE.
+  async function demoAvailable(): Promise<boolean> {
+    try {
+      const res = await api.get('/auth/demo');
+      return !!res.data?.enabled;
+    } catch {
+      return false;
+    }
+  }
+
+  async function demoLogin() {
+    const res = await api.post('/auth/demo', {});
+    token.value = res.data.token;
+    user.value = res.data.user;
+    persistToken(res.data.token, false);
+  }
+
   async function fetchProfile() {
     try {
       const res = await api.get('/profile');
@@ -99,5 +116,5 @@ export const useAuthStore = defineStore('auth', () => {
     }
   }
 
-  return { user, token, needsSetup, isAuthenticated, isOwner, isAdmin, checkSetup, setup, login, fetchProfile, logout, init };
+  return { user, token, needsSetup, isAuthenticated, isOwner, isAdmin, checkSetup, setup, login, demoAvailable, demoLogin, fetchProfile, logout, init };
 });

@@ -1,4 +1,4 @@
-<!-- Đã sửa bởi TAKI Academy — 09/12/2026 — Lô 5: logo đăng nhập TAKI OmniChat (dòng ghi công ZL CRM vẫn ở trang Báo cáo + NOTICE). -->
+<!-- Đã sửa bởi TAKI Academy — 09/12/2026 — nút Vào thử demo (chỉ hiện khi backend bật). Lô 5: logo đăng nhập TAKI OmniChat (dòng ghi công ZL CRM vẫn ở trang Báo cáo + NOTICE). -->
 <template>
   <v-card class="pa-8" style="backdrop-filter: blur(20px);" elevation="0">
     <div class="text-center mb-8">
@@ -39,6 +39,14 @@
       </v-btn>
     </v-form>
 
+    <template v-if="demoOn">
+      <div class="login-or"><span>hoặc</span></div>
+      <v-btn variant="tonal" color="primary" block size="large" rounded="xl" :loading="demoLoading" @click="handleDemo">
+        <v-icon start>mdi-play-circle-outline</v-icon>
+        Vào thử bằng tài khoản demo
+      </v-btn>
+    </template>
+
     <v-alert v-if="error" type="error" class="mt-4" density="compact" closable variant="tonal">
       {{ error }}
     </v-alert>
@@ -55,15 +63,31 @@ const password = ref('');
 const remember = ref(true);
 const loading = ref(false);
 const error = ref('');
+const demoOn = ref(false);
+const demoLoading = ref(false);
 const router = useRouter();
 const authStore = useAuthStore();
 
 onMounted(async () => {
   try {
     const needs = await authStore.checkSetup();
-    if (needs) router.replace('/setup');
+    if (needs) return router.replace('/setup');
   } catch {}
+  demoOn.value = await authStore.demoAvailable();
 });
+
+async function handleDemo() {
+  demoLoading.value = true;
+  error.value = '';
+  try {
+    await authStore.demoLogin();
+    router.push('/');
+  } catch {
+    error.value = 'Chưa vào được tài khoản demo';
+  } finally {
+    demoLoading.value = false;
+  }
+}
 
 async function handleLogin() {
   loading.value = true;
@@ -81,5 +105,7 @@ async function handleLogin() {
 
 <style scoped>
 .login-brand { font-size: 24px; font-weight: 700; margin: 14px 0 2px; letter-spacing: -0.01em; }
+.login-or { display: flex; align-items: center; gap: 10px; margin: 18px 0 12px; font-size: 12px; opacity: .6; }
+.login-or::before, .login-or::after { content: ''; flex: 1; border-top: 1px solid currentColor; opacity: .3; }
 .login-tag { font-size: 13px; opacity: .7; margin: 0; }
 </style>
