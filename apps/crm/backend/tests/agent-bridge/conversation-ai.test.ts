@@ -97,7 +97,7 @@ describe('aiStateOf — trạng thái AI trên từng dòng', () => {
 
 // ── DB giả ──
 
-interface World { conv: any[]; handoffs: any[]; drafts: any[]; runs: any[]; settings: any | null; users: any[]; access: any[] }
+interface World { conv: any[]; handoffs: any[]; drafts: any[]; runs: any[]; settings: any | null; users: any[]; access: any[]; feedback: any[] }
 let w: World;
 const idIn = (where: any): string[] | null => {
   // Tìm điều kiện id trong cây AND (conversationScope + { id }).
@@ -127,6 +127,7 @@ function world(over: Partial<World> = {}) {
     handoffs: [{ id: H1, orgId: ORG, conversationId: C2, reason: 'negative_sentiment', summary: '- Khách bực vì giao chậm', slaDueAt: ago(-10), acceptedAt: null, resolvedAt: null, toUserId: 'u-sale', agentRunId: null, createdAt: ago(5) }],
     drafts: [],
     runs: [],
+    feedback: [],
     settings: { enabled: true, shadowMode: false },
     users: [{ id: 'u-sale', orgId: ORG, fullName: 'Chị Lan' }, { id: 'u-admin', orgId: ORG, fullName: 'Anh Kiểm' }],
     access: [{ userId: 'u-sale', zaloAccountId: 'za-2' }],
@@ -162,6 +163,7 @@ function world(over: Partial<World> = {}) {
     },
     autoReplyDraft: { findMany: async ({ where }: any) => w.drafts.filter((d) => where.conversationId.in.includes(d.conversationId) && d.state === 'pending' && d.provider === 'omnichat') },
     agentRun: { findFirst: async ({ where }: any) => w.runs.find((r) => r.id === where.id && r.orgId === where.orgId) ?? null },
+    aiFeedback: { create: async ({ data }: any) => { w.feedback.push(data); return data; } },
     user: { findFirst: async ({ where }: any) => w.users.find((u) => u.id === where.id) ?? null },
     $transaction: async (ops: any[]) => Promise.all(ops),
   });
@@ -322,6 +324,10 @@ describe('ngăn "Vì sao AI trả lời vậy"', () => {
     expect(await flagAgentRun(RUN, 'x'.repeat(1200), ADMIN)).toEqual({ runId: RUN, flagged: true });
     expect(activity[0]).toMatchObject({ action: 'ai_reply_flagged', entityId: C1, details: { runId: RUN, intent: 'hoi_gia' } });
     expect(activity[0].details.note).toHaveLength(1000);
+    // Lô 6: "Báo sai" cũng vào vòng học
+    expect(w.feedback).toHaveLength(1);
+    expect(w.feedback[0]).toMatchObject({ kind: 'flagged', runId: RUN, conversationId: C1, userId: ADMIN.id, orgId: ORG });
+    expect(w.feedback[0].note).toHaveLength(1000);
   });
 });
 

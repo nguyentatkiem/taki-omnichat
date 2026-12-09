@@ -19,6 +19,7 @@ import { randomUUID } from 'node:crypto';
 import type { Server } from 'socket.io';
 import { applyContactAggregateFromMessage, applyFriendAggregate } from '../contacts/contact-aggregate.js';
 import { aiRowStates, handlingFilter, rowInputOf } from '../agent-bridge/conversation-ai.js';
+import { linkSentToDraft } from '../agent-bridge/ai-feedback.js';
 
 type QueryParams = Record<string, string>;
 
@@ -840,10 +841,13 @@ export async function chatRoutes(app: FastifyInstance) {
       // Quyền gửi đã kiểm ở requireZaloAccess('chat') theo ChannelAccountAccess.
       try {
         const io = (app as any).io as Server | undefined;
-        return await sendToChannel(
+        const sentMsg = await sendToChannel(
           { conversationId: id, orgId: user.orgId, userId: user.id, content },
           { emit: (orgId, event, payload) => io?.to(`org:${orgId}`).emit(event, payload) },
         );
+        // Lô 6: tin này có phải từ nháp AI không → ghi mức sửa vào vòng học.
+        await linkSentToDraft({ orgId: user.orgId, conversationId: id, userId: user.id, content, messageId: (sentMsg as { id?: string } | undefined)?.id ?? null });
+        return sentMsg;
       } catch (err) {
         if (err instanceof ChannelSendRejected) return reply.status(err.status).send({ error: err.message, code: err.code });
         logger.error('[chat] gửi tin kênh mới lỗi:', err);
@@ -970,6 +974,9 @@ export async function chatRoutes(app: FastifyInstance) {
           ownerUserId: conversation.zaloAccount.ownerUserId,
         },
       });
+
+      // Lô 6: tin này có phải từ nháp AI không → ghi mức sửa vào vòng học.
+      await linkSentToDraft({ orgId: user.orgId, conversationId: id, userId: user.id, content, messageId: message.id });
 
       return safeMessage;
     } catch (err) {

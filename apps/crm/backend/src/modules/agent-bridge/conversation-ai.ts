@@ -13,6 +13,7 @@
  *   ai    = còn lại — gồm hội thoại cũ (handled_by rỗng) và hội thoại "Xong" mà khách vừa nhắn lại.
  * Lượt chạy bóng không bao giờ hiện ở đây (không hiện, không gửi — quyết định GĐ3).
  */
+import { recordFlag } from './ai-feedback.js';
 import type { Prisma } from '@prisma/client';
 import { prisma } from '../../shared/database/prisma-client.js';
 import { logActivity } from '../activity/activity-logger.js';
@@ -467,5 +468,7 @@ export async function flagAgentRun(id: string, note: string, user: StaffUser, de
     entityType: 'conversation', entityId: run.conversationId,
     details: { runId: run.id, intent: run.intent, status: run.status, note: note.slice(0, 1000) },
   });
+  // Lô 6: "Báo sai" vào vòng học (trước chỉ nằm trong nhật ký hoạt động).
+  await recordFlag({ orgId: user.orgId, runId: run.id, conversationId: run.conversationId, userId: user.id, note, draftText: run.draftText }, { db });
   return { runId: run.id, flagged: true };
 }

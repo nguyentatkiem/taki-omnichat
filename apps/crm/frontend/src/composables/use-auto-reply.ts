@@ -104,12 +104,13 @@ export function useAutoReply(conversationId: () => string | null) {
     return current.content;
   }
 
-  async function dismiss() {
+  /** Lô 6: reason (tuỳ chọn) — wrong_info | wrong_tone | no_reply_needed | other → vòng học. */
+  async function dismiss(reason?: 'wrong_info' | 'wrong_tone' | 'no_reply_needed' | 'other') {
     const current = draft.value;
     draft.value = null;
     if (!current) return;
     try {
-      await api.post(`/auto-reply/drafts/${current.id}/dismiss`);
+      await api.post(`/auto-reply/drafts/${current.id}/dismiss`, reason ? { reason } : {});
     } catch {
       /* im lặng */
     }

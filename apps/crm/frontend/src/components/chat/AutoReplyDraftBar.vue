@@ -1,4 +1,4 @@
-<!-- Đã sửa bởi TAKI Academy — 08/12/2026 — GĐ3 bước 10: nháp của bộ AI mới (provider omnichat) có giao diện riêng — độ tự tin, nguồn, Gửi / Sửa / Bỏ, phím tắt, "Vì sao?" (ảnh B1). Nháp kiểu cũ giữ nguyên. -->
+<!-- Đã sửa bởi TAKI Academy — 09/12/2026 — Lô 6: bấm Bỏ hỏi lý do (vòng học). 08/12/2026 — GĐ3 bước 10: nháp của bộ AI mới (provider omnichat) có giao diện riêng — độ tự tin, nguồn, Gửi / Sửa / Bỏ, phím tắt, "Vì sao?" (ảnh B1). Nháp kiểu cũ giữ nguyên. -->
 <!--
   AutoReplyDraftBar.vue — thanh nháp trả lời tự động, nằm ngay trên ô soạn tin.
 
@@ -29,12 +29,26 @@
 
     <div v-if="run?.deliveryReasons?.length" class="ai-reason">Để nháp vì: {{ run.deliveryReasons.join(', ') }}</div>
 
-    <div class="ai-actions">
+    <!-- Lô 6: bấm Bỏ → hỏi vì sao (một chạm) để AI học. Phím tắt Bỏ vẫn bỏ ngay, không hỏi. -->
+    <div v-if="askReason" class="ai-actions ai-reasons" role="group" aria-label="Vì sao bỏ nháp này">
+      <span class="ai-reasons-q">Vì sao bỏ?</span>
+      <button
+        v-for="r in REASONS"
+        :key="r.key"
+        type="button"
+        class="ai-reason-chip"
+        @click="onDismissWith(r.key)"
+      >{{ r.label }}</button>
+      <span class="ar-spacer" />
+      <button type="button" class="ai-why" @click="askReason = false">Quay lại</button>
+    </div>
+
+    <div v-else class="ai-actions">
       <button type="button" class="ai-send" :disabled="busy || sending" @click="onSend">
         Gửi <kbd>{{ keys.send }}</kbd>
       </button>
       <button type="button" class="ai-edit" :disabled="busy" :title="`Sửa (${keys.edit})`" @click="onUse">Sửa</button>
-      <button type="button" class="ai-drop" :disabled="busy" :title="`Bỏ (${keys.drop})`" @click="onDismiss">Bỏ</button>
+      <button type="button" class="ai-drop" :disabled="busy" :title="`Bỏ (${keys.drop})`" @click="askReason = true">Bỏ</button>
       <span class="ar-spacer" />
       <span v-if="sources.length" class="ai-src" :title="sources.join(', ')">Dựa trên: {{ sources.join(', ') }}</span>
       <span v-else class="ar-note">Chỉ gửi khi bạn bấm Gửi</span>
@@ -137,7 +151,22 @@ async function onSend() {
   }
 }
 
-function onDismiss() { void dismiss(); }
+function onDismiss() { askReason.value = false; void dismiss(); }
+
+/* Lô 6: lý do bỏ nháp → vòng học (bảng ai_feedback). */
+type DismissReason = 'wrong_info' | 'wrong_tone' | 'no_reply_needed' | 'other';
+const REASONS: Array<{ key: DismissReason; label: string }> = [
+  { key: 'wrong_info', label: 'Sai thông tin' },
+  { key: 'wrong_tone', label: 'Sai giọng' },
+  { key: 'no_reply_needed', label: 'Không cần trả lời' },
+  { key: 'other', label: 'Khác' },
+];
+const askReason = ref(false);
+watch(() => draft.value?.id, () => { askReason.value = false; });
+function onDismissWith(reason: DismissReason) {
+  askReason.value = false;
+  void dismiss(reason);
+}
 function onRegenerate() { void regenerate(); }
 
 /** Phím tắt: chỉ khi có nháp AI, ô soạn tin trống, và không đang gõ trong ô nhập khác (ghi chú, tìm kiếm…). */
@@ -189,6 +218,16 @@ html[data-theme="dark"] .ai-bar { box-shadow: 0 0 24px rgba(124, 58, 237, 0.28),
 .ai-src { font-size: 12px; color: var(--omni-ai-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; max-width: 55%; }
 .ai-reason { margin-top: 6px; font-size: 11.5px; color: var(--omni-text-2); }
 .ai-actions { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
+.ai-reasons { flex-wrap: wrap; gap: 6px; }
+.ai-reasons-q { font-size: 12.5px; font-weight: 600; color: var(--omni-text); margin-right: 2px; }
+.ai-reason-chip {
+  height: 30px; padding: 0 12px;
+  border: 1px solid var(--omni-border); border-radius: var(--omni-radius-btn);
+  background: var(--omni-surface); color: var(--omni-text);
+  font: inherit; font-size: 12.5px; font-weight: 500; cursor: pointer;
+}
+.ai-reason-chip:hover { background: var(--omni-surface-2); border-color: var(--omni-primary); }
+.ai-reason-chip:focus-visible { outline: 2px solid var(--omni-primary); outline-offset: 2px; }
 .ai-send, .ai-edit, .ai-drop {
   display: inline-flex; align-items: center; gap: 8px;
   height: 36px; padding: 0 16px; border-radius: var(--omni-radius-btn);

@@ -134,6 +134,9 @@
       </section>
     </div>
 
+    <!-- Lô 6: vòng học — chỉ chủ và quản trị (có câu AI soạn và câu nhân viên gửi) -->
+    <AiFeedbackCard v-if="auth.isAdmin" :from="fromFor(rangeDays)" :to="vnToday()" />
+
     <details class="how">
       <summary>Cách tính các số trên</summary>
       <ul>
@@ -141,6 +144,7 @@
         <li><b>AI tự xử lý</b>: AI đã gửi trả lời trong ngày và không có lượt chuyển người. Chạy bóng hay nháp chưa gửi không tính.</li>
         <li><b>Phản hồi đầu</b>: từ tin khách đầu tiên trong ngày tới tin trả lời đầu tiên (trong 24 giờ), lấy trung vị.</li>
         <li><b>Đơn chốt từ chat</b>: đơn nháp (AI hoặc trợ lý AI tạo) được nhân viên bấm xác nhận.</li>
+        <li v-if="auth.isAdmin"><b>Nháp AI</b>: nhân viên bấm Gửi hoặc Sửa trên nháp AI rồi gửi trong 30 phút thì so câu gửi thật với câu AI soạn. Giống hệt (bỏ qua khoảng trắng) là <i>nguyên văn</i>; khác ít hơn một nửa số ký tự là <i>sửa ít</i>; còn lại là <i>viết lại</i>. Tỉ lệ tính trên số nháp đã gửi hoặc bỏ.</li>
       </ul>
     </details>
 
@@ -152,6 +156,8 @@
 import { computed, ref } from 'vue';
 import { Clock, MessagesSquare, ShoppingBag, Sparkles } from 'lucide-vue-next';
 import AttributionBanner from '@/components/AttributionBanner.vue';
+import AiFeedbackCard from '@/components/reports/AiFeedbackCard.vue';
+import { useAuthStore } from '@/stores/auth';
 import { api } from '@/api';
 
 interface DayRow { day: string; total: number; byChannel: Record<string, number>; aiHandled: number; aiRate: number | null }
@@ -168,6 +174,7 @@ interface OmniReport {
 
 const RANGES = [7, 14, 30] as const;
 const rangeDays = ref<number>(7);
+const auth = useAuthStore();
 const r = ref<OmniReport | null>(null);
 const error = ref('');
 const exporting = ref(false);

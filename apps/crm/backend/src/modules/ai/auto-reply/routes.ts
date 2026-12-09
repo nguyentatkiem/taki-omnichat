@@ -7,6 +7,7 @@
  * nội dung vào ô soạn tin và gửi qua route chat sẵn có — người chịu trách nhiệm
  * vẫn là người bấm gửi.
  */
+import { parseDismissReason, recordDismiss } from '../../agent-bridge/ai-feedback.js';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { prisma } from '../../../shared/database/prisma-client.js';
 import { logger } from '../../../shared/utils/logger.js';
@@ -103,7 +104,15 @@ export async function autoReplyRoutes(app: FastifyInstance) {
 
   /** Nhân viên bỏ nháp. */
   app.post('/api/v1/auto-reply/drafts/:id/dismiss', async (request: FastifyRequest, reply: FastifyReply) => {
-    return markDraft(request, reply, 'dismissed');
+    // Lô 6: lý do bỏ (tuỳ chọn) → vòng học. Không gửi lý do vẫn bỏ được như cũ.
+    const parsed = parseDismissReason(request.body);
+    if ('error' in parsed) return reply.status(400).send({ error: parsed.error });
+    const res = await markDraft(request, reply, 'dismissed');
+    if (reply.statusCode < 400) {
+      const { id } = request.params as { id: string };
+      await recordDismiss({ orgId: request.user!.orgId, runId: id, userId: request.user!.id, reason: parsed.reason, note: parsed.note });
+    }
+    return res;
   });
 
   async function markDraft(request: FastifyRequest, reply: FastifyReply, state: 'used' | 'dismissed') {

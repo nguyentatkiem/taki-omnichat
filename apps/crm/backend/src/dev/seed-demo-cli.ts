@@ -345,10 +345,44 @@ async function main() {
           },
         });
       }
+      // Lô 6: phần lớn hội thoại người trả lời có nháp AI trước đó → nhân viên gửi nguyên văn / sửa / viết lại / bỏ.
+      // Tỉ lệ gửi nguyên văn tăng dần theo ngày (minh hoạ vòng học). Câu mẫu chung chung, không nêu số liệu khoá học.
+      let staffText = 'Dạ em chào anh/chị, em hỗ trợ ngay ạ.';
+      if (!byAi && rnd() < 0.75) {
+        const t = 6 - back;
+        const x = rnd();
+        const kind = x < 0.3 + 0.06 * t ? 'verbatim' : x < 0.55 + 0.06 * t ? 'edited' : x < 0.7 + 0.04 * t ? 'rewritten' : 'dismissed';
+        const draft = 'Dạ em chào anh/chị, em gửi lịch khai giảng gần nhất để anh/chị chọn nhé ạ.';
+        const after = kind === 'verbatim' ? draft
+          : kind === 'edited' ? 'Dạ em chào chị, em gửi lịch khai giảng gần nhất để chị chọn nhé ạ.'
+          : kind === 'rewritten' ? 'Chị để lại số điện thoại, bạn tư vấn bên em gọi lại ngay ạ.' : null;
+        const dRunId = randomUUID();
+        const draftAt = new Date(inAt.getTime() + 8000);
+        await prisma.agentRun.create({
+          data: {
+            id: dRunId, orgId, conversationId: conv.id, messageId: inMsg.id, agent: 'sales:abs-sales-agent', intent: 'tu_van', confidence: 0.7,
+            model: 'claude-sonnet-5-5', draftText: draft, finalText: after, status: after ? 'approved' : 'rejected',
+            reviewedBy: staff, reviewedAt: new Date(replyAt.getTime() - 5000), createdAt: draftAt, costUsd: 0.003,
+          },
+        });
+        const editRatio = kind === 'verbatim' ? 0 : kind === 'edited' ? 0.08 : kind === 'rewritten' ? 0.82 : null;
+        await prisma.aiFeedback.create({
+          data: {
+            orgId, runId: dRunId, conversationId: conv.id, kind, editRatio, beforeText: draft, afterText: after, userId: staff, createdAt: replyAt,
+            reason: kind === 'dismissed' ? pick(['wrong_info', 'wrong_info', 'wrong_tone', 'no_reply_needed', 'other'] as const) : null,
+          },
+        });
+        if (rnd() < 0.1) {
+          await prisma.aiFeedback.create({
+            data: { orgId, runId: dRunId, conversationId: conv.id, kind: 'flagged', note: 'AI chưa hỏi khách học online hay tại lớp', beforeText: draft, userId: staff, createdAt: new Date(replyAt.getTime() + 60_000) },
+          });
+        }
+        if (after) staffText = after;
+      }
       await prisma.message.create({
         data: {
           conversationId: conv.id, senderType: 'self', senderName: byAi ? 'Trợ lý AI' : staff === owner.id ? 'Mai Anh' : 'Hùng (CSKH)',
-          content: byAi ? 'Dạ em gửi anh/chị thông tin ạ.' : 'Dạ em chào anh/chị, em hỗ trợ ngay ạ.', contentType: 'text', sentAt: replyAt, channelType: ch,
+          content: byAi ? 'Dạ em gửi anh/chị thông tin ạ.' : staffText, contentType: 'text', sentAt: replyAt, channelType: ch,
           origin: byAi ? 'ai' : 'human', agentRunId: byAi ? runId : null, sentVia: byAi ? 'ai' : 'user', repliedByUserId: byAi ? null : staff,
           externalId: `demo-${randomUUID().slice(0, 12)}`, sendStatus: 'sent',
         },
@@ -371,6 +405,7 @@ async function main() {
     tin: await prisma.message.count({ where: { conversationId: { in: (await prisma.conversation.findMany({ where: { orgId }, select: { id: true } })).map((c) => c.id) } } }),
     luotAi: await prisma.agentRun.count({ where: { orgId } }),
     chuyenNguoi: await prisma.handoff.count({ where: { orgId } }),
+    phanHoiAi: await prisma.aiFeedback.count({ where: { orgId } }),
   };
   console.log('✅ Xong:', JSON.stringify(counts), `· nhân viên phụ: ${hung.fullName}`);
 }

@@ -2704,6 +2704,7 @@ model AgentRun {
   shadow           Boolean  @default(false)
   reviewedAt       DateTime? @map("reviewed_at")
   handoffs         Handoff[]
+  feedback         AiFeedback[]
 
   org          Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
   conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
@@ -2711,6 +2712,36 @@ model AgentRun {
   @@index([conversationId, createdAt])
   @@index([orgId, status, createdAt])
   @@map("agent_runs")
+}
+
+// Lô 6 (09/12/2026) — vòng học: mỗi tín hiệu nhân viên để lại trên một câu AI soạn.
+//   verbatim  — gửi nguyên văn nháp AI
+//   edited    — sửa ít rồi gửi (editRatio ≤ 0.5)
+//   rewritten — gần như viết lại (editRatio > 0.5)
+//   dismissed — bỏ nháp, kèm reason: wrong_info | wrong_tone | no_reply_needed | other
+//   flagged   — bấm "Báo AI trả lời sai", kèm note
+// beforeText = câu AI soạn · afterText = câu nhân viên gửi thật (chỉ có ở verbatim/edited/rewritten).
+// editRatio = khoảng cách sửa ký tự / độ dài câu dài hơn (0 = y nguyên, 1 = khác hoàn toàn).
+model AiFeedback {
+  id             String   @id @default(uuid())
+  orgId          String   @map("org_id")
+  runId          String   @map("run_id")
+  conversationId String   @map("conversation_id")
+  kind           String
+  reason         String?
+  note           String?  @db.Text
+  editRatio      Float?   @map("edit_ratio")
+  beforeText     String?  @map("before_text") @db.Text
+  afterText      String?  @map("after_text") @db.Text
+  messageId      String?  @map("message_id")
+  userId         String?  @map("user_id")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  run AgentRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+
+  @@index([orgId, createdAt])
+  @@index([runId])
+  @@map("ai_feedback")
 }
 
 // Con trỏ của các bộ phát tin lên bus (zalo-relay…): đã phát tới đâu. Mất Redis → đọc tiếp từ đây.

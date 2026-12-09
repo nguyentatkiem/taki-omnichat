@@ -22,6 +22,9 @@ Mục tiêu Sếp chốt: gom chat mọi kênh về một nơi, một não AI, c
 | 4b | `2c8d290` | Điện thoại B7: dùng chung logic bản máy tính, khung chat toàn màn, tấm Hồ sơ khách; tin lúc mất mạng tự gửi lại; PWA mang tên TAKI OmniChat |
 | 4c | `10d538f` | Khung xem trước chat website B8 + `docs/guides/CHAT-WEB-WIDGET.md` |
 | 5a | `810eec5` | Bỏ tên ZaloCRM còn lộ ra người dùng (trang đăng nhập…). Dòng ghi công Apache 2.0 vẫn giữ ở Báo cáo + NOTICE |
+| demo | `6ee6116` | Link demo một chạm `/demo` và nút "Vào thử" (chỉ máy local, tắt ở production) |
+| sửa | `66c9d63` | Hàng lọc kênh có mũi tên + lăn chuột; tab AI không còn khuất chữ |
+| 6 | (commit này) | Vòng học: bảng `ai_feedback`; gắn tin nhân viên gửi với nháp AI (nguyên văn / sửa ít / viết lại, đo mức sửa); bấm Bỏ hỏi lý do (4 nút); "Báo sai" vào vòng học; khối "Nháp AI: nhân viên dùng thế nào" ở Báo cáo (chủ, quản trị) |
 
 ## 3. Kiểm thử lần cuối (09/12/2026)
 
@@ -63,3 +66,4 @@ Ghi chú: 1 test `profile-media` chập chờn khi chạy cả bộ song song (c
 - Backend cổng 3300, frontend cổng 5310, CSDL Docker `omnichat-demo-db` cổng 5610.
 - Nạp lại dữ liệu mẫu (chỉ chạy được trên CSDL có chữ `demo`): `cd apps/crm/backend && npx tsx --env-file=.env src/dev/seed-demo-cli.ts`.
 - Tài khoản demo ở `DEMO-LOCAL.txt` (không commit).
+- Vào thẳng không mật khẩu: http://localhost:5310/demo (cần `DEMO_AUTOLOGIN_PHONE` trong `apps/crm/backend/.env`; chỉ nhận yêu cầu từ chính máy).
