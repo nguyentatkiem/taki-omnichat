@@ -4,6 +4,9 @@
  *   GET  /api/v1/channels                 kênh của tổ chức + sức khoẻ + mã nhúng chat web   (owner/admin)
  *   POST /api/v1/channels/sync-chatwoot   đồng bộ inbox Chatwoot → tài khoản kênh            (owner/admin)
  *   POST /api/v1/channels/webchat         tạo Chat website ngay trong OmniChat (Lô gộp)       (owner/admin)
+ *   GET  /api/v1/channels/meta/config     tắt / giả lập / thật + App ID cho nút Kết nối Facebook (Gộp bước 2)
+ *   POST /api/v1/channels/meta/pages      {userAccessToken} → Trang người đó quản trị + mã chọn
+ *   POST /api/v1/channels/meta/connect    {selectionId, pageId} → nối Trang (Messenger + Instagram liên kết)
  *   PATCH /api/v1/channels/:id/welcome    {enabled} bật/tắt tin chào kèm nút (Chat web, Lô 10b) (owner/admin)
  *
  * Xem channel-settings.ts. Không có route sửa/xoá kênh ở GĐ 2: thêm/xoá inbox làm trong Chatwoot rồi bấm Đồng bộ.
@@ -12,7 +15,7 @@ import type { FastifyInstance } from 'fastify';
 import { logger } from '../../shared/utils/logger.js';
 import { authMiddleware } from '../auth/auth-middleware.js';
 import { requireRole } from '../auth/role-middleware.js';
-import { ChannelSettingsError, createWebChat, listChannels, syncChatwootInboxes } from './channel-settings.js';
+import { ChannelSettingsError, createWebChat, listChannels, metaConfig, metaConnect, metaPages, syncChatwootInboxes } from './channel-settings.js';
 import { logActivity } from '../activity/activity-logger.js';
 import { setWelcomeEnabled, WelcomeError } from './welcome.js';
 
@@ -53,6 +56,34 @@ export async function channelSettingsRoutes(app: FastifyInstance): Promise<void>
     }
   });
 
+  // ── Gộp bước 2: Kết nối Facebook / Instagram ──
+  app.get('/api/v1/channels/meta/config', { preHandler: guard }, async () => metaConfig());
+
+  app.post('/api/v1/channels/meta/pages', { preHandler: guard }, async (request, reply) => {
+    try {
+      return await metaPages(request.user!.orgId, request.body);
+    } catch (err) {
+      if (err instanceof ChannelSettingsError) return reply.status(err.status).send({ error: err.message });
+      logger.error('[channels.settings] đọc Trang Facebook lỗi:', err);
+      return reply.status(500).send({ error: 'Không đọc được danh sách Trang' });
+    }
+  });
+
+  app.post('/api/v1/channels/meta/connect', { preHandler: guard }, async (request, reply) => {
+    if (syncing) return reply.status(409).send({ error: 'Đang đồng bộ kênh — chờ vài giây rồi thử lại' });
+    syncing = true;
+    try {
+      const r = await metaConnect(request.user!.orgId, request.body);
+      logActivity({ orgId: request.user!.orgId, userId: request.user!.id, action: 'channel_create', entityType: 'channel_account', entityId: r.channelAccountId ?? undefined, details: { type: 'messenger', via: 'facebook_login' } });
+      return { channelAccountId: r.channelAccountId, ...(await listChannels(request.user!.orgId)) };
+    } catch (err) {
+      if (err instanceof ChannelSettingsError) return reply.status(err.status).send({ error: err.message });
+      logger.error('[channels.settings] nối Trang Facebook lỗi:', err);
+      return reply.status(500).send({ error: 'Không kết nối được Trang' });
+    } finally {
+      syncing = false;
+    }
+  });
 
   app.post('/api/v1/channels/sync-chatwoot', { preHandler: guard }, async (request, reply) => {
     if (syncing) return reply.status(409).send({ error: 'Đang đồng bộ — chờ vài giây rồi thử lại' });

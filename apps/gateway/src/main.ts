@@ -12,6 +12,7 @@ import { Redis } from 'ioredis';
 import { QUEUES, type ChannelAdapter, type ChannelType } from '@opc/channel-sdk';
 import { createZaloPersonalAdapter } from '@opc/adapter-zalo-personal';
 import { CHATWOOT_CHANNELS, ChatwootClient, chatwootAccountKey, createChatwootAdapter, toSafeInbox, type SafeInbox } from '@opc/adapter-chatwoot';
+import { liveMetaConnect, metaModeFromEnv, mockMetaConnect, type MetaConnect } from './meta-connect.ts';
 import { PermanentIngestError, processChatwootEvent } from './chatwoot-hook.ts';
 import { createCrmClient } from './crm-client.ts';
 import { ContractViolation, processInbound } from './inbound.ts';
@@ -77,6 +78,8 @@ const chatwootOn = Boolean(cw.url && cw.accountId && cw.apiToken && cw.webhookSe
 let chatwootQueue: Queue | null = null;
 let chatwootWorker: Worker | null = null;
 let chatwootInboxes: (() => Promise<{ accountId: string; inboxes: SafeInbox[] }>) | undefined;
+let meta: MetaConnect | undefined;
+const metaMode = metaModeFromEnv(process.env);
 let createWebInbox: ((input: WebInboxInput) => Promise<{ accountId: string; inbox: SafeInbox }>) | undefined;
 if (chatwootOn) {
   const client = new ChatwootClient({
@@ -86,13 +89,18 @@ if (chatwootOn) {
   if (!cw.staffBotToken) console.warn('⚠️  Thiếu CHATWOOT_STAFF_BOT_TOKEN: tin nhân viên sẽ hiện TÊN tài khoản quản trị Chatwoot với khách.');
   chatwootInboxes = async () => ({
     accountId: client.accountId,
-    inboxes: (await client.listInboxesRaw()).map((r) => toSafeInbox(r, client.accountId)).filter((x): x is SafeInbox => x !== null),
+    inboxes: [
+      ...(await client.listInboxesRaw()).map((r) => toSafeInbox(r, client.accountId)).filter((x): x is SafeInbox => x !== null),
+      ...(meta?.extraInboxes() ?? []),
+    ],
   });
   createWebInbox = async (input) => {
     const inbox = toSafeInbox(await client.createWebInbox(input), client.accountId);
     if (!inbox) throw new Error('Chatwoot trả hộp thư không đọc được');
     return { accountId: client.accountId, inbox };
   };
+  meta = metaMode === 'live' ? liveMetaConnect(client, toSafeInbox) : metaMode === 'mock' ? mockMetaConnect(client.accountId) : undefined;
+  if (meta?.mode === 'mock') console.warn('⚠️  META_CONNECT=mock: nút Kết nối Facebook chạy GIẢ LẬP, không gọi Facebook.');
   for (const type of CHATWOOT_CHANNELS) adapters.set(type, createChatwootAdapter({ type, client }));
   chatwootQueue = new Queue(QUEUES.chatwootEvents, {
     connection: redis,
@@ -149,7 +157,7 @@ const sendIdempotency = {
 };
 
 const app = buildServer({
-  adapters, ledger, internalToken, busStatus: () => redis.status, logger: true, sendIdempotency, chatwootInboxes, createWebInbox,
+  adapters, ledger, internalToken, busStatus: () => redis.status, logger: true, sendIdempotency, chatwootInboxes, createWebInbox, meta, chatwootAccountId: cw.accountId,
   chatwootHook: {
     secret: chatwootOn ? cw.webhookSecret : "", // thiếu cấu hình → route trả 503
     enqueue: async (jobId, payload) => {

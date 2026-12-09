@@ -8,6 +8,7 @@
  *   GET  /chatwoot/inboxes danh sách inbox Chatwoot ĐÃ LỌC khoá bí mật (token nội bộ) — trang Kênh ZL CRM (GĐ 2 bước 10)
  */
 import { createHash, timingSafeEqual } from 'node:crypto';
+import { MetaConnectError, type MetaConnect } from './meta-connect.ts';
 import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
 import { CHANNEL_TYPES, ChannelSendError, sendRequestSchema, type ChannelAdapter, type ChannelType, type SendResult } from '@opc/channel-sdk';
 import { z } from 'zod';
@@ -30,6 +31,9 @@ export interface ServerDeps {
   chatwootInboxes?: () => Promise<{ accountId: string; inboxes: SafeInbox[] }>;
   /** Tạo hộp thư Chat website (OmniChat tự tạo, không cần mở Chatwoot). */
   createWebInbox?: (input: WebInboxInput) => Promise<{ accountId: string; inbox: SafeInbox }>;
+  /** Gộp bước 2: kết nối Facebook/Instagram. Không có = tắt (META_CONNECT=off). */
+  meta?: MetaConnect;
+  chatwootAccountId?: string;
 }
 
 /**
@@ -126,6 +130,49 @@ export function buildServer(deps: ServerDeps): FastifyInstance {
       req.log.warn(err);
       const status = err instanceof ChannelSendError ? err.status : undefined;
       return reply.status(status === 422 ? 422 : 502).send({ error: `Không tạo được hộp thư${status ? ` (mã ${status})` : ''}: ${(err as Error).message}` });
+    }
+  });
+
+  // ── Gộp bước 2: Kết nối Facebook / Instagram ──
+  app.get('/chatwoot/meta/status', async (req, reply) => {
+    if (!tokenOk(req, deps.internalToken)) return reply.status(401).send({ error: 'Sai token nội bộ' });
+    return { mode: deps.meta?.mode ?? 'off' };
+  });
+
+  const metaFail = (req: { log: { warn: (e: unknown) => void } }, reply: { status: (n: number) => { send: (b: unknown) => unknown } }, err: unknown) => {
+    if (err instanceof MetaConnectError) return reply.status(err.status).send({ error: err.message });
+    req.log.warn(err);
+    const status = err instanceof ChannelSendError ? err.status : undefined;
+    return reply.status(502).send({ error: `Facebook hoặc hộp thư ẩn báo lỗi${status ? ` (mã ${status})` : ''}: ${(err as Error).message}` });
+  };
+
+  app.post('/chatwoot/meta/pages', async (req, reply) => {
+    if (!tokenOk(req, deps.internalToken)) return reply.status(401).send({ error: 'Sai token nội bộ' });
+    if (!deps.meta) return reply.status(503).send({ error: 'Chưa bật kết nối Facebook (META_CONNECT)' });
+    const b = (req.body ?? {}) as Record<string, unknown>;
+    const orgId = typeof b.orgId === 'string' ? b.orgId.slice(0, 64) : '';
+    const token = typeof b.userAccessToken === 'string' ? b.userAccessToken.trim() : '';
+    if (!orgId || !token || token.length > 1000) return reply.status(400).send({ error: 'Thiếu tổ chức hoặc token Facebook' });
+    try {
+      return { mode: deps.meta.mode, ...(await deps.meta.listPages(orgId, token)) };
+    } catch (err) {
+      return metaFail(req, reply, err);
+    }
+  });
+
+  app.post('/chatwoot/meta/connect', async (req, reply) => {
+    if (!tokenOk(req, deps.internalToken)) return reply.status(401).send({ error: 'Sai token nội bộ' });
+    if (!deps.meta) return reply.status(503).send({ error: 'Chưa bật kết nối Facebook (META_CONNECT)' });
+    const b = (req.body ?? {}) as Record<string, unknown>;
+    const orgId = typeof b.orgId === 'string' ? b.orgId.slice(0, 64) : '';
+    const selectionId = typeof b.selectionId === 'string' && /^[0-9a-f]{32}$/.test(b.selectionId) ? b.selectionId : '';
+    const pageId = typeof b.pageId === 'string' && /^\d{1,30}$/.test(b.pageId) ? b.pageId : '';
+    if (!orgId || !selectionId || !pageId) return reply.status(400).send({ error: 'Thiếu tổ chức, mã chọn hoặc Trang' });
+    try {
+      const inbox = await deps.meta.connectPage(orgId, selectionId, pageId);
+      return { accountId: deps.chatwootAccountId ?? '', inbox };
+    } catch (err) {
+      return metaFail(req, reply, err);
     }
   });
 

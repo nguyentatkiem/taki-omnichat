@@ -193,16 +193,33 @@
             </form>
           </div>
         </div>
-        <!-- Messenger / Instagram: bước 2 của Lô gộp -->
+        <!-- Messenger / Instagram: Gộp bước 2. Đăng nhập Facebook bằng app Meta chung, chọn Trang. -->
         <div class="opt" :class="{ focus: addFocus === 'messenger' || addFocus === 'instagram' }">
           <div class="logos">
             <div v-for="t in META_TYPES" :key="t" class="logo xs" :style="{ background: meta(t).background }">{{ meta(t).glyph }}</div>
           </div>
           <div class="opt-body">
             <b>Messenger · Instagram</b>
-            <p>Đăng nhập Facebook bằng tài khoản quản trị Trang, chọn Trang để nối. Đang chờ Meta duyệt ứng dụng: chỉ tài khoản thử nghiệm nối được.</p>
+            <span v-if="metaCfg?.mode === 'mock'" class="pill warn mock-tag" title="Không gọi Facebook thật; Trang và kênh là dữ liệu thử">Giả lập</span>
+            <p>Đăng nhập Facebook bằng tài khoản quản trị Trang rồi chọn Trang. Trang có liên kết Instagram doanh nghiệp thì nhận luôn tin Instagram.</p>
+            <p v-if="metaCfg && metaCfg.mode === 'off'" class="hint">{{ metaCfg.reason }}. Đang chờ Meta duyệt ứng dụng.</p>
+            <template v-else-if="metaPick">
+              <p v-if="!metaPick.pages.length" class="hint">Tài khoản này không quản trị Trang nào.</p>
+              <div v-else class="pages" role="radiogroup" aria-label="Chọn Trang Facebook">
+                <label v-for="p in metaPick.pages" :key="p.id" class="page" :class="{ dis: p.exists }">
+                  <input v-model="metaPageId" type="radio" name="meta-page" :value="p.id" :disabled="p.exists" />
+                  <span><b>{{ p.name }}</b><small>{{ p.exists ? 'Đã kết nối' : p.category }}</small></span>
+                </label>
+              </div>
+              <div class="wf-btns">
+                <button class="btn sm primary" :disabled="!metaPageId || metaBusy" @click="metaConnectPage">{{ metaBusy ? 'Đang kết nối…' : 'Kết nối Trang này' }}</button>
+                <button class="btn sm" :disabled="metaBusy" @click="metaPick = null; metaPageId = ''">Huỷ</button>
+              </div>
+            </template>
+            <button v-else class="btn sm fb" :disabled="!metaCfg || metaBusy" @click="metaLogin">
+              {{ metaBusy ? 'Đang mở Facebook…' : 'Kết nối Facebook' }}
+            </button>
           </div>
-          <span class="pill off">Sắp có</span>
         </div>
         <p class="hint">Sắp có: Zalo OA, TikTok Shop, Shopee, Lazada, WhatsApp, Telegram, Email.</p>
         <div class="modal-foot"><button class="btn" @click="addOpen = false">Đóng</button></div>
@@ -417,9 +434,91 @@ async function createWeb() {
   }
 }
 
+// ── Gộp bước 2: Kết nối Facebook / Instagram ──
+interface MetaCfg { mode: 'off' | 'mock' | 'live'; appId: string | null; apiVersion: string; mockToken: string | null; reason: string | null }
+interface MetaPick { selectionId: string; pages: Array<{ id: string; name: string; category: string; exists: boolean }> }
+const metaCfg = ref<MetaCfg | null>(null);
+const metaPick = ref<MetaPick | null>(null);
+const metaPageId = ref('');
+const metaBusy = ref(false);
+const FB_SCOPES = 'pages_manage_metadata,business_management,pages_messaging,pages_show_list,pages_read_engagement,instagram_basic,instagram_manage_messages';
+type FbSdk = { init: (o: object) => void; login: (cb: (r: { authResponse?: { accessToken?: string } }) => void, o: object) => void };
+let fbReady: Promise<FbSdk> | null = null;
+
+/** Nạp JS SDK Facebook sớm (khi mở cửa sổ) để FB.login chạy ngay trong cú bấm, trình duyệt không chặn cửa sổ bật lên. */
+function preloadFb(cfg: MetaCfg): Promise<FbSdk> {
+  fbReady ??= new Promise<FbSdk>((resolve, reject) => {
+    const w = window as unknown as { FB?: FbSdk; fbAsyncInit?: () => void };
+    const done = () => { w.FB!.init({ appId: cfg.appId, version: cfg.apiVersion, xfbml: false, cookie: false }); resolve(w.FB!); };
+    if (w.FB) return done();
+    w.fbAsyncInit = done;
+    const sc = document.createElement('script');
+    sc.src = 'https://connect.facebook.net/vi_VN/sdk.js';
+    sc.async = true;
+    sc.onerror = () => { fbReady = null; reject(new Error('Không tải được Facebook (mạng chặn?)')); };
+    document.head.appendChild(sc);
+  });
+  return fbReady;
+}
+
+async function loadMetaCfg() {
+  if (metaCfg.value) return;
+  try {
+    metaCfg.value = (await api.get<MetaCfg>('/channels/meta/config')).data;
+    if (metaCfg.value.mode === 'live') preloadFb(metaCfg.value).catch(() => {});
+  } catch {
+    metaCfg.value = { mode: 'off', appId: null, apiVersion: '', mockToken: null, reason: 'Không đọc được cấu hình kết nối Facebook' };
+  }
+}
+
+function fbToken(cfg: MetaCfg): Promise<string | null> {
+  if (cfg.mode === 'mock') return Promise.resolve(cfg.mockToken);
+  return preloadFb(cfg).then((FB) => new Promise((resolve) => {
+    FB.login((r) => resolve(r.authResponse?.accessToken ?? null), { scope: FB_SCOPES, return_scopes: true });
+  }));
+}
+
+async function metaLogin() {
+  const cfg = metaCfg.value;
+  if (!cfg || cfg.mode === 'off') return;
+  metaBusy.value = true;
+  try {
+    const token = await fbToken(cfg);
+    if (!token) { toast.push('Chưa đăng nhập Facebook (đã đóng cửa sổ hoặc từ chối quyền)', 'default', 4000); return; }
+    metaPick.value = (await api.post<MetaPick>('/channels/meta/pages', { userAccessToken: token })).data;
+    metaPageId.value = metaPick.value.pages.find((p) => !p.exists)?.id ?? '';
+  } catch (err) {
+    toast.push(errMsg(err, 'Không đọc được danh sách Trang'), 'error', 5000);
+  } finally {
+    metaBusy.value = false;
+  }
+}
+
+async function metaConnectPage() {
+  if (!metaPick.value || !metaPageId.value) return;
+  metaBusy.value = true;
+  try {
+    const { data: r } = await api.post<ChannelsData & { channelAccountId: string | null }>('/channels/meta/connect', {
+      selectionId: metaPick.value.selectionId, pageId: metaPageId.value,
+    });
+    data.value = r;
+    const name = metaPick.value.pages.find((p) => p.id === metaPageId.value)?.name ?? 'Trang';
+    metaPick.value = null;
+    metaPageId.value = '';
+    addOpen.value = false;
+    toast.push(`Đã kết nối ${name}. Tin Messenger (và Instagram liên kết) sẽ vào mục Chat`, 'success', 5000);
+  } catch (err) {
+    toast.push(errMsg(err, 'Không kết nối được Trang'), 'error', 5000);
+    if ((err as { response?: { status?: number } }).response?.status === 410) metaPick.value = null;
+  } finally {
+    metaBusy.value = false;
+  }
+}
+
 function openAdd(focus: string | null) {
   addFocus.value = focus;
   addOpen.value = true;
+  loadMetaCfg();
 }
 
 onMounted(load);
@@ -536,5 +635,13 @@ a.card-ai:hover { text-decoration: underline; }
 .wf-row > div { display: grid; gap: 6px; }
 .wf-color input { width: 44px; height: 34px; padding: 2px; border: 1px solid var(--omni-border); border-radius: 8px; background: var(--omni-surface); }
 .wf .btn { justify-self: start; margin-top: 4px; }
+.mock-tag { margin-left: 6px; font-size: 11px; vertical-align: 1px; }
+.pages { display: grid; gap: 6px; margin-top: 8px; }
+.page { display: flex; gap: 8px; align-items: center; border: 1px solid var(--omni-border); border-radius: 8px; padding: 7px 10px; cursor: pointer; }
+.page.dis { opacity: .55; cursor: default; }
+.page span { display: grid; }
+.page small { color: var(--omni-text-3); font-size: 12px; }
+.wf-btns { display: flex; gap: 8px; margin-top: 8px; }
+.btn.fb { margin-top: 8px; background: #1877F2; border-color: #1877F2; color: #fff; }
 .modal-foot { display: flex; justify-content: flex-end; margin-top: 12px; }
 </style>

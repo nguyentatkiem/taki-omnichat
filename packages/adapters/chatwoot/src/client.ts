@@ -160,6 +160,24 @@ export class ChatwootClient {
     });
   }
 
+  /**
+   * Gộp bước 2: đổi token Facebook (đăng nhập bằng app Meta chung) → danh sách Trang người đó quản trị.
+   * Trả KÈM page access token và user token dài hạn: chỉ Gateway giữ, không đưa ra trình duyệt.
+   */
+  async facebookPages(omniauthToken: string): Promise<unknown> {
+    return this.call<unknown>('/callbacks/facebook_pages', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ omniauth_token: omniauthToken }),
+    });
+  }
+
+  /** Gộp bước 2: nối một Trang thành hộp thư Messenger (Trang có Instagram doanh nghiệp liên kết thì nhận cả tin Instagram). */
+  async registerFacebookPage(input: { userAccessToken: string; pageAccessToken: string; pageId: string; inboxName: string }): Promise<unknown> {
+    return this.call<unknown>('/callbacks/register_facebook_page', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ user_access_token: input.userAccessToken, page_access_token: input.pageAccessToken, page_id: input.pageId, inbox_name: input.inboxName }),
+    });
+  }
+
   get accountId(): string {
     return String(this.opts.accountId);
   }
