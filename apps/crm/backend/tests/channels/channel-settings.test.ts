@@ -11,7 +11,7 @@ vi.mock('../../src/modules/auth/auth-middleware.js', () => ({
   authMiddleware: async (req: any) => { req.user = { id: 'u-1', orgId: 'org-1', role }; },
 }));
 
-const { listChannels, syncChatwootInboxes, widgetEmbedCode, safePublicUrl, channelHealth, ChannelSettingsError, createWebChat, metaConfig, metaPages, metaConnect, updateWebChat, removeChannel, metaReauthorize } =
+const { listChannels, syncChatwootInboxes, widgetEmbedCode, safePublicUrl, channelHealth, ChannelSettingsError, createWebChat, SYNC_TIMEOUT_MS, metaConfig, metaPages, metaConnect, updateWebChat, removeChannel, metaReauthorize } =
   await import('../../src/modules/channels/channel-settings.js');
 const { channelSettingsRoutes } = await import('../../src/modules/channels/channel-settings-routes.js');
 
@@ -280,5 +280,12 @@ describe('Gộp 3: sửa khung chat, gỡ kênh, kết nối lại Trang', () =>
     const call = f.mock.calls.find((c) => String(c[0]).endsWith('/chatwoot/meta/reauthorize'))!;
     expect(JSON.parse((call[1] as any).body)).toEqual({ inboxId: 4, userAccessToken: 'tk' });
     await expect(metaReauthorize('org-1', 'ca-web', { userAccessToken: 'tk' }, deps(db, f))).rejects.toMatchObject({ status: 404 });
+  });
+});
+
+describe('mốc chờ', () => {
+  it('CRM chờ Gateway lâu hơn Gateway chờ hộp thư ẩn (20 giây) và ngắn hơn giao diện (60 giây)', () => {
+    expect(SYNC_TIMEOUT_MS).toBeGreaterThan(20_000);
+    expect(SYNC_TIMEOUT_MS * 2).toBeLessThan(60_000);
   });
 });

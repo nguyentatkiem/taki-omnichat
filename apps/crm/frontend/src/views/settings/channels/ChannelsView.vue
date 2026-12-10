@@ -433,7 +433,7 @@ async function load() {
 async function sync() {
   syncing.value = true;
   try {
-    const { data: r } = await api.post<ChannelsData & SyncResult>('/channels/sync-chatwoot');
+    const { data: r } = await api.post<ChannelsData & SyncResult>('/channels/sync-chatwoot', {}, SLOW);
     data.value = r;
     const parts = [
       r.created && `${r.created} kênh mới`,
@@ -484,6 +484,8 @@ async function copy(text: string) {
   setTimeout(() => { copied.value = false; }, 2000);
 }
 
+/** Thao tác kênh đi qua Gateway tới hộp thư ẩn (có thể 2 lượt, mỗi lượt tới 25 giây ở CRM): chờ lâu hơn mặc định 30 giây. */
+const SLOW = { timeout: 60_000 };
 const META_TYPES = ['messenger', 'instagram'] as const;
 const creating = ref(false);
 const webForm = reactive({ name: '', websiteUrl: '', welcomeTitle: '', widgetColor: '#F97316' });
@@ -494,7 +496,7 @@ async function createWeb() {
     const { data: r } = await api.post<ChannelsData & { channelAccountId: string | null }>('/channels/webchat', {
       ...webForm,
       websiteUrl: /^https?:\/\//i.test(url) ? url : `https://${url}`,
-    });
+    }, SLOW);
     data.value = r;
     if (r.channelAccountId) widgetId.value = r.channelAccountId;
     addOpen.value = false;
@@ -558,7 +560,7 @@ async function metaLogin() {
   try {
     const token = await fbToken(cfg);
     if (!token) { toast.push('Chưa đăng nhập Facebook (đã đóng cửa sổ hoặc từ chối quyền)', 'default', 4000); return; }
-    metaPick.value = (await api.post<MetaPick>('/channels/meta/pages', { userAccessToken: token })).data;
+    metaPick.value = (await api.post<MetaPick>('/channels/meta/pages', { userAccessToken: token }, SLOW)).data;
     metaPageId.value = metaPick.value.pages.find((p) => !p.exists)?.id ?? '';
   } catch (err) {
     toast.push(errMsg(err, 'Không đọc được danh sách Trang'), 'error', 5000);
@@ -573,7 +575,7 @@ async function metaConnectPage() {
   try {
     const { data: r } = await api.post<ChannelsData & { channelAccountId: string | null }>('/channels/meta/connect', {
       selectionId: metaPick.value.selectionId, pageId: metaPageId.value,
-    });
+    }, SLOW);
     data.value = r;
     const name = metaPick.value.pages.find((p) => p.id === metaPageId.value)?.name ?? 'Trang';
     metaPick.value = null;
@@ -628,7 +630,7 @@ async function saveEdit() {
   try {
     const { id, ...body } = edit.value;
     const url = body.websiteUrl.trim();
-    data.value = (await api.patch<ChannelsData>(`/channels/${id}/webchat`, { ...body, websiteUrl: /^https?:\/\//i.test(url) ? url : `https://${url}` })).data;
+    data.value = (await api.patch<ChannelsData>(`/channels/${id}/webchat`, { ...body, websiteUrl: /^https?:\/\//i.test(url) ? url : `https://${url}` }, SLOW)).data;
     edit.value = null;
     toast.push('Đã lưu khung chat. Website đang dùng mã nhúng sẽ thấy thay đổi khi khách tải lại trang', 'success', 4000);
   } catch (err) {
@@ -645,7 +647,7 @@ async function confirmRemove() {
   if (!a) return;
   removingBusy.value = true;
   try {
-    data.value = (await api.delete<ChannelsData>(`/channels/${a.id}`)).data;
+    data.value = (await api.delete<ChannelsData>(`/channels/${a.id}`, SLOW)).data;
     removing.value = null;
     toast.push(`Đã gỡ kênh ${meta(a.type).title} "${a.displayName ?? ''}"`, 'success', 4000);
   } catch (err) {
@@ -663,7 +665,7 @@ async function metaReauth(a: Account) {
   try {
     const token = await fbToken(cfg);
     if (!token) { toast.push('Chưa đăng nhập Facebook (đã đóng cửa sổ hoặc từ chối quyền)', 'default', 4000); return; }
-    data.value = (await api.post<ChannelsData>(`/channels/${a.id}/meta/reauthorize`, { userAccessToken: token })).data;
+    data.value = (await api.post<ChannelsData>(`/channels/${a.id}/meta/reauthorize`, { userAccessToken: token }, SLOW)).data;
     toast.push(`Đã kết nối lại ${a.displayName ?? 'Trang'}`, 'success', 4000);
   } catch (err) {
     toast.push(errMsg(err, 'Không kết nối lại được. Tài khoản Facebook phải là quản trị của Trang này'), 'error', 5000);

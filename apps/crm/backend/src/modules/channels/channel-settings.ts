@@ -73,7 +73,12 @@ export interface ChatwootConfig {
 
 const DEFAULT_PUBLIC_CHAT_URL = 'https://chat.takiuni.com';
 const HEALTH_TIMEOUT_MS = 2_500;
-const SYNC_TIMEOUT_MS = 15_000;
+/**
+ * Chờ Gateway. PHẢI dài hơn mốc Gateway chờ hộp thư ẩn (ChatwootClient mặc định 20 giây), nếu không CRM bỏ cuộc trước
+ * và báo nhầm "phản hồi chậm" trong khi Gateway vẫn đang nhận được kết quả (gặp ở lần gọi đầu sau khi hộp thư ẩn nghỉ).
+ * Giao diện chờ các thao tác kênh 60 giây (tạo kênh = 2 lượt gọi Gateway).
+ */
+export const SYNC_TIMEOUT_MS = 25_000;
 const CHATWOOT_KEY = /^chatwoot:([^:]+):inbox:(\d+)$/;
 
 const env = (deps: ChannelSettingsDeps) => ({
