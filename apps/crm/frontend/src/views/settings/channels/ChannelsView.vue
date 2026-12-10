@@ -51,11 +51,19 @@
           <p class="card-sub" :title="a.displayName || ''">{{ a.displayName || '—' }}</p>
           <div class="card-row">
             <span class="pill" :class="accountPill(a).cls" :title="accountPill(a).hint">{{ accountPill(a).text }}</span>
+            <button
+              v-if="a.reauthorizationRequired && a.status !== 'archived' && META_TYPES.includes(a.type as never)"
+              class="btn sm fb" :disabled="metaBusy" @click="metaReauth(a)"
+            >{{ metaBusy ? 'Đang mở Facebook…' : 'Kết nối lại' }}</button>
           </div>
           <p class="card-meta">
             {{ a.conversationCount }} hội thoại<template v-if="a.lastMessageAt"> · tin gần nhất {{ ago(a.lastMessageAt) }}</template>
           </p>
           <router-link class="card-ai" to="/settings/crm/ai" title="Đổi ở Cài đặt AI → Mức tự chủ">✦ AI: {{ aiText(a) }}</router-link>
+          <button
+            v-if="a.source === 'chatwoot' && a.status !== 'archived' && REMOVABLE.includes(a.type as never)"
+            class="link card-rm" :aria-label="`Gỡ kênh ${meta(a.type).title} ${a.displayName || ''}`" @click="removing = a"
+          >Gỡ kênh</button>
         </article>
 
         <!-- Kênh lõi GĐ 2 chưa có -->
@@ -114,7 +122,7 @@
                 <span class="wpv-av" aria-hidden="true">{{ (widget.displayName || siteName).charAt(0).toUpperCase() }}</span>
                 <div class="wpv-who">
                   <b>{{ widget.displayName || siteName }}</b>
-                  <span>● Thường trả lời trong vài phút</span>
+                  <span>● {{ REPLY_TIMES.find((r) => r.v === widget!.widget!.replyTime)?.t ?? REPLY_TIMES[0]!.t }}</span>
                 </div>
                 <span class="wpv-min" aria-hidden="true">–</span>
               </div>
@@ -131,6 +139,7 @@
             <p class="hint">Xem trước gần đúng. Chữ ở chân khung và tên người gửi do hộp thư web hiển thị.</p>
             <ul class="web-props">
               <li><span class="sw" :style="{ background: color }"></span>Màu chủ đạo <b>{{ color }}</b></li>
+              <li>Giờ làm việc: {{ hoursText(widget.widget!.workingHours) }}</li>
               <li>Lời chào: {{ widget.widget!.welcomeTitle || '—' }}<template v-if="widget.widget!.welcomeTagline"> — {{ widget.widget!.welcomeTagline }}</template></li>
               <li>
                 <span class="pill" :class="widget.widget!.hmacMandatory ? 'ok' : 'off'">
@@ -138,7 +147,7 @@
                 </span>
               </li>
             </ul>
-            <p class="hint">Đổi màu, lời chào trong hộp thư chat web rồi bấm Đồng bộ kênh.</p>
+            <button class="btn sm" @click="openEdit(widget)">Chỉnh khung chat</button>
             <div v-if="widget.welcome" class="welcome-row">
               <button
                 type="button" role="switch" class="tg" :aria-checked="widget.welcome.enabled" :disabled="savingWelcome"
@@ -153,6 +162,68 @@
         </div>
       </section>
     </template>
+
+    <!-- Gộp 3: chỉnh khung chat website ngay trong OmniChat -->
+    <div v-if="edit" class="modal-bg" @click.self="edit = null">
+      <form class="modal wf" role="dialog" aria-modal="true" aria-labelledby="edit-title" @submit.prevent="saveEdit">
+        <h3 id="edit-title" class="modal-title">Chỉnh khung chat website</h3>
+        <label for="ed-name">Tên kênh</label>
+        <input id="ed-name" v-model="edit.name" maxlength="60" required />
+        <label for="ed-url">Địa chỉ website</label>
+        <input id="ed-url" v-model="edit.websiteUrl" maxlength="300" inputmode="url" required />
+        <div class="wf-row">
+          <div>
+            <label for="ed-title">Lời chào</label>
+            <input id="ed-title" v-model="edit.welcomeTitle" maxlength="100" placeholder="Xin chào 👋" />
+          </div>
+          <div class="wf-color">
+            <label for="ed-color">Màu</label>
+            <input id="ed-color" v-model="edit.widgetColor" type="color" />
+          </div>
+        </div>
+        <label for="ed-tag">Câu phụ dưới lời chào</label>
+        <input id="ed-tag" v-model="edit.welcomeTagline" maxlength="255" placeholder="Ví dụ: Hỏi gì cũng được, TAKI trả lời ngay" />
+        <label for="ed-reply">Khách thấy "thường trả lời trong…"</label>
+        <select id="ed-reply" v-model="edit.replyTime">
+          <option v-for="r in REPLY_TIMES" :key="r.v" :value="r.v">{{ r.t }}</option>
+        </select>
+        <div class="wh">
+          <label class="wh-on"><input v-model="edit.workingHours.enabled" type="checkbox" /> Bật giờ làm việc (giờ Việt Nam)</label>
+          <template v-if="edit.workingHours.enabled">
+            <div class="days" role="group" aria-label="Ngày làm việc">
+              <label v-for="d in DAYS" :key="d.v" class="day" :class="{ on: edit.workingHours.days.includes(d.v) }">
+                <input v-model="edit.workingHours.days" type="checkbox" :value="d.v" />{{ d.t }}
+              </label>
+            </div>
+            <div class="wf-row2">
+              <div><label for="ed-open">Mở</label><input id="ed-open" v-model="edit.workingHours.open" type="time" required /></div>
+              <div><label for="ed-close">Đóng</label><input id="ed-close" v-model="edit.workingHours.close" type="time" required /></div>
+            </div>
+            <label for="ed-ooo">Tin tự động ngoài giờ</label>
+            <input id="ed-ooo" v-model="edit.workingHours.outOfOfficeMessage" maxlength="500" placeholder="Ví dụ: TAKI đã nhận tin, sáng mai em trả lời anh chị ạ" />
+          </template>
+        </div>
+        <div class="modal-foot gap">
+          <button type="button" class="btn" @click="edit = null">Huỷ</button>
+          <button type="submit" class="btn primary" :disabled="savingEdit">{{ savingEdit ? 'Đang lưu…' : 'Lưu' }}</button>
+        </div>
+      </form>
+    </div>
+
+    <!-- Gộp 3: gỡ kênh (không hoàn tác) -->
+    <div v-if="removing" class="modal-bg" @click.self="removing = null">
+      <div class="modal" role="alertdialog" aria-modal="true" aria-labelledby="rm-title" aria-describedby="rm-desc">
+        <h3 id="rm-title" class="modal-title">Gỡ kênh {{ meta(removing.type).title }} "{{ removing.displayName || '—' }}"?</h3>
+        <p id="rm-desc" class="rm-desc">
+          Khách sẽ không nhắn được qua kênh này nữa<template v-if="removing.type === 'webchat'"> (mã nhúng trên website ngừng chạy)</template>.
+          {{ removing.conversationCount }} hội thoại cũ vẫn giữ trong OmniChat để xem lại. Không hoàn tác được: muốn dùng lại phải tạo hoặc kết nối lại từ đầu.
+        </p>
+        <div class="modal-foot gap">
+          <button class="btn" :disabled="removingBusy" @click="removing = null">Huỷ</button>
+          <button class="btn danger" :disabled="removingBusy" @click="confirmRemove">{{ removingBusy ? 'Đang gỡ…' : 'Gỡ kênh' }}</button>
+        </div>
+      </div>
+    </div>
 
     <!-- Thêm kênh -->
     <div v-if="addOpen" class="modal-bg" @click.self="addOpen = false">
@@ -237,7 +308,9 @@ import { useToast } from '@/composables/use-toast';
 interface Widget {
   websiteToken: string; websiteUrl: string | null; widgetColor: string | null;
   welcomeTitle: string | null; welcomeTagline: string | null; hmacMandatory: boolean; embedCode: string;
+  replyTime?: string; workingHours?: WorkingHours;
 }
+interface WorkingHours { enabled: boolean; days: number[]; open: string; close: string; outOfOfficeMessage: string }
 interface Account {
   id: string; type: string; label: string; displayName: string | null; status: string; autonomyLevel: number;
   source: 'chatwoot' | 'other'; inboxId: number | null; reauthorizationRequired: boolean; missingInChatwoot: boolean;
@@ -515,6 +588,90 @@ async function metaConnectPage() {
   }
 }
 
+// ── Gộp 3: chỉnh khung chat, gỡ kênh, kết nối lại Trang ──
+const REPLY_TIMES = [
+  { v: 'in_a_few_minutes', t: 'Thường trả lời trong vài phút' },
+  { v: 'in_a_few_hours', t: 'Thường trả lời trong vài giờ' },
+  { v: 'in_a_day', t: 'Thường trả lời trong một ngày' },
+] as const;
+const DAYS = [
+  { v: 1, t: 'T2' }, { v: 2, t: 'T3' }, { v: 3, t: 'T4' }, { v: 4, t: 'T5' }, { v: 5, t: 'T6' }, { v: 6, t: 'T7' }, { v: 0, t: 'CN' },
+];
+const REMOVABLE = ['webchat', 'messenger', 'instagram'] as const;
+
+function hoursText(w?: WorkingHours): string {
+  if (!w?.enabled) return 'không giới hạn';
+  const days = DAYS.filter((d) => w.days.includes(d.v)).map((d) => d.t).join(', ');
+  return `${days} · ${w.open}–${w.close}`;
+}
+
+interface EditForm {
+  id: string; name: string; websiteUrl: string; widgetColor: string; welcomeTitle: string; welcomeTagline: string;
+  replyTime: string; workingHours: WorkingHours;
+}
+const edit = ref<EditForm | null>(null);
+const savingEdit = ref(false);
+function openEdit(a: Account) {
+  const w = a.widget!;
+  edit.value = {
+    id: a.id, name: a.displayName ?? '', websiteUrl: w.websiteUrl ?? '', widgetColor: /^#[0-9a-f]{6}$/i.test(w.widgetColor ?? '') ? w.widgetColor! : '#F97316',
+    welcomeTitle: w.welcomeTitle ?? '', welcomeTagline: w.welcomeTagline ?? '', replyTime: w.replyTime ?? 'in_a_few_minutes',
+    workingHours: w.workingHours
+      ? { ...w.workingHours, days: [...w.workingHours.days] }
+      : { enabled: false, days: [1, 2, 3, 4, 5, 6], open: '08:00', close: '17:30', outOfOfficeMessage: '' },
+  };
+  if (!edit.value.workingHours.days.length) edit.value.workingHours.days = [1, 2, 3, 4, 5, 6];
+}
+async function saveEdit() {
+  if (!edit.value) return;
+  savingEdit.value = true;
+  try {
+    const { id, ...body } = edit.value;
+    const url = body.websiteUrl.trim();
+    data.value = (await api.patch<ChannelsData>(`/channels/${id}/webchat`, { ...body, websiteUrl: /^https?:\/\//i.test(url) ? url : `https://${url}` })).data;
+    edit.value = null;
+    toast.push('Đã lưu khung chat. Website đang dùng mã nhúng sẽ thấy thay đổi khi khách tải lại trang', 'success', 4000);
+  } catch (err) {
+    toast.push(errMsg(err, 'Không lưu được khung chat'), 'error', 5000);
+  } finally {
+    savingEdit.value = false;
+  }
+}
+
+const removing = ref<Account | null>(null);
+const removingBusy = ref(false);
+async function confirmRemove() {
+  const a = removing.value;
+  if (!a) return;
+  removingBusy.value = true;
+  try {
+    data.value = (await api.delete<ChannelsData>(`/channels/${a.id}`)).data;
+    removing.value = null;
+    toast.push(`Đã gỡ kênh ${meta(a.type).title} "${a.displayName ?? ''}"`, 'success', 4000);
+  } catch (err) {
+    toast.push(errMsg(err, 'Không gỡ được kênh'), 'error', 5000);
+  } finally {
+    removingBusy.value = false;
+  }
+}
+
+async function metaReauth(a: Account) {
+  await loadMetaCfg();
+  const cfg = metaCfg.value;
+  if (!cfg || cfg.mode === 'off') { toast.push(cfg?.reason ?? 'Kết nối Facebook chưa bật', 'default', 4000); return; }
+  metaBusy.value = true;
+  try {
+    const token = await fbToken(cfg);
+    if (!token) { toast.push('Chưa đăng nhập Facebook (đã đóng cửa sổ hoặc từ chối quyền)', 'default', 4000); return; }
+    data.value = (await api.post<ChannelsData>(`/channels/${a.id}/meta/reauthorize`, { userAccessToken: token })).data;
+    toast.push(`Đã kết nối lại ${a.displayName ?? 'Trang'}`, 'success', 4000);
+  } catch (err) {
+    toast.push(errMsg(err, 'Không kết nối lại được. Tài khoản Facebook phải là quản trị của Trang này'), 'error', 5000);
+  } finally {
+    metaBusy.value = false;
+  }
+}
+
 function openAdd(focus: string | null) {
   addFocus.value = focus;
   addOpen.value = true;
@@ -557,7 +714,7 @@ onMounted(load);
 @media (max-width: 1200px) { .chv-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 640px) { .chv-grid { grid-template-columns: 1fr; } .chv-head { flex-direction: column; } }
 
-.card { background: var(--omni-surface); border: 1px solid var(--omni-border); border-radius: 14px; padding: 18px; min-height: 172px; display: flex; flex-direction: column; }
+.card { position: relative; background: var(--omni-surface); border: 1px solid var(--omni-border); border-radius: 14px; padding: 18px; min-height: 172px; display: flex; flex-direction: column; }
 .card.skeleton { background: linear-gradient(90deg, #F1F3F6, #F7F8FA, #F1F3F6); background-size: 200% 100%; animation: sk 1.2s infinite; }
 @keyframes sk { to { background-position: -200% 0; } }
 .card.later { background: var(--omni-surface-2); }
@@ -629,7 +786,7 @@ a.card-ai:hover { text-decoration: underline; }
 .logos { display: grid; gap: 4px; }
 .wf { display: grid; gap: 6px; margin-top: 10px; }
 .wf label { font-size: 12.5px; font-weight: 600; color: var(--omni-text); }
-.wf input:not([type=color]) { width: 100%; box-sizing: border-box; font: inherit; font-size: 14px; padding: 7px 10px; border: 1px solid var(--omni-border); border-radius: 8px; background: var(--omni-surface); color: var(--omni-text); }
+.wf input:not([type=color]):not([type=checkbox]) { width: 100%; box-sizing: border-box; font: inherit; font-size: 14px; padding: 7px 10px; border: 1px solid var(--omni-border); border-radius: 8px; background: var(--omni-surface); color: var(--omni-text); }
 .wf input:focus { outline: 2px solid var(--omni-primary); outline-offset: -1px; }
 .wf-row { display: grid; grid-template-columns: 1fr auto; gap: 10px; align-items: end; }
 .wf-row > div { display: grid; gap: 6px; }
@@ -643,5 +800,21 @@ a.card-ai:hover { text-decoration: underline; }
 .page small { color: var(--omni-text-3); font-size: 12px; }
 .wf-btns { display: flex; gap: 8px; margin-top: 8px; }
 .btn.fb { margin-top: 8px; background: #1877F2; border-color: #1877F2; color: #fff; }
+.card-rm { position: absolute; top: 12px; right: 10px; font-size: 12px; font-weight: 500; color: var(--omni-text-3); }
+.card-rm:hover, .card-rm:focus-visible { color: var(--omni-danger); }
+.btn.danger { background: var(--omni-danger); border-color: var(--omni-danger); color: #fff; }
+.rm-desc { font-size: 14px; color: var(--omni-text-2); line-height: 1.55; margin: 0; }
+.modal-foot.gap { gap: 8px; }
+form.modal { max-height: calc(100vh - 48px); overflow: auto; }
+.wf select { font: inherit; font-size: 14px; padding: 7px 10px; border: 1px solid var(--omni-border); border-radius: 8px; background: var(--omni-surface); color: var(--omni-text); }
+.wh { display: grid; gap: 6px; margin-top: 6px; padding-top: 10px; border-top: 1px solid var(--omni-border); }
+.wh-on { display: flex; gap: 8px; align-items: center; font-weight: 600; }
+.days { display: flex; gap: 6px; flex-wrap: wrap; }
+.day { display: inline-flex; align-items: center; border: 1px solid var(--omni-border); border-radius: 999px; padding: 4px 10px; font-size: 12.5px; cursor: pointer; }
+.day input { position: absolute; opacity: 0; pointer-events: none; }
+.day.on { background: var(--omni-primary); border-color: var(--omni-primary); color: #fff; }
+.day:has(input:focus-visible) { outline: 2px solid var(--omni-primary); outline-offset: 2px; }
+.wf-row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.wf-row2 > div { display: grid; gap: 6px; }
 .modal-foot { display: flex; justify-content: flex-end; margin-top: 12px; }
 </style>

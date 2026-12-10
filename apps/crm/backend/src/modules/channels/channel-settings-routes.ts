@@ -7,6 +7,9 @@
  *   GET  /api/v1/channels/meta/config     tắt / giả lập / thật + App ID cho nút Kết nối Facebook (Gộp bước 2)
  *   POST /api/v1/channels/meta/pages      {userAccessToken} → Trang người đó quản trị + mã chọn
  *   POST /api/v1/channels/meta/connect    {selectionId, pageId} → nối Trang (Messenger + Instagram liên kết)
+ *   PATCH /api/v1/channels/:id/webchat   sửa khung chat website: màu, lời chào, giờ làm việc… (Gộp 3)
+ *   DELETE /api/v1/channels/:id           gỡ kênh chat web / Messenger / Instagram (Gộp 3, không hoàn tác)
+ *   POST /api/v1/channels/:id/meta/reauthorize {userAccessToken} Trang cần đăng nhập lại (Gộp 3)
  *   PATCH /api/v1/channels/:id/welcome    {enabled} bật/tắt tin chào kèm nút (Chat web, Lô 10b) (owner/admin)
  *
  * Xem channel-settings.ts. Không có route sửa/xoá kênh ở GĐ 2: thêm/xoá inbox làm trong Chatwoot rồi bấm Đồng bộ.
@@ -15,7 +18,9 @@ import type { FastifyInstance } from 'fastify';
 import { logger } from '../../shared/utils/logger.js';
 import { authMiddleware } from '../auth/auth-middleware.js';
 import { requireRole } from '../auth/role-middleware.js';
-import { ChannelSettingsError, createWebChat, listChannels, metaConfig, metaConnect, metaPages, syncChatwootInboxes } from './channel-settings.js';
+import {
+  ChannelSettingsError, createWebChat, listChannels, metaConfig, metaConnect, metaPages, metaReauthorize, removeChannel, syncChatwootInboxes, updateWebChat,
+} from './channel-settings.js';
 import { logActivity } from '../activity/activity-logger.js';
 import { setWelcomeEnabled, WelcomeError } from './welcome.js';
 
@@ -83,6 +88,48 @@ export async function channelSettingsRoutes(app: FastifyInstance): Promise<void>
     } finally {
       syncing = false;
     }
+  });
+
+  // ── Gộp 3 ──
+  const withSync = async (reply: { status: (n: number) => { send: (b: unknown) => unknown } }, what: string, fn: () => Promise<unknown>) => {
+    if (syncing) return reply.status(409).send({ error: 'Đang đồng bộ kênh — chờ vài giây rồi thử lại' });
+    syncing = true;
+    try {
+      return await fn();
+    } catch (err) {
+      if (err instanceof ChannelSettingsError) return reply.status(err.status).send({ error: err.message });
+      logger.error(`[channels.settings] ${what} lỗi:`, err);
+      return reply.status(500).send({ error: `Không ${what} được` });
+    } finally {
+      syncing = false;
+    }
+  };
+
+  app.patch('/api/v1/channels/:id/webchat', { preHandler: guard }, async (request, reply) => {
+    const { id } = request.params as { id: string };
+    return withSync(reply, 'lưu khung chat', async () => {
+      await updateWebChat(request.user!.orgId, id, request.body);
+      logActivity({ orgId: request.user!.orgId, userId: request.user!.id, action: 'channel_update', entityType: 'channel_account', entityId: id, details: { type: 'webchat' } });
+      return listChannels(request.user!.orgId);
+    });
+  });
+
+  app.delete('/api/v1/channels/:id', { preHandler: guard }, async (request, reply) => {
+    const { id } = request.params as { id: string };
+    return withSync(reply, 'gỡ kênh', async () => {
+      const r = await removeChannel(request.user!.orgId, id);
+      logActivity({ orgId: request.user!.orgId, userId: request.user!.id, action: 'channel_remove', entityType: 'channel_account', entityId: id, details: r });
+      return listChannels(request.user!.orgId);
+    });
+  });
+
+  app.post('/api/v1/channels/:id/meta/reauthorize', { preHandler: guard }, async (request, reply) => {
+    const { id } = request.params as { id: string };
+    return withSync(reply, 'kết nối lại Trang', async () => {
+      await metaReauthorize(request.user!.orgId, id, request.body);
+      logActivity({ orgId: request.user!.orgId, userId: request.user!.id, action: 'channel_reauthorize', entityType: 'channel_account', entityId: id, details: {} });
+      return listChannels(request.user!.orgId);
+    });
   });
 
   app.post('/api/v1/channels/sync-chatwoot', { preHandler: guard }, async (request, reply) => {

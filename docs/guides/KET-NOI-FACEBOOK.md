@@ -45,4 +45,5 @@ Không có đường "đăng nhập Facebook bằng mật khẩu để cào hộ
 - Tin Instagram đi qua hộp thư Trang (đường cũ của hộp thư ẩn, `instagram_id` trên Trang): cần thử thật xem bản 4.20.3 còn
   nhận đủ; OmniChat hiện tính các tin đó là kênh Messenger. Nếu không đạt, dùng đường "Instagram Login" riêng: đường này trả
   người dùng về trang quản trị hộp thư ẩn, cần thêm luật chuyển hướng ở Caddy để đưa về OmniChat.
-- Xử lý "Cần kết nối lại" (Meta đòi đăng nhập lại): thẻ kênh đã báo; nút đăng nhập lại ngay trong OmniChat chưa làm.
+- Nút "Kết nối lại" trên thẻ kênh (Gộp 3) mới thử bằng giả lập (Trang giả thứ hai luôn ở trạng thái cần kết nối lại).
+  Tài khoản Facebook đăng nhập lại phải là quản trị của đúng Trang đó, nếu không hộp thư ẩn trả 422.

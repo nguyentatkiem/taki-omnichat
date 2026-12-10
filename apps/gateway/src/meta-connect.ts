@@ -20,8 +20,12 @@ export interface MetaConnect {
   mode: Exclude<MetaMode, 'off'>;
   listPages(orgId: string, userAccessToken: string): Promise<{ selectionId: string; pages: MetaPage[] }>;
   connectPage(orgId: string, selectionId: string, pageId: string): Promise<SafeInbox>;
+  /** Trang cần đăng nhập lại: đổi token mới cho hộp thư đó. */
+  reauthorize(inboxId: number, userAccessToken: string): Promise<void>;
   /** Chỉ giả lập: hộp thư giả đã nối, gộp vào /chatwoot/inboxes. */
   extraInboxes(): SafeInbox[];
+  /** Chỉ giả lập: gỡ hộp thư giả. true = đã xử lý (không gọi hộp thư ẩn). */
+  removeMock(inboxId: number): boolean;
 }
 
 export class MetaConnectError extends Error {
@@ -92,14 +96,18 @@ export function liveMetaConnect(client: ChatwootClient, toSafe: (raw: unknown, a
       store.drop(selectionId);
       return inbox;
     },
+    async reauthorize(inboxId, userAccessToken) {
+      await client.reauthorizeFacebookPage(inboxId, userAccessToken);
+    },
     extraInboxes: () => [],
+    removeMock: () => false,
   };
 }
 
 export const MOCK_USER_TOKEN = 'mock-facebook-token';
 const MOCK_PAGES = [
   { id: '900000000000001', name: 'Spa Hoa Mai (giả lập)', category: 'Làm đẹp' },
-  { id: '900000000000002', name: 'TAKI Shop thử (giả lập)', category: 'Giáo dục' },
+  { id: '900000000000002', name: 'TAKI Shop thử (giả lập, cần kết nối lại)', category: 'Giáo dục' },
 ];
 
 export function mockMetaConnect(accountId: string, store = new SelectionStore()): MetaConnect {
@@ -119,13 +127,26 @@ export function mockMetaConnect(accountId: string, store = new SelectionStore())
       const inboxId = 9001 + registered.length;
       const inbox: SafeInbox = {
         inboxId, externalAccountId: `chatwoot:${accountId}:inbox:${inboxId}`, channelType: 'messenger',
-        chatwootChannel: 'Channel::FacebookPage', name: page.name, reauthorizationRequired: false, pageId,
+        // Trang giả thứ hai giả làm "Meta đòi đăng nhập lại" để thử nút Kết nối lại.
+        chatwootChannel: 'Channel::FacebookPage', name: page.name, reauthorizationRequired: pageId === MOCK_PAGES[1]!.id, pageId,
       };
       registered.push(inbox);
       store.drop(selectionId);
       return inbox;
     },
-    extraInboxes: () => [...registered],
+    async reauthorize(inboxId, userAccessToken) {
+      if (userAccessToken !== MOCK_USER_TOKEN) throw new MetaConnectError('Giả lập chỉ nhận token giả', 400);
+      const inbox = registered.find((r) => r.inboxId === inboxId);
+      if (!inbox) throw new MetaConnectError('Không tìm thấy hộp thư của Trang này', 404);
+      inbox.reauthorizationRequired = false;
+    },
+    extraInboxes: () => registered.map((r) => ({ ...r })),
+    removeMock(inboxId) {
+      const i = registered.findIndex((r) => r.inboxId === inboxId);
+      if (i < 0) return false;
+      registered.splice(i, 1);
+      return true;
+    },
   };
 }
 

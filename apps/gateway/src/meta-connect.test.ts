@@ -75,6 +75,23 @@ describe('Gộp bước 2: kết nối Facebook', () => {
     expect((await meta.listPages('o1', MOCK_USER_TOKEN)).pages[0]!.exists).toBe(true);
   });
 
+  it('Gộp 3: Trang giả thứ hai cần kết nối lại; đăng nhập lại xoá cờ; live gọi reauthorize_page', async () => {
+    const meta = mockMetaConnect('1');
+    const a = await meta.listPages('o1', MOCK_USER_TOKEN);
+    const ib = await meta.connectPage('o1', a.selectionId, a.pages[1]!.id);
+    expect(meta.extraInboxes()[0]!.reauthorizationRequired).toBe(true);
+    await expect(meta.reauthorize(ib.inboxId, 'x')).rejects.toMatchObject({ status: 400 });
+    await meta.reauthorize(ib.inboxId, MOCK_USER_TOKEN);
+    expect(meta.extraInboxes()[0]!.reauthorizationRequired).toBe(false);
+    await expect(meta.reauthorize(1234, MOCK_USER_TOKEN)).rejects.toMatchObject({ status: 404 });
+
+    const fetchMock = vi.fn(async (_u: string | URL | Request, _i?: RequestInit) => new Response('{}', { status: 200, headers: { 'content-type': 'application/json' } }));
+    const live = liveMetaConnect(new ChatwootClient({ baseUrl: 'http://cw.test', accountId: 1, apiToken: 'tok', fetch: fetchMock as typeof fetch }), toSafeInbox);
+    await live.reauthorize(4, 'USER');
+    expect(String(fetchMock.mock.calls[0]![0])).toBe('http://cw.test/api/v1/accounts/1/callbacks/reauthorize_page');
+    expect(live.removeMock(4)).toBe(false);
+  });
+
   it('HTTP: tắt → 503; sai token nội bộ → 401; thân sai → 400; luồng giả lập chạy trọn', async () => {
     const fakeRedis = () => ({ status: 'ready' }) as any;
     const base = { adapters: new Map(), ledger: new Ledger(fakeRedis()), internalToken: 'tok', busStatus: () => 'ready' };

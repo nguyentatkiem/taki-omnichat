@@ -4,8 +4,9 @@
 > "Chat trên website". Widget và mã nhúng đi qua địa chỉ OmniChat (`WIDGET_PUBLIC_URL` trong .env backend CRM; bỏ trống thì
 > dùng `CHATWOOT_PUBLIC_URL` như cũ). Bản dev: Vite chuyển tiếp `/widget`, `/packs/`, `/vite/`, `/api/v1/widget/`, `/cable`…
 > sang hộp thư ẩn (`apps/crm/frontend/vite.config.ts`, đổi đích bằng `VITE_CHATWOOT_PROXY_TARGET`). Chạy thật: dán
-> `infra/chatwoot/omnichat-app-widget.caddy` vào Caddyfile tên miền app. Các mục chỉnh sâu bên dưới (giờ làm việc, thương
-> hiệu chân khung) vẫn cần quản trị hộp thư ẩn trên máy chủ.
+> `infra/chatwoot/omnichat-app-widget.caddy` vào Caddyfile tên miền app. Gộp 3 (10/12/2026): màu, lời chào, "thường trả lời trong…",
+> giờ làm việc, tin ngoài giờ chỉnh ở thẻ Chat trên website → "Chỉnh khung chat"; gỡ kênh ở góc thẻ kênh. Còn phải vào hộp
+> thư ẩn: thương hiệu chân khung, form hỏi thông tin trước khi chat, xác minh khách đã đăng nhập (HMAC).
 
 Khung chat trên website là **widget của Chatwoot** (hộp thư loại Website). OmniChat không tự vẽ widget: màu, lời chào, giờ trả lời
 chỉnh trong Chatwoot, rồi bấm **Đồng bộ kênh** ở trang Kênh kết nối để OmniChat đọc về (mã nhúng + khung xem trước).

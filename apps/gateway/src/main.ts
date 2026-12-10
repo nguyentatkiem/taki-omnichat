@@ -17,7 +17,7 @@ import { PermanentIngestError, processChatwootEvent } from './chatwoot-hook.ts';
 import { createCrmClient } from './crm-client.ts';
 import { ContractViolation, processInbound } from './inbound.ts';
 import { Ledger } from './ledger.ts';
-import { buildServer, type WebInboxInput } from './server.ts';
+import { buildServer, type WebInboxInput, type WebInboxPatch } from './server.ts';
 
 function need(name: string): string {
   const v = process.env[name];
@@ -79,6 +79,8 @@ let chatwootQueue: Queue | null = null;
 let chatwootWorker: Worker | null = null;
 let chatwootInboxes: (() => Promise<{ accountId: string; inboxes: SafeInbox[] }>) | undefined;
 let meta: MetaConnect | undefined;
+let updateWebInbox: ((inboxId: number, input: WebInboxPatch) => Promise<{ accountId: string; inbox: SafeInbox }>) | undefined;
+let deleteInbox: ((inboxId: number) => Promise<void>) | undefined;
 const metaMode = metaModeFromEnv(process.env);
 let createWebInbox: ((input: WebInboxInput) => Promise<{ accountId: string; inbox: SafeInbox }>) | undefined;
 if (chatwootOn) {
@@ -99,6 +101,12 @@ if (chatwootOn) {
     if (!inbox) throw new Error('Chatwoot trả hộp thư không đọc được');
     return { accountId: client.accountId, inbox };
   };
+  updateWebInbox = async (inboxId, input) => {
+    const inbox = toSafeInbox(await client.updateWebInbox(inboxId, input), client.accountId);
+    if (!inbox) throw new Error('Chatwoot trả hộp thư không đọc được');
+    return { accountId: client.accountId, inbox };
+  };
+  deleteInbox = async (inboxId) => { await client.deleteInbox(inboxId); };
   meta = metaMode === 'live' ? liveMetaConnect(client, toSafeInbox) : metaMode === 'mock' ? mockMetaConnect(client.accountId) : undefined;
   if (meta?.mode === 'mock') console.warn('⚠️  META_CONNECT=mock: nút Kết nối Facebook chạy GIẢ LẬP, không gọi Facebook.');
   for (const type of CHATWOOT_CHANNELS) adapters.set(type, createChatwootAdapter({ type, client }));
@@ -157,7 +165,7 @@ const sendIdempotency = {
 };
 
 const app = buildServer({
-  adapters, ledger, internalToken, busStatus: () => redis.status, logger: true, sendIdempotency, chatwootInboxes, createWebInbox, meta, chatwootAccountId: cw.accountId,
+  adapters, ledger, internalToken, busStatus: () => redis.status, logger: true, sendIdempotency, chatwootInboxes, createWebInbox, updateWebInbox, deleteInbox, meta, chatwootAccountId: cw.accountId,
   chatwootHook: {
     secret: chatwootOn ? cw.webhookSecret : "", // thiếu cấu hình → route trả 503
     enqueue: async (jobId, payload) => {

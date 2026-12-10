@@ -8,6 +8,7 @@ import {
   normalizeChatwootEvent,
   signChatwootPayload,
   submittedChoice,
+  readWorkingHours,
   toSafeInbox,
   verifyChatwootSignature,
 } from './index.ts';
@@ -216,7 +217,8 @@ describe('inbox an toàn cho trang Kênh (bước 10)', () => {
     expect(s).toEqual({
       inboxId: 3, externalAccountId: 'chatwoot:1:inbox:3', channelType: 'webchat', chatwootChannel: 'Channel::WebWidget',
       name: 'taki.vn', reauthorizationRequired: false,
-      widget: { websiteToken: 'wTok123', websiteUrl: 'https://taki.vn', widgetColor: '#4F46E5', welcomeTitle: 'Chào anh chị', welcomeTagline: 'TAKI có thể giúp gì ạ?', hmacMandatory: false },
+      widget: { websiteToken: 'wTok123', websiteUrl: 'https://taki.vn', widgetColor: '#4F46E5', welcomeTitle: 'Chào anh chị', welcomeTagline: 'TAKI có thể giúp gì ạ?', hmacMandatory: false,
+        replyTime: 'in_a_few_minutes', workingHours: { enabled: false, days: [], open: '08:00', close: '17:30', outOfOfficeMessage: '' } },
     });
     expect(JSON.stringify(s)).not.toContain('BI-MAT');
   });
@@ -246,5 +248,43 @@ describe('Lô gộp: tạo hộp thư Chat website', () => {
     expect(String(url)).toBe('http://cw.test/api/v1/accounts/1/inboxes');
     expect(init!.method).toBe('POST');
     expect(JSON.parse(String(init!.body))).toEqual({ name: 'Web', channel: { type: 'web_widget', website_url: 'https://taki.vn', widget_color: '#F97316', welcome_title: 'Xin chào', welcome_tagline: '' } });
+  });
+});
+
+describe('Gộp 3: sửa khung chat, gỡ hộp thư, đăng nhập lại Trang', () => {
+  const setup = () => {
+    const fetchMock = vi.fn(async (_u: string | URL | Request, _i?: RequestInit) => new Response('{}', { status: 200, headers: { 'content-type': 'application/json' } }));
+    return { fetchMock, client: new ChatwootClient({ baseUrl: 'http://cw.test/', accountId: 1, apiToken: 'tok', fetch: fetchMock as typeof fetch }) };
+  };
+  it('readWorkingHours: ngày mở + khung giờ chung, mặc định khi trống', () => {
+    expect(readWorkingHours({ working_hours_enabled: true, out_of_office_message: 'Ngoài giờ', working_hours: [
+      { day_of_week: 0, closed_all_day: true }, { day_of_week: 1, closed_all_day: false, open_hour: 8, open_minutes: 30, close_hour: 21, close_minutes: 0 },
+      { day_of_week: 2, closed_all_day: false, open_hour: 8, open_minutes: 30, close_hour: 21, close_minutes: 0 },
+    ] })).toEqual({ enabled: true, days: [1, 2], open: '08:30', close: '21:00', outOfOfficeMessage: 'Ngoài giờ' });
+    expect(readWorkingHours({}).days).toEqual([]);
+  });
+  it('updateWebInbox: PATCH đủ 7 ngày, giờ Việt Nam, không gửi channel.type', async () => {
+    const { fetchMock, client } = setup();
+    await client.updateWebInbox(3, { name: 'Web', websiteUrl: 'https://taki.vn', widgetColor: '#F97316', welcomeTitle: 'Chào', welcomeTagline: '', replyTime: 'in_a_few_hours',
+      workingHours: { enabled: true, days: [1, 2, 3, 4, 5, 6], open: '08:00', close: '17:30', outOfOfficeMessage: 'Mai em trả lời ạ' } });
+    const [url, init] = fetchMock.mock.calls[0]!;
+    expect(String(url)).toBe('http://cw.test/api/v1/accounts/1/inboxes/3');
+    expect(init!.method).toBe('PATCH');
+    const b = JSON.parse(String(init!.body));
+    expect(b.timezone).toBe('Asia/Ho_Chi_Minh');
+    expect(b.working_hours).toHaveLength(7);
+    expect(b.working_hours[0]).toMatchObject({ day_of_week: 0, closed_all_day: true });
+    expect(b.working_hours[1]).toMatchObject({ day_of_week: 1, closed_all_day: false, open_hour: 8, open_minutes: 0, close_hour: 17, close_minutes: 30 });
+    expect(b.channel).toMatchObject({ reply_time: 'in_a_few_hours', widget_color: '#F97316' });
+    expect(b.channel.type).toBeUndefined();
+  });
+  it('deleteInbox + reauthorizeFacebookPage gọi đúng đường', async () => {
+    const { fetchMock, client } = setup();
+    await client.deleteInbox(4);
+    await client.reauthorizeFacebookPage(4, 'USER');
+    expect(fetchMock.mock.calls[0]![1]!.method).toBe('DELETE');
+    expect(String(fetchMock.mock.calls[0]![0])).toBe('http://cw.test/api/v1/accounts/1/inboxes/4');
+    expect(String(fetchMock.mock.calls[1]![0])).toBe('http://cw.test/api/v1/accounts/1/callbacks/reauthorize_page');
+    expect(JSON.parse(String(fetchMock.mock.calls[1]![1]!.body))).toEqual({ omniauth_token: 'USER', inbox_id: 4 });
   });
 });

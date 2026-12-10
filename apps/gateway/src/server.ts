@@ -31,6 +31,9 @@ export interface ServerDeps {
   chatwootInboxes?: () => Promise<{ accountId: string; inboxes: SafeInbox[] }>;
   /** Tạo hộp thư Chat website (OmniChat tự tạo, không cần mở Chatwoot). */
   createWebInbox?: (input: WebInboxInput) => Promise<{ accountId: string; inbox: SafeInbox }>;
+  /** Gộp 3: sửa khung chat website / gỡ hộp thư (Chatwoot ẩn). */
+  updateWebInbox?: (inboxId: number, input: WebInboxPatch) => Promise<{ accountId: string; inbox: SafeInbox }>;
+  deleteInbox?: (inboxId: number) => Promise<void>;
   /** Gộp bước 2: kết nối Facebook/Instagram. Không có = tắt (META_CONNECT=off). */
   meta?: MetaConnect;
   chatwootAccountId?: string;
@@ -133,6 +136,43 @@ export function buildServer(deps: ServerDeps): FastifyInstance {
     }
   });
 
+  // ── Gộp 3: sửa khung chat website, gỡ hộp thư ──
+  const inboxIdOf = (v: unknown) => (typeof v === 'string' && /^\d{1,9}$/.test(v) ? Number(v) : 0);
+
+  app.patch<{ Params: { id: string } }>('/chatwoot/inboxes/:id/web', async (req, reply) => {
+    if (!tokenOk(req, deps.internalToken)) return reply.status(401).send({ error: 'Sai token nội bộ' });
+    if (!deps.updateWebInbox) return reply.status(503).send({ error: 'Gateway chưa bật hộp thư web (thiếu CHATWOOT_* trong .env)' });
+    const id = inboxIdOf(req.params.id);
+    if (!id) return reply.status(400).send({ error: 'Mã hộp thư không hợp lệ' });
+    const input = parseWebInboxPatch(req.body);
+    if (typeof input === 'string') return reply.status(400).send({ error: input });
+    try {
+      return await deps.updateWebInbox(id, input);
+    } catch (err) {
+      req.log.warn(err);
+      const status = err instanceof ChannelSendError ? err.status : undefined;
+      return reply.status(status === 404 ? 404 : status === 422 ? 422 : 502).send({ error: `Không lưu được khung chat${status ? ` (mã ${status})` : ''}: ${(err as Error).message}` });
+    }
+  });
+
+  app.delete<{ Params: { id: string } }>('/chatwoot/inboxes/:id', async (req, reply) => {
+    if (!tokenOk(req, deps.internalToken)) return reply.status(401).send({ error: 'Sai token nội bộ' });
+    const id = inboxIdOf(req.params.id);
+    if (!id) return reply.status(400).send({ error: 'Mã hộp thư không hợp lệ' });
+    try {
+      if (deps.meta?.removeMock(id)) return { ok: true };
+      if (!deps.deleteInbox) return reply.status(503).send({ error: 'Gateway chưa bật Chatwoot (thiếu CHATWOOT_* trong .env)' });
+      await deps.deleteInbox(id);
+      return { ok: true };
+    } catch (err) {
+      req.log.warn(err);
+      const status = err instanceof ChannelSendError ? err.status : undefined;
+      // Hộp thư đã không còn → coi như gỡ xong.
+      if (status === 404) return { ok: true };
+      return reply.status(502).send({ error: `Không gỡ được hộp thư${status ? ` (mã ${status})` : ''}: ${(err as Error).message}` });
+    }
+  });
+
   // ── Gộp bước 2: Kết nối Facebook / Instagram ──
   app.get('/chatwoot/meta/status', async (req, reply) => {
     if (!tokenOk(req, deps.internalToken)) return reply.status(401).send({ error: 'Sai token nội bộ' });
@@ -176,6 +216,21 @@ export function buildServer(deps: ServerDeps): FastifyInstance {
     }
   });
 
+  app.post('/chatwoot/meta/reauthorize', async (req, reply) => {
+    if (!tokenOk(req, deps.internalToken)) return reply.status(401).send({ error: 'Sai token nội bộ' });
+    if (!deps.meta) return reply.status(503).send({ error: 'Chưa bật kết nối Facebook (META_CONNECT)' });
+    const b = (req.body ?? {}) as Record<string, unknown>;
+    const id = typeof b.inboxId === 'number' && Number.isInteger(b.inboxId) && b.inboxId > 0 ? b.inboxId : 0;
+    const token = typeof b.userAccessToken === 'string' ? b.userAccessToken.trim() : '';
+    if (!id || !token || token.length > 1000) return reply.status(400).send({ error: 'Thiếu hộp thư hoặc token Facebook' });
+    try {
+      await deps.meta.reauthorize(id, token);
+      return { ok: true };
+    } catch (err) {
+      return metaFail(req, reply, err);
+    }
+  });
+
   app.get<{ Params: { day: string }; Querystring: { ids?: string } }>('/ledger/:day', async (req, reply) => {
     if (!tokenOk(req, deps.internalToken)) return reply.status(401).send({ error: 'Sai token nội bộ' });
     if (!/^\d{4}-\d{2}-\d{2}$/.test(req.params.day)) return reply.status(400).send({ error: 'Ngày dạng YYYY-MM-DD' });
@@ -207,4 +262,29 @@ export function parseWebInboxInput(body: unknown): WebInboxInput | string {
   const widgetColor = str(b.widgetColor, 7) || '#F97316';
   if (!/^#[0-9a-f]{6}$/i.test(widgetColor)) return 'Màu dạng #RRGGBB';
   return { name, websiteUrl, widgetColor, welcomeTitle: str(b.welcomeTitle, 100), welcomeTagline: str(b.welcomeTagline, 255) };
+}
+
+export interface WebInboxPatch extends WebInboxInput {
+  replyTime: 'in_a_few_minutes' | 'in_a_few_hours' | 'in_a_day';
+  workingHours: { enabled: boolean; days: number[]; open: string; close: string; outOfOfficeMessage: string };
+}
+
+/** Kiểm thân sửa khung chat: như khi tạo + thời gian trả lời + giờ làm việc. Thuần. */
+export function parseWebInboxPatch(body: unknown): WebInboxPatch | string {
+  const base = parseWebInboxInput(body);
+  if (typeof base === 'string') return base;
+  const b = (body && typeof body === 'object' ? body : {}) as Record<string, unknown>;
+  const replyTime = b.replyTime ?? 'in_a_few_minutes';
+  if (replyTime !== 'in_a_few_minutes' && replyTime !== 'in_a_few_hours' && replyTime !== 'in_a_day') return 'Thời gian trả lời không hợp lệ';
+  const w = (b.workingHours && typeof b.workingHours === 'object' ? b.workingHours : {}) as Record<string, unknown>;
+  const enabled = w.enabled === true;
+  const days = Array.isArray(w.days) ? [...new Set(w.days.filter((d): d is number => Number.isInteger(d) && d >= 0 && d <= 6))].sort() : [];
+  const time = (v: unknown, dflt: string) => (typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v) ? v : v === undefined ? dflt : null);
+  const open = time(w.open, '08:00');
+  const close = time(w.close, '17:30');
+  if (!open || !close) return 'Giờ dạng HH:MM';
+  if (enabled && !days.length) return 'Bật giờ làm việc thì chọn ít nhất một ngày';
+  if (enabled && open >= close) return 'Giờ đóng phải sau giờ mở';
+  const outOfOfficeMessage = typeof w.outOfOfficeMessage === 'string' ? w.outOfOfficeMessage.trim().slice(0, 500) : '';
+  return { ...base, replyTime, workingHours: { enabled, days, open, close, outOfOfficeMessage } };
 }

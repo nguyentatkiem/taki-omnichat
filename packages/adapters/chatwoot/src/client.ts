@@ -178,6 +178,39 @@ export class ChatwootClient {
     });
   }
 
+  /** Gộp 3: sửa khung chat website (tên, website, màu, lời chào, thời gian trả lời, giờ làm việc giờ Việt Nam). */
+  async updateWebInbox(inboxId: number, input: {
+    name: string; websiteUrl: string; widgetColor: string; welcomeTitle: string; welcomeTagline: string;
+    replyTime: string; workingHours: { enabled: boolean; days: number[]; open: string; close: string; outOfOfficeMessage: string };
+  }): Promise<unknown> {
+    const [oh, om] = input.workingHours.open.split(':').map(Number);
+    const [ch, cm] = input.workingHours.close.split(':').map(Number);
+    const working_hours = [0, 1, 2, 3, 4, 5, 6].map((d) => input.workingHours.days.includes(d)
+      ? { day_of_week: d, closed_all_day: false, open_all_day: false, open_hour: oh, open_minutes: om, close_hour: ch, close_minutes: cm }
+      : { day_of_week: d, closed_all_day: true, open_all_day: false });
+    return this.call<unknown>(`/inboxes/${inboxId}`, {
+      method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: input.name, working_hours_enabled: input.workingHours.enabled, out_of_office_message: input.workingHours.outOfOfficeMessage,
+        timezone: 'Asia/Ho_Chi_Minh', working_hours,
+        // KHÔNG gửi channel.type khi sửa: hộp thư ẩn báo lỗi 500 (unknown attribute 'type'); type chỉ dùng lúc tạo.
+        channel: { website_url: input.websiteUrl, widget_color: input.widgetColor, welcome_title: input.welcomeTitle, welcome_tagline: input.welcomeTagline, reply_time: input.replyTime },
+      }),
+    });
+  }
+
+  /** Gộp 3: gỡ hộp thư (hộp thư ẩn xoá ngầm; OmniChat vẫn giữ hội thoại cũ). */
+  async deleteInbox(inboxId: number): Promise<unknown> {
+    return this.call<unknown>(`/inboxes/${inboxId}`, { method: 'DELETE' });
+  }
+
+  /** Gộp 3: Trang Facebook cần đăng nhập lại → đổi token mới cho đúng hộp thư đó. */
+  async reauthorizeFacebookPage(inboxId: number, omniauthToken: string): Promise<unknown> {
+    return this.call<unknown>('/callbacks/reauthorize_page', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ omniauth_token: omniauthToken, inbox_id: inboxId }),
+    });
+  }
+
   get accountId(): string {
     return String(this.opts.accountId);
   }
