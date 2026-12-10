@@ -2985,3 +2985,22 @@ model KnowledgeChunk {
   @@index([orgId])
   @@map("knowledge_chunks")
 }
+
+// Lô 11: DNA doanh nghiệp theo phiên bản. Mỗi tổ chức tối đa 1 bản nháp + 1 bản đang dùng (index một phần trong
+// migration). sections = [{ key, text, approved, source: ai|manual }]. Kích hoạt bản mới → tắt mọi ô tự gửi.
+model AiDnaVersion {
+  id          String    @id @default(uuid())
+  orgId       String    @map("org_id")
+  version     Int
+  status      String    @default("draft") // draft | active | archived
+  sections    Json      @default("[]")
+  createdBy   String    @map("created_by")
+  approvedBy  String?   @map("approved_by")
+  activatedAt DateTime? @map("activated_at")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+
+  @@unique([orgId, version])
+  @@index([orgId, status])
+  @@map("ai_dna_versions")
+}

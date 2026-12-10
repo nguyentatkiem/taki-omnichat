@@ -32,7 +32,7 @@ const READ_TOOLS: ClaudeTool[] = [
   },
   {
     name: "search_knowledge",
-    description: "Tìm trong kho tri thức của TAKI (bảng giá, câu hỏi thường gặp, tài liệu sản phẩm) khi tài liệu đã có chưa đủ để trả lời. Trả về tối đa 5 đoạn.",
+    description: "Tìm trong kho tri thức của doanh nghiệp (bảng giá, câu hỏi thường gặp, tài liệu sản phẩm) khi tài liệu đã có chưa đủ để trả lời. Trả về tối đa 5 đoạn.",
     input_schema: {
       type: "object",
       properties: { query: { type: "string", description: "Từ khoá tiếng Việt, ví dụ: học phí khoá AI cho CEO" } },

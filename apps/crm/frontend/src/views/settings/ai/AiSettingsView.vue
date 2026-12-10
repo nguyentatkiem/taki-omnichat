@@ -44,12 +44,13 @@
     </header>
 
     <div v-if="error" class="alert bad" role="alert">{{ error }} <button class="link" @click="load">Thử lại</button></div>
-    <p v-if="loading && !data && section !== 'lessons'" class="muted">Đang tải…</p>
+    <p v-if="loading && !data && section !== 'lessons' && section !== 'dna'" class="muted">Đang tải…</p>
 
     <KnowledgeView v-if="section === 'knowledge'" embedded />
     <LessonsPanel v-if="section === 'lessons'" />
+    <DnaPanel v-if="section === 'dna'" />
 
-    <div v-if="data && section !== 'knowledge' && section !== 'lessons'" class="ais-body" :class="{ 'with-side': section === 'autonomy' }">
+    <div v-if="data && section !== 'knowledge' && section !== 'lessons' && section !== 'dna'" class="ais-body" :class="{ 'with-side': section === 'autonomy' }">
       <main class="ais-main">
         <!-- ── Mức tự chủ ── -->
         <section v-if="section === 'autonomy'" aria-label="Mức tự chủ">
@@ -286,6 +287,7 @@ import { apiErrorText, onAiEvent } from '@/composables/use-ai-handling';
 import { useToast } from '@/composables/use-toast';
 import ShadowReportPanel from './ShadowReportPanel.vue';
 import LessonsPanel from './LessonsPanel.vue';
+import DnaPanel from './DnaPanel.vue';
 
 interface Channel {
   id: string; type: string; label: string; displayName: string | null; status: string; autonomyLevel: number;
@@ -322,6 +324,7 @@ interface AiSettingsData {
 
 const SECTIONS = [
   { id: 'autonomy', label: 'Mức tự chủ', title: 'Mức tự chủ của AI', desc: 'Chọn mức AI được tự gửi tin cho từng kênh và từng loại câu hỏi.' },
+  { id: 'dna', label: 'DNA doanh nghiệp', title: 'DNA doanh nghiệp', desc: 'Doanh nghiệp là ai, bán gì, nói giọng nào, điều gì cấm nói. AI soạn nháp, chủ duyệt từng mục, mỗi lần đổi lưu thành phiên bản mới.' },
   { id: 'knowledge', label: 'Kho tri thức', title: 'Kho tri thức', desc: 'AI chỉ trả lời giá, chính sách, thông tin sản phẩm theo kho này. Điều gì không có trong kho, AI nói sẽ hỏi lại nhân viên.' },
   { id: 'lessons', label: 'Bài học của AI', title: 'Bài học của AI', desc: 'AI học từ những lần nhân viên sửa hoặc bỏ nháp. Chủ hoặc quản trị duyệt bài nào, AI mới dùng bài đó.' },
   { id: 'voice', label: 'Giọng thương hiệu', title: 'Giọng thương hiệu', desc: 'AI trả lời khách bằng giọng của doanh nghiệp, trên mọi kênh.' },

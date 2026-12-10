@@ -10,10 +10,10 @@
 import { createHash } from "node:crypto";
 import type { AgentContext, AgentHandoffResult, AgentKnowledge, AgentRunInput, AgentSendStatus, GuardrailHit } from "@opc/channel-sdk/agent";
 import { DailyBudget, type ClaudeCallResult, type ClaudeChatApi } from "./llm/claude-api.ts";
-import { CLASSIFY_JSON_SCHEMA, parseClassification, ROUTER_RULES, type Classification } from "./classify.ts";
+import { CLASSIFY_JSON_SCHEMA, parseClassification, routerRules, type Classification } from "./classify.ts";
 import { CrmError, type CrmApi } from "./crm-client.ts";
 import { amountsIn, guard, type DeliveryMode } from "./guardrails.ts";
-import { BASE_RULES, brandVoiceBlock, dynamicContext, examplesBlock, knowledgeBlock, knowledgeQuery, lessonsBlock, precheck, toTurns } from "./prompt.ts";
+import { baseRules, brandOf, brandVoiceBlock, dnaBlock, dynamicContext, examplesBlock, knowledgeBlock, knowledgeQuery, lessonsBlock, precheck, toTurns } from "./prompt.ts";
 import { asksForHumanDirectly, handoffSummary, routeFor, type HandoffReason } from "./routes.ts";
 import { DNA_SKILL, type SkillLibrary } from "./skills.ts";
 import type { PancakeApi } from "./pancake.ts";
@@ -178,6 +178,7 @@ export async function runTurn(job: TurnJob, deps: TurnDeps): Promise<TurnOutcome
   }
 
   const pre = precheck(ctx, now());
+  const brand = brandOf(ctx.policy);
   const lastIn = ctx.lastInbound;
   if (!pre.go && (!pre.record || !lastIn)) return { status: "off", reason: pre.reason, recorded: "no", costUsd: 0 };
 
@@ -258,7 +259,7 @@ export async function runTurn(job: TurnJob, deps: TurnDeps): Promise<TurnOutcome
   // 1. Phân loại
   const routerCall = await deps.claude.call({
     role: "router",
-    cachedSystem: [ROUTER_RULES],
+    cachedSystem: [ctx.policy.dna ? routerRules(brand.name, ctx.policy.dna.brief) : routerRules()],
     dynamicSystem: `Kênh: ${ctx.channel.label}`,
     messages: toTurns(ctx.messages, 8),
     maxTokens: 1024,
@@ -291,10 +292,13 @@ export async function runTurn(job: TurnJob, deps: TurnDeps): Promise<TurnOutcome
   }
   if (route.action === "handoff") return handoff(route.agent, route.reason, {}, route.reason === "high_value_order" ? { orderVnd } : {});
 
-  const dna = deps.skills.get(DNA_SKILL);
-  const skillTexts = route.skills.map((s) => deps.skills.get(s)).filter((s): s is NonNullable<typeof s> => s !== null);
+  // Lô 11: DNA của chính tổ chức (chủ đã duyệt); chưa có → DNA mặc định của bản cài.
+  const dna = ctx.policy.dna ? { name: "dna-doanh-nghiep", text: dnaBlock(ctx.policy.dna) } : deps.skills.get(DNA_SKILL);
+  // Skill bán hàng đi kèm bản cài là kịch bản riêng của TAKI → tổ chức có DNA riêng thì KHÔNG nạp (Lô 12: skill theo ngành).
+  const routeSkills = ctx.policy.dna ? [] : route.skills;
+  const skillTexts = routeSkills.map((s) => deps.skills.get(s)).filter((s): s is NonNullable<typeof s> => s !== null);
   if (!dna) log(`[omnichat] thiếu skill ${DNA_SKILL}`);
-  for (const s of route.skills) if (!skillTexts.some((t) => t.name === s)) log(`[omnichat] thiếu skill ${s}`);
+  for (const s of routeSkills) if (!skillTexts.some((t) => t.name === s)) log(`[omnichat] thiếu skill ${s}`);
   const agent = [route.agent, ...skillTexts.map((s) => s.name)].join(":");
 
   // 3. Kho tri thức (bước 8): kho nhỏ → nguyên kho trong phần prompt được cache (dùng chung mọi lượt); kho lớn → đoạn
@@ -307,12 +311,12 @@ export async function runTurn(job: TurnJob, deps: TurnDeps): Promise<TurnOutcome
     log(`[omnichat] không đọc được kho tri thức: ${(err as Error).message}`);
     acc.hits.push({ rule: "knowledge", action: "allow", detail: "error" });
   }
-  const kbText = kb ? knowledgeBlock(kb.chunks, kb.mode) : "";
+  const kbText = kb ? knowledgeBlock(kb.chunks, kb.mode, brand.short) : "";
 
   // 4. Soạn
   const voice = brandVoiceBlock(ctx.policy.brandVoice);
   const lessons = lessonsBlock(ctx.policy.lessons?.rules);
-  const shared = [BASE_RULES, ...(dna ? [dna.text] : []), ...(voice ? [voice] : []), ...(lessons ? [lessons] : []), ...(kb?.mode === "full" && kbText ? [kbText] : [])];
+  const shared = [baseRules(brand), ...(dna ? [dna.text] : []), ...(voice ? [voice] : []), ...(lessons ? [lessons] : []), ...(kb?.mode === "full" && kbText ? [kbText] : [])];
   const examples = examplesBlock(ctx.policy.lessons?.examples, cls.intent);
   if (lessons || examples) acc.hits.push({ rule: "lessons", action: "allow", detail: `rules=${ctx.policy.lessons?.rules.length ?? 0}:examples=${examples ? (examples.match(/<cau_mau /g)?.length ?? 0) : 0}` });
   const dynamic = [dynamicContext(ctx, cls, now()), ...(examples ? [examples] : [])].join("\n\n");

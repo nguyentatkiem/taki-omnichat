@@ -2,7 +2,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { ChannelSendError, type ChannelAdapter, type NormalizedMessage } from '@opc/channel-sdk';
 import { ContractViolation, processInbound } from './inbound.ts';
 import { Ledger, ledgerMember, vnDay, type LedgerRedis } from './ledger.ts';
-import { buildServer } from './server.ts';
+import { buildServer, parseWebInboxInput, parseWebInboxPatch } from './server.ts';
+import { mockMetaConnect } from './meta-connect.ts';
 
 function fakeRedis(): LedgerRedis {
   const sets = new Map<string, Set<string>>();
@@ -178,6 +179,29 @@ describe('HTTP /send — chống gửi trùng kênh ngoài Zalo (GĐ 2)', () => 
   });
 });
 
+describe('HTTP POST /chatwoot/inboxes/web — Lô gộp: OmniChat tự tạo Chat website', () => {
+  const base = { adapters: new Map(), ledger: new Ledger(fakeRedis()), internalToken: 'tok', busStatus: () => 'ready' };
+  const H = { 'x-opc-internal-token': 'tok' };
+  const inbox = { inboxId: 5, externalAccountId: 'chatwoot:1:inbox:5', channelType: 'webchat' as const, chatwootChannel: 'Channel::WebWidget', name: 'Web', reauthorizationRequired: false };
+  it('sai token → 401; chưa bật → 503; thân sai → 400 kèm lý do; đúng → gọi tạo với dữ liệu đã làm sạch', async () => {
+    const create = vi.fn(async () => ({ accountId: '1', inbox }));
+    const app = buildServer({ ...base, createWebInbox: create });
+    expect((await app.inject({ method: 'POST', url: '/chatwoot/inboxes/web', payload: {} })).statusCode).toBe(401);
+    expect((await buildServer(base).inject({ method: 'POST', url: '/chatwoot/inboxes/web', headers: H, payload: {} })).statusCode).toBe(503);
+    const bad = await app.inject({ method: 'POST', url: '/chatwoot/inboxes/web', headers: H, payload: { name: 'Web', websiteUrl: 'javascript:alert(1)' } });
+    expect(bad.statusCode).toBe(400);
+    expect(create).not.toHaveBeenCalled();
+    const ok = await app.inject({ method: 'POST', url: '/chatwoot/inboxes/web', headers: H, payload: { name: '  Web  ', websiteUrl: 'https://taki.vn/khoa-hoc?x=1' } });
+    expect(ok.json()).toEqual({ accountId: '1', inbox });
+    expect(create).toHaveBeenCalledWith({ name: 'Web', websiteUrl: 'https://taki.vn', widgetColor: '#F97316', welcomeTitle: '', welcomeTagline: '' });
+  });
+  it('kiểm thân: tên ngắn, màu sai', () => {
+    expect(parseWebInboxInput({ name: 'A', websiteUrl: 'https://a.vn' })).toBe('Tên hộp thư cần ít nhất 2 ký tự');
+    expect(parseWebInboxInput({ name: 'AB', websiteUrl: 'https://a.vn', widgetColor: 'red' })).toBe('Màu dạng #RRGGBB');
+    expect(parseWebInboxInput({ name: 'AB', websiteUrl: 'a.vn' })).toBe('Địa chỉ website không hợp lệ');
+  });
+});
+
 describe('HTTP /chatwoot/inboxes — trang Kênh ZL CRM (GĐ 2 bước 10)', () => {
   const base = { adapters: new Map(), ledger: new Ledger(fakeRedis()), internalToken: 'tok', busStatus: () => 'ready' };
   const H = { 'x-opc-internal-token': 'tok' };
@@ -194,5 +218,46 @@ describe('HTTP /chatwoot/inboxes — trang Kênh ZL CRM (GĐ 2 bước 10)', () 
     const r = await bad.inject({ method: 'GET', url: '/chatwoot/inboxes', headers: H });
     expect(r.statusCode).toBe(502);
     expect(r.json().error).toContain('mã 401');
+  });
+});
+
+describe('Gộp 3: sửa khung chat, gỡ hộp thư', () => {
+  const base = { adapters: new Map(), ledger: new Ledger(fakeRedis()), internalToken: 'tok', busStatus: () => 'ready' };
+  const H = { 'x-opc-internal-token': 'tok' };
+  const good = { name: 'Web', websiteUrl: 'https://taki.vn', replyTime: 'in_a_day', workingHours: { enabled: true, days: [1, 2, 2, 9], open: '08:00', close: '21:00', outOfOfficeMessage: ' Ngoài giờ ' } };
+  it('parseWebInboxPatch: lọc ngày, kiểm giờ, mặc định hợp lý', () => {
+    expect(parseWebInboxPatch(good)).toMatchObject({ replyTime: 'in_a_day', workingHours: { enabled: true, days: [1, 2], open: '08:00', close: '21:00', outOfOfficeMessage: 'Ngoài giờ' } });
+    expect(parseWebInboxPatch({ name: 'Web', websiteUrl: 'https://a.vn' })).toMatchObject({ replyTime: 'in_a_few_minutes', workingHours: { enabled: false, days: [] } });
+    expect(parseWebInboxPatch({ ...good, replyTime: 'now' })).toBe('Thời gian trả lời không hợp lệ');
+    expect(parseWebInboxPatch({ ...good, workingHours: { ...good.workingHours, open: '25:00' } })).toBe('Giờ dạng HH:MM');
+    expect(parseWebInboxPatch({ ...good, workingHours: { ...good.workingHours, open: '22:00' } })).toBe('Giờ đóng phải sau giờ mở');
+    expect(parseWebInboxPatch({ ...good, workingHours: { ...good.workingHours, days: [] } })).toBe('Bật giờ làm việc thì chọn ít nhất một ngày');
+  });
+  it('PATCH /chatwoot/inboxes/:id/web: token, mã sai, thân sai, đúng', async () => {
+    const inbox = { inboxId: 3, externalAccountId: 'chatwoot:1:inbox:3', channelType: 'webchat' as const, chatwootChannel: 'Channel::WebWidget', name: 'Web', reauthorizationRequired: false };
+    const upd = vi.fn(async () => ({ accountId: '1', inbox }));
+    const app = buildServer({ ...base, updateWebInbox: upd });
+    expect((await app.inject({ method: 'PATCH', url: '/chatwoot/inboxes/3/web', payload: good })).statusCode).toBe(401);
+    expect((await app.inject({ method: 'PATCH', url: '/chatwoot/inboxes/abc/web', headers: H, payload: good })).statusCode).toBe(400);
+    expect((await app.inject({ method: 'PATCH', url: '/chatwoot/inboxes/3/web', headers: H, payload: { name: 'W' } })).statusCode).toBe(400);
+    const ok = await app.inject({ method: 'PATCH', url: '/chatwoot/inboxes/3/web', headers: H, payload: good });
+    expect(ok.statusCode).toBe(200);
+    expect(upd).toHaveBeenCalledWith(3, expect.objectContaining({ replyTime: 'in_a_day' }));
+  });
+  it('DELETE /chatwoot/inboxes/:id: gỡ thật; hộp thư đã mất (404) coi như xong; hộp thư giả gỡ trong bộ nhớ', async () => {
+    const del = vi.fn(async () => {});
+    const app = buildServer({ ...base, deleteInbox: del });
+    expect((await app.inject({ method: 'DELETE', url: '/chatwoot/inboxes/4', headers: H })).json()).toEqual({ ok: true });
+    expect(del).toHaveBeenCalledWith(4);
+    const gone = buildServer({ ...base, deleteInbox: async () => { throw new ChannelSendError('Not found', 'permanent', 404); } });
+    expect((await gone.inject({ method: 'DELETE', url: '/chatwoot/inboxes/4', headers: H })).json()).toEqual({ ok: true });
+    const meta = mockMetaConnect('1');
+    const p = await meta.listPages('o', 'mock-facebook-token');
+    await meta.connectPage('o', p.selectionId, p.pages[0]!.id);
+    const del2 = vi.fn(async () => {});
+    const m = buildServer({ ...base, deleteInbox: del2, meta });
+    expect((await m.inject({ method: 'DELETE', url: '/chatwoot/inboxes/9001', headers: H })).json()).toEqual({ ok: true });
+    expect(del2).not.toHaveBeenCalled();
+    expect(meta.extraInboxes()).toHaveLength(0);
   });
 });

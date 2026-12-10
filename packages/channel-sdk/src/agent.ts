@@ -44,6 +44,36 @@ const hhmm = z.string().regex(/^([01]\d|2[0-3]):([0-5]\d)$/);
  * Chưa có dòng agent_settings → mặc định an toàn: enabled=false, shadowMode=true.
  * Ý định không có trong `intents` = không được tự gửi (chỉ nháp).
  */
+/*
+ * ── Lô 11: Xưởng DNA doanh nghiệp ──
+ * Mỗi tổ chức có DNA riêng gồm các mục cố định; chủ duyệt từng mục rồi kích hoạt một phiên bản.
+ */
+export const DNA_SECTIONS = [
+  { key: 'ten', label: 'Tên thương hiệu', hint: 'Tên AI xưng khi nói chuyện với khách, ví dụ "TAKI Academy"', maxChars: 80, required: true },
+  { key: 'mo_ta_ngan', label: 'Một câu: bán gì, cho ai', hint: 'Bộ phân loại tin nhắn dùng câu này để hiểu doanh nghiệp', maxChars: 200, required: true },
+  { key: 'gioi_thieu', label: 'Giới thiệu doanh nghiệp', hint: 'Là ai, làm gì, khác biệt ở đâu', maxChars: 2000, required: true },
+  { key: 'khach_hang', label: 'Khách hàng mục tiêu', hint: 'Ai mua, họ cần gì, họ hay lo điều gì', maxChars: 1500, required: false },
+  { key: 'san_pham', label: 'Sản phẩm, dịch vụ chính', hint: 'Tên, công dụng, điểm mạnh. Giá để ở Bảng giá của Kho tri thức', maxChars: 3000, required: true },
+  { key: 'giong_noi', label: 'Giọng nói, xưng hô', hint: 'Xưng gì, gọi khách là gì, trang trọng hay thân mật', maxChars: 1500, required: true },
+  { key: 'chinh_sach', label: 'Chính sách', hint: 'Đổi trả, bảo hành, giao hàng, thanh toán, hoàn tiền', maxChars: 2000, required: false },
+  { key: 'cam_noi', label: 'Điều cấm nói, cấm hứa', hint: 'Câu chữ, cam kết, so sánh AI không bao giờ được viết', maxChars: 1500, required: true },
+] as const;
+export type DnaSectionKey = (typeof DNA_SECTIONS)[number]['key'];
+export const DNA_SECTION_KEYS = DNA_SECTIONS.map((s) => s.key) as readonly DnaSectionKey[];
+/** Trần chữ của khối DNA đưa vào prompt. */
+export const DNA_TEXT_MAX = 16_000;
+
+export const agentDnaSchema = z.object({
+  version: z.number().int().positive(),
+  /** Tên AI xưng với khách. */
+  brandName: z.string().trim().min(1).max(80),
+  /** Một câu: bán gì, cho ai (bộ phân loại dùng). */
+  brief: z.string().max(200),
+  /** Khối DNA đã ghép (Markdown nhẹ). */
+  text: z.string().min(1).max(DNA_TEXT_MAX),
+});
+export type AgentDna = z.infer<typeof agentDnaSchema>;
+
 export const agentPolicySchema = z.object({
   /** Công tắc tổng. false → bộ AI không làm gì, kể cả nháp. */
   enabled: z.boolean(),
@@ -79,6 +109,12 @@ export const agentPolicySchema = z.object({
       answer: z.string().min(1).max(600),
     })).max(30),
   }).default({ rules: [], examples: [] }),
+  /**
+   * Lô 11: DNA doanh nghiệp CHỦ ĐÃ DUYỆT (bản đang dùng). Thay skill DNA mặc định của bộ AI; tên thương hiệu thay chữ
+   * "TAKI" trong luật nền, bộ phân loại, câu nhận là AI. Là NGUỒN SỰ THẬT như skill DNA (vào `facts` của lớp kiểm tra).
+   * null = tổ chức chưa có DNA → bộ AI dùng DNA mặc định của bản cài.
+   */
+  dna: agentDnaSchema.nullable().default(null),
 });
 export type AgentPolicy = z.infer<typeof agentPolicySchema>;
 
@@ -488,5 +524,36 @@ export function parseAgentAssistJob(input: unknown): { ok: true; value: z.output
 }
 export function parseAgentAssistResult(input: unknown): { ok: true; value: AgentAssistResult } | { ok: false; error: string } {
   const r = agentAssistResultSchema.safeParse(input);
+  return r.success ? { ok: true, value: r.data } : { ok: false, error: z.prettifyError(r.error) };
+}
+
+/*
+ * ── Lô 11: AI soạn nháp DNA ──
+ * ZL CRM xếp job tên 'dna' lên hàng `agent-assist` rồi chờ. Bộ AI đọc phần giới thiệu chủ dán + kho tri thức của tổ
+ * chức, gọi model, TRẢ các mục DNA trong job. Không ghi gì vào ZL CRM; chủ duyệt từng mục ở Cài đặt AI.
+ */
+export const agentDnaJobSchema = z.object({
+  orgId: z.string().min(1).max(100),
+  /** Giới thiệu chủ dán (website, fanpage, lời tự kể). Có thể rỗng nếu kho tri thức đã đủ. */
+  intro: z.string().max(20_000),
+  /** Mục đã duyệt: giữ nguyên, model chỉ soạn các mục còn lại (và đọc mục đã duyệt làm bối cảnh). */
+  approved: z.record(z.string(), z.string().max(4000)).default({}),
+  dailyBudgetUsd: z.number().nonnegative(),
+  requestedBy: z.string().min(1).max(100),
+});
+export type AgentDnaJob = z.input<typeof agentDnaJobSchema>;
+
+export const agentDnaResultSchema = z.discriminatedUnion('ok', [
+  z.object({ ok: z.literal(true), sections: z.record(z.string(), z.string().max(4000)), ...assistCost }),
+  z.object({ ok: z.literal(false), reason: z.enum(AGENT_ASSIST_FAIL_REASONS), message: z.string().max(300), ...assistCost }),
+]);
+export type AgentDnaResult = z.infer<typeof agentDnaResultSchema>;
+
+export function parseAgentDnaJob(input: unknown): { ok: true; value: z.output<typeof agentDnaJobSchema> } | { ok: false; error: string } {
+  const r = agentDnaJobSchema.safeParse(input);
+  return r.success ? { ok: true, value: r.data } : { ok: false, error: z.prettifyError(r.error) };
+}
+export function parseAgentDnaResult(input: unknown): { ok: true; value: AgentDnaResult } | { ok: false; error: string } {
+  const r = agentDnaResultSchema.safeParse(input);
   return r.success ? { ok: true, value: r.data } : { ok: false, error: z.prettifyError(r.error) };
 }

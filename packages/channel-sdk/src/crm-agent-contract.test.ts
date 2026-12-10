@@ -11,9 +11,10 @@ import {
 } from '../../../apps/crm/backend/src/modules/agent-bridge/agent-bridge-validate.ts';
 import { buildAgentPolicy, DEFAULT_AGENT_SETTINGS } from '../../../apps/crm/backend/src/modules/agent-bridge/agent-policy.ts';
 import { assembleKnowledge } from '../../../apps/crm/backend/src/modules/knowledge/knowledge-text.ts';
+import { composeDna, DNA_SECTIONS as CRM_DNA_SECTIONS, DNA_TEXT_MAX as CRM_DNA_TEXT_MAX, sectionsOf, validateDnaResult } from '../../../apps/crm/backend/src/modules/agent-bridge/ai-dna-text.ts';
 import {
   AGENT_ACTION_STATUSES, AGENT_CONTEXT_MESSAGES, AGENT_CONTEXT_VERSION, AGENT_RUN_CREATE_STATUSES, AGENT_TOOL_CALL_STATUSES, AGENT_WRITE_TOOLS, APPOINTMENT_TYPES,
-  agentActionInputSchema, agentHandoffInputSchema, agentPolicySchema, agentRunInputSchema, HANDOFF_REASONS, parseAgentActionInput, parseAgentContext,
+  agentActionInputSchema, agentDnaResultSchema, agentHandoffInputSchema, DNA_SECTIONS, DNA_TEXT_MAX, agentPolicySchema, agentRunInputSchema, HANDOFF_REASONS, parseAgentActionInput, parseAgentContext,
   parseAgentCustomerProfile, parseAgentHandoffInput, parseAgentKnowledge, parseAgentRunInput,
 } from './agent.ts';
 import { CHANNEL_TYPES } from './index.ts';
@@ -73,6 +74,20 @@ describe('hợp đồng ngữ cảnh: ZL CRM dựng → schema gốc nhận', ()
     expect(r.value.policy.intents).toEqual([{ intent: 'hoi_gia', autoSend: true, minConfidence: 0.85 }]);
     expect(r.value.openHandoff?.reason).toBe('complaint');
     expect(r.value.conversation.handledBy).toBe('ai');
+  });
+
+  it('Lô 11: DNA doanh nghiệp — mục khớp; DNA ghép ở ZL CRM qua schema gốc; kết quả bộ AI đọc được; CRM cũ không gửi → null', () => {
+    expect(CRM_DNA_SECTIONS).toEqual(DNA_SECTIONS);
+    expect(CRM_DNA_TEXT_MAX).toBe(DNA_TEXT_MAX);
+    const all = DNA_SECTIONS.map((s) => ({ key: s.key, text: 'x'.repeat(s.maxChars), approved: true }));
+    const dna = composeDna(7, sectionsOf(all))!;
+    const policy = buildAgentPolicy(null, [], NOW, undefined, dna);
+    expect(agentPolicySchema.parse(policy).dna).toEqual(dna);
+    const { dna: _drop, ...legacy } = buildAgentPolicy(null, [], NOW);
+    expect(agentPolicySchema.parse(legacy).dna).toBeNull();
+    const res = { ok: true, sections: { ten: 'Spa' }, model: 'm', inputTokens: 1, outputTokens: 1, costUsd: 0.01, latencyMs: 3 };
+    expect(agentDnaResultSchema.parse(res).ok).toBe(true);
+    expect(validateDnaResult(res)).toEqual({ ok: true, sections: { ten: 'Spa' }, costUsd: 0.01 });
   });
 
   it('giọng thương hiệu: đi qua hợp đồng, cắt khoảng trắng; ngữ cảnh cũ thiếu trường vẫn đọc được (rỗng)', () => {

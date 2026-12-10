@@ -11,7 +11,7 @@ vi.mock('../../src/modules/auth/auth-middleware.js', () => ({
   authMiddleware: async (req: any) => { req.user = { id: 'u-1', orgId: 'org-1', role }; },
 }));
 
-const { listChannels, syncChatwootInboxes, widgetEmbedCode, safePublicUrl, channelHealth, ChannelSettingsError } =
+const { listChannels, syncChatwootInboxes, widgetEmbedCode, safePublicUrl, channelHealth, ChannelSettingsError, createWebChat, SYNC_TIMEOUT_MS, metaConfig, metaPages, metaConnect, updateWebChat, removeChannel, metaReauthorize } =
   await import('../../src/modules/channels/channel-settings.js');
 const { channelSettingsRoutes } = await import('../../src/modules/channels/channel-settings-routes.js');
 
@@ -153,6 +153,10 @@ describe('hàm thuần', () => {
   it('safePublicUrl chỉ nhận https, bỏ đường dẫn', () => {
     expect(safePublicUrl('https://chat.takiuni.com/abc')).toBe('https://chat.takiuni.com');
     expect(safePublicUrl('http://chat.takiuni.com')).toBeNull();
+    // Lô gộp: http chỉ cho máy local (bản thử widget qua địa chỉ OmniChat)
+    expect(safePublicUrl('http://localhost:5310/x')).toBe('http://localhost:5310');
+    expect(safePublicUrl('http://127.0.0.1:5310')).toBe('http://127.0.0.1:5310');
+    expect(safePublicUrl('http://localhost.evil.com')).toBeNull();
     expect(safePublicUrl("https://x.com';alert(1)//")).toBeNull();
     expect(safePublicUrl('javascript:alert(1)')).toBeNull();
     expect(safePublicUrl('')).toBeNull();
@@ -179,5 +183,109 @@ describe('route', () => {
     expect((await app.inject({ method: 'POST', url: '/api/v1/channels/sync-chatwoot' })).statusCode).toBe(403);
     role = 'admin';
     await app.close();
+  });
+});
+
+describe('Lô gộp: tạo Chat website ngay trong OmniChat', () => {
+  it('gọi Gateway tạo hộp thư, đồng bộ, trả id tài khoản kênh mới; lỗi kiểm dữ liệu → 400 kèm lý do', async () => {
+    const { db, rows } = makeDb();
+    const created = { inboxId: 3, externalAccountId: 'chatwoot:1:inbox:3', channelType: 'webchat', chatwootChannel: 'Channel::WebWidget', name: 'taki.vn', reauthorizationRequired: false, widget };
+    const f = gw({ '/chatwoot/inboxes/web': { status: 200, body: { accountId: '1', inbox: created } }, '/chatwoot/inboxes': { status: 200, body: { accountId: '1', inboxes: [created] } } });
+    const r = await createWebChat('org-1', { name: 'taki.vn', websiteUrl: 'https://taki.vn' }, deps(db, f));
+    expect(r.channelAccountId).toBe(rows[0]!.id);
+    expect(r.sync.created).toBe(1);
+    const call = f.mock.calls.find((c) => String(c[0]).endsWith('/chatwoot/inboxes/web'))!;
+    expect((call[1] as any).method).toBe('POST');
+    expect(JSON.parse((call[1] as any).body)).toEqual({ name: 'taki.vn', websiteUrl: 'https://taki.vn' });
+
+    const bad = gw({ '/chatwoot/inboxes/web': { status: 400, body: { error: 'Địa chỉ website không hợp lệ' } } });
+    await expect(createWebChat('org-1', { name: 'x' }, deps(db, bad))).rejects.toMatchObject({ status: 400, message: 'Địa chỉ website không hợp lệ' });
+    const down = gw({ '/chatwoot/inboxes/web': Object.assign(new TypeError('fetch failed'), { cause: { code: 'ECONNREFUSED' } }) });
+    await expect(createWebChat('org-1', {}, deps(db, down))).rejects.toMatchObject({ status: 503 });
+  });
+});
+
+describe('Gộp bước 2: Kết nối Facebook / Instagram', () => {
+  it('metaConfig: tắt / giả lập / thật thiếu App ID / Gateway tắt', async () => {
+    const { db } = makeDb();
+    const st = (mode: string) => gw({ '/chatwoot/meta/status': { status: 200, body: { mode } } });
+    expect(await metaConfig({ ...deps(db, st('off')), metaAppId: '' })).toMatchObject({ mode: 'off', reason: expect.stringContaining('chưa bật') });
+    expect(await metaConfig({ ...deps(db, st('mock')), metaAppId: '' })).toMatchObject({ mode: 'mock', mockToken: 'mock-facebook-token', appId: null });
+    expect(await metaConfig({ ...deps(db, st('live')), metaAppId: '' })).toMatchObject({ mode: 'off', reason: expect.stringContaining('META_APP_ID') });
+    expect(await metaConfig({ ...deps(db, st('live')), metaAppId: '1234567890' })).toMatchObject({ mode: 'live', appId: '1234567890', mockToken: null });
+    const down = gw({ '/chatwoot/meta/status': Object.assign(new TypeError('fetch failed'), { cause: { code: 'ECONNREFUSED' } }) });
+    expect((await metaConfig({ ...deps(db, down), metaAppId: '1' })).mode).toBe('off');
+  });
+
+  it('metaPages gửi kèm tổ chức, chỉ trả id/tên/nhóm; metaConnect đồng bộ và trả id kênh; mã chọn hết hạn → 410', async () => {
+    const { db, rows } = makeDb();
+    const f = gw({ '/chatwoot/meta/pages': { status: 200, body: { mode: 'mock', selectionId: 'a'.repeat(32), pages: [{ id: '111', name: 'Spa', category: 'x', exists: false, accessToken: 'LO' }] } } });
+    await expect(metaPages('org-1', {}, deps(db, f))).rejects.toMatchObject({ status: 400 });
+    const r = await metaPages('org-1', { userAccessToken: 'tk' }, deps(db, f));
+    expect(JSON.parse((f.mock.calls[0]![1] as any).body)).toEqual({ orgId: 'org-1', userAccessToken: 'tk' });
+    expect(r.pages).toEqual([{ id: '111', name: 'Spa', category: 'x', exists: false }]);
+
+    const ib = { inboxId: 4, externalAccountId: 'chatwoot:1:inbox:4', channelType: 'messenger', chatwootChannel: 'Channel::FacebookPage', name: 'Spa', reauthorizationRequired: false, pageId: '104857600123456' };
+    const c = gw({ '/chatwoot/meta/connect': { status: 200, body: { accountId: '1', inbox: ib } }, '/chatwoot/inboxes': { status: 200, body: { accountId: '1', inboxes: [ib] } } });
+    const done = await metaConnect('org-1', { selectionId: 'a'.repeat(32), pageId: '111' }, deps(db, c));
+    expect(done.channelAccountId).toBe(rows[0]!.id);
+    expect(rows[0]!.type).toBe('messenger');
+    const gone = gw({ '/chatwoot/meta/connect': { status: 410, body: { error: 'Phiên chọn Trang đã hết hạn' } } });
+    await expect(metaConnect('org-1', { selectionId: 'b', pageId: '1' }, deps(db, gone))).rejects.toMatchObject({ status: 410 });
+  });
+});
+
+describe('Gộp 3: sửa khung chat, gỡ kênh, kết nối lại Trang', () => {
+  const web = () => row({ id: 'ca-web', type: 'webchat', externalAccountId: 'chatwoot:1:inbox:3', config: { chatwoot: { inboxId: 3, chatwootChannel: 'Channel::WebWidget', reauthorizationRequired: false, syncedAt: 'x' } } });
+  const fb = () => row({ id: 'ca-fb', type: 'messenger', externalAccountId: 'chatwoot:1:inbox:4', config: { chatwoot: { inboxId: 4, chatwootChannel: 'Channel::FacebookPage', reauthorizationRequired: true, syncedAt: 'x' } } });
+  const other = () => row({ id: 'ca-khac', orgId: 'org-2', type: 'webchat', externalAccountId: 'chatwoot:1:inbox:5', config: { chatwoot: { inboxId: 5, chatwootChannel: 'Channel::WebWidget', reauthorizationRequired: false, syncedAt: 'x' } } });
+  const sync = { '/chatwoot/inboxes': { status: 200, body: { accountId: '1', inboxes: [] } } };
+  // makeDb giả chỉ lọc orgId/type/externalAccountId → thêm lọc theo id cho findFirst
+  const db2 = (rows: Row[]) => {
+    const m = makeDb(rows);
+    m.db.channelAccount.findFirst = vi.fn(async ({ where }: any) => rows.find((r) => (!where.id || r.id === where.id) && (!where.orgId || r.orgId === where.orgId) && (!where.type || r.type === where.type) && (where.externalAccountId === undefined || r.externalAccountId === where.externalAccountId)) ?? null);
+    return m;
+  };
+
+  it('updateWebChat: PATCH đúng hộp thư; kênh tổ chức khác → 404; sai loại → 404', async () => {
+    const { db } = db2([web(), fb(), other()]);
+    const f = gw({ '/chatwoot/inboxes/3/web': { status: 200, body: { accountId: '1', inbox: {} } }, ...sync });
+    await updateWebChat('org-1', 'ca-web', { name: 'Web' }, deps(db, f));
+    const call = f.mock.calls.find((c) => String(c[0]).endsWith('/chatwoot/inboxes/3/web'))!;
+    expect((call[1] as any).method).toBe('PATCH');
+    await expect(updateWebChat('org-1', 'ca-khac', {}, deps(db, f))).rejects.toMatchObject({ status: 404 });
+    await expect(updateWebChat('org-1', 'ca-fb', {}, deps(db, f))).rejects.toMatchObject({ status: 404 });
+    const bad = gw({ '/chatwoot/inboxes/3/web': { status: 400, body: { error: 'Giờ đóng phải sau giờ mở' } } });
+    await expect(updateWebChat('org-1', 'ca-web', {}, deps(db, bad))).rejects.toMatchObject({ status: 400, message: 'Giờ đóng phải sau giờ mở' });
+  });
+
+  it('removeChannel: DELETE hộp thư rồi chuyển archived; gỡ lần hai → 409; Gateway lỗi → không đổi trạng thái', async () => {
+    const { db, rows } = db2([web(), fb()]);
+    const fail = gw({ '/chatwoot/inboxes/4': { status: 502, body: { error: 'x' } } });
+    await expect(removeChannel('org-1', 'ca-fb', deps(db, fail))).rejects.toMatchObject({ status: 502 });
+    expect(rows[1]!.status).toBe('active');
+    const f = gw({ '/chatwoot/inboxes/4': { status: 200, body: { ok: true } } });
+    expect(await removeChannel('org-1', 'ca-fb', deps(db, f))).toEqual({ type: 'messenger', displayName: null });
+    expect((f.mock.calls[0]![1] as any).method).toBe('DELETE');
+    expect(rows[1]!.status).toBe('archived');
+    expect(rows[1]!.config.chatwoot.removedAt).toBeTruthy();
+    await expect(removeChannel('org-1', 'ca-fb', deps(db, f))).rejects.toMatchObject({ status: 409 });
+  });
+
+  it('metaReauthorize: chỉ Messenger/Instagram, gửi đúng hộp thư + token', async () => {
+    const { db } = db2([web(), fb()]);
+    const f = gw({ '/chatwoot/meta/reauthorize': { status: 200, body: { ok: true } }, ...sync });
+    await expect(metaReauthorize('org-1', 'ca-fb', {}, deps(db, f))).rejects.toMatchObject({ status: 400 });
+    await metaReauthorize('org-1', 'ca-fb', { userAccessToken: ' tk ' }, deps(db, f));
+    const call = f.mock.calls.find((c) => String(c[0]).endsWith('/chatwoot/meta/reauthorize'))!;
+    expect(JSON.parse((call[1] as any).body)).toEqual({ inboxId: 4, userAccessToken: 'tk' });
+    await expect(metaReauthorize('org-1', 'ca-web', { userAccessToken: 'tk' }, deps(db, f))).rejects.toMatchObject({ status: 404 });
+  });
+});
+
+describe('mốc chờ', () => {
+  it('CRM chờ Gateway lâu hơn Gateway chờ hộp thư ẩn (20 giây) và ngắn hơn giao diện (60 giây)', () => {
+    expect(SYNC_TIMEOUT_MS).toBeGreaterThan(20_000);
+    expect(SYNC_TIMEOUT_MS * 2).toBeLessThan(60_000);
   });
 });

@@ -8,6 +8,28 @@
 import { chatwootAccountKey, channelTypeFromChatwoot } from './normalize.ts';
 import type { ChannelType } from '@opc/channel-sdk';
 
+export const WIDGET_REPLY_TIMES = ['in_a_few_minutes', 'in_a_few_hours', 'in_a_day'] as const;
+export type WidgetReplyTime = (typeof WIDGET_REPLY_TIMES)[number];
+/** days: 0 = Chủ nhật … 6 = Thứ bảy; open/close dạng HH:MM. */
+export interface WidgetWorkingHours { enabled: boolean; days: number[]; open: string; close: string; outOfOfficeMessage: string }
+
+const hhmm = (h: unknown, m: unknown) =>
+  typeof h === 'number' && h >= 0 && h <= 23 ? `${String(h).padStart(2, '0')}:${String(typeof m === 'number' && m >= 0 && m <= 59 ? m : 0).padStart(2, '0')}` : null;
+
+/** Đọc working_hours của hộp thư về dạng rút gọn. Thuần. */
+export function readWorkingHours(r: Record<string, unknown>): WidgetWorkingHours {
+  const rows = Array.isArray(r.working_hours) ? (r.working_hours as Array<Record<string, unknown>>) : [];
+  const openRows = rows.filter((w) => w && w.closed_all_day !== true && typeof w.day_of_week === 'number');
+  const first = openRows.find((w) => w.open_all_day !== true) ?? openRows[0];
+  return {
+    enabled: r.working_hours_enabled === true,
+    days: openRows.map((w) => w.day_of_week as number).filter((d) => d >= 0 && d <= 6).sort(),
+    open: (first && (first.open_all_day === true ? '00:00' : hhmm(first.open_hour, first.open_minutes))) || '08:00',
+    close: (first && (first.open_all_day === true ? '23:59' : hhmm(first.close_hour, first.close_minutes))) || '17:30',
+    outOfOfficeMessage: typeof r.out_of_office_message === 'string' ? r.out_of_office_message : '',
+  };
+}
+
 export interface SafeInbox {
   inboxId: number;
   /** Khoá ChannelAccount phía CRM: chatwoot:<acc>:inbox:<inbox> */
@@ -27,6 +49,10 @@ export interface SafeInbox {
     welcomeTitle: string | null;
     welcomeTagline: string | null;
     hmacMandatory: boolean;
+    /** Gộp 3: "thường trả lời trong vài phút / vài giờ / một ngày" hiện trên widget. */
+    replyTime?: WidgetReplyTime;
+    /** Gộp 3: giờ làm việc rút gọn (một khung giờ chung cho các ngày mở). */
+    workingHours?: WidgetWorkingHours;
   };
 }
 
@@ -59,6 +85,8 @@ export function toSafeInbox(raw: unknown, accountId: string | number): SafeInbox
       welcomeTitle: s(r.welcome_title),
       welcomeTagline: s(r.welcome_tagline),
       hmacMandatory: r.hmac_mandatory === true,
+      replyTime: (WIDGET_REPLY_TIMES as readonly string[]).includes(String(r.reply_time)) ? (r.reply_time as WidgetReplyTime) : 'in_a_few_minutes',
+      workingHours: readWorkingHours(r),
     };
   }
   return out;

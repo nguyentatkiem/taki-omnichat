@@ -2,6 +2,7 @@
  * channel-settings.ts — TAKI OmniChat GĐ2 bước 10 (12/2026). Trang "Kênh kết nối" trong Cài đặt.
  *
  *   listChannels()        danh sách kênh của tổ chức + số liệu + sức khoẻ Gateway/Chatwoot + mã nhúng chat web
+ *   createWebChat()       Lô gộp: OmniChat tự tạo hộp thư Chat website qua Gateway (không mở Chatwoot)
  *   syncChatwootInboxes() "Đồng bộ từ Chatwoot": mỗi inbox → 1 ChannelAccount (tạo mới / cập nhật tên + cấu hình widget)
  *
  * ZL CRM KHÔNG giữ token Chatwoot: đọc inbox qua Gateway GET /chatwoot/inboxes (Gateway đã lọc khoá bí mật).
@@ -24,6 +25,8 @@ export interface ChannelSettingsDeps {
   internalToken?: string;
   /** Địa chỉ công khai của Chatwoot cho widget (bước 11: https://chat.takiuni.com). */
   publicChatUrl?: string;
+  /** Gộp bước 2: App ID Meta công khai (META_APP_ID). */
+  metaAppId?: string;
 }
 
 export class ChannelSettingsError extends Error {
@@ -50,6 +53,9 @@ export interface GatewayInbox {
     welcomeTitle: string | null;
     welcomeTagline: string | null;
     hmacMandatory: boolean;
+    /** Gộp 3 */
+    replyTime?: string;
+    workingHours?: { enabled: boolean; days: number[]; open: string; close: string; outOfOfficeMessage: string };
   };
 }
 
@@ -67,7 +73,12 @@ export interface ChatwootConfig {
 
 const DEFAULT_PUBLIC_CHAT_URL = 'https://chat.takiuni.com';
 const HEALTH_TIMEOUT_MS = 2_500;
-const SYNC_TIMEOUT_MS = 15_000;
+/**
+ * Chờ Gateway. PHẢI dài hơn mốc Gateway chờ hộp thư ẩn (ChatwootClient mặc định 20 giây), nếu không CRM bỏ cuộc trước
+ * và báo nhầm "phản hồi chậm" trong khi Gateway vẫn đang nhận được kết quả (gặp ở lần gọi đầu sau khi hộp thư ẩn nghỉ).
+ * Giao diện chờ các thao tác kênh 60 giây (tạo kênh = 2 lượt gọi Gateway).
+ */
+export const SYNC_TIMEOUT_MS = 25_000;
 const CHATWOOT_KEY = /^chatwoot:([^:]+):inbox:(\d+)$/;
 
 const env = (deps: ChannelSettingsDeps) => ({
@@ -75,7 +86,9 @@ const env = (deps: ChannelSettingsDeps) => ({
   f: deps.fetch ?? fetch,
   gatewayUrl: (deps.gatewayUrl ?? process.env.GATEWAY_URL ?? 'http://127.0.0.1:3210').replace(/\/+$/, ''),
   token: deps.internalToken ?? process.env.OPC_INTERNAL_TOKEN ?? '',
-  publicChatUrl: deps.publicChatUrl ?? process.env.CHATWOOT_PUBLIC_URL ?? '',
+  // Địa chỉ khách tải widget: địa chỉ của chính OmniChat (WIDGET_PUBLIC_URL, OmniChat chuyển tiếp ngầm sang hộp thư web),
+  // chưa đặt thì địa chỉ công khai cũ của Chatwoot.
+  publicChatUrl: deps.publicChatUrl ?? (process.env.WIDGET_PUBLIC_URL || process.env.CHATWOOT_PUBLIC_URL) ?? '',
 });
 
 const obj = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
@@ -90,7 +103,9 @@ export function safePublicUrl(url: string | undefined | null): string | null {
   if (!url) return null;
   try {
     const u = new URL(url);
-    if (u.protocol !== 'https:' || u.username || u.password) return null;
+    // http chỉ cho máy local (bản thử); ra internet bắt buộc https.
+    const local = u.hostname === 'localhost' || u.hostname === '127.0.0.1';
+    if ((u.protocol !== 'https:' && !(local && u.protocol === 'http:')) || u.username || u.password) return null;
     // URL của Node nhận cả ký tự như ' trong tên miền → tự kiểm chặt (chỉ chữ, số, dấu chấm, gạch ngang).
     if (!/^[a-z0-9.-]+$/i.test(u.hostname)) return null;
     return u.origin;
@@ -231,6 +246,133 @@ async function fetchInboxes(deps: ChannelSettingsDeps): Promise<{ accountId: str
   const inboxes = Array.isArray(body.inboxes) ? (body.inboxes as GatewayInbox[]) : [];
   if (!accountId) throw new ChannelSettingsError(502, 'Gateway trả dữ liệu thiếu tài khoản Chatwoot');
   return { accountId, inboxes };
+}
+
+/**
+ * Lô gộp bước 1: OmniChat tự tạo hộp thư Chat website (không mở Chatwoot). Gateway giữ token Chatwoot và kiểm lại thân;
+ * xong thì đồng bộ để có tài khoản kênh ngay. Trả id tài khoản kênh vừa có.
+ */
+/** POST tới Gateway (đường nội bộ). Lỗi mạng / lỗi trả về → ChannelSettingsError có câu báo tiếng Việt. */
+async function gatewayCall(path: string, body: unknown, deps: ChannelSettingsDeps, method: 'GET' | 'POST' | 'PATCH' | 'DELETE' = 'POST'): Promise<Record<string, unknown>> {
+  const { f, gatewayUrl, token } = env(deps);
+  if (!token) throw new ChannelSettingsError(503, 'Chưa cấu hình Gateway (OPC_INTERNAL_TOKEN)');
+  let res: Response;
+  try {
+    res = await f(`${gatewayUrl}${path}`, {
+      method,
+      headers: { 'x-opc-internal-token': token, ...(method === 'POST' || method === 'PATCH' ? { 'Content-Type': 'application/json' } : {}) },
+      ...(method === 'POST' || method === 'PATCH' ? { body: JSON.stringify(body ?? {}) } : {}),
+      signal: AbortSignal.timeout(SYNC_TIMEOUT_MS),
+    });
+  } catch (err) {
+    const e = err as { cause?: { code?: string } };
+    if (e.cause?.code === 'ECONNREFUSED') throw new ChannelSettingsError(503, 'Máy nhận tin (Gateway) đang tắt — thử lại sau');
+    throw new ChannelSettingsError(504, 'Máy nhận tin phản hồi chậm — thử lại sau');
+  }
+  const out = obj(await res.json().catch(() => null));
+  if (!res.ok) {
+    const msg = typeof out.error === 'string' ? out.error : `Gateway trả mã ${res.status}`;
+    const st = res.status;
+    throw new ChannelSettingsError(st === 400 || st === 422 ? 400 : st === 404 || st === 409 || st === 410 || st === 503 ? st : 502, msg);
+  }
+  return out;
+}
+
+/** Sau khi Gateway tạo hộp thư: đồng bộ rồi tìm tài khoản kênh vừa có. */
+async function syncAndFind(orgId: string, inboxRaw: unknown, deps: ChannelSettingsDeps): Promise<{ channelAccountId: string | null; sync: SyncResult }> {
+  const { db } = env(deps);
+  const inbox = obj(inboxRaw) as unknown as GatewayInbox;
+  const sync = await syncChatwootInboxes(orgId, deps);
+  const acc = inbox.externalAccountId
+    ? await db.channelAccount.findFirst({ where: { orgId, externalAccountId: inbox.externalAccountId }, select: { id: true } })
+    : null;
+  return { channelAccountId: acc?.id ?? null, sync };
+}
+
+export async function createWebChat(orgId: string, body: unknown, deps: ChannelSettingsDeps = {}): Promise<{ channelAccountId: string | null; sync: SyncResult }> {
+  const out = await gatewayCall('/chatwoot/inboxes/web', body, deps);
+  return syncAndFind(orgId, out.inbox, deps);
+}
+
+// ── Gộp bước 2: Kết nối Facebook / Instagram ──
+export type MetaMode = 'off' | 'mock' | 'live';
+export interface MetaConfig { mode: MetaMode; appId: string | null; apiVersion: string; mockToken: string | null; reason: string | null }
+export interface MetaPage { id: string; name: string; category: string; exists: boolean }
+
+/** Trình duyệt cần biết: tắt / giả lập / thật, và App ID công khai để nạp JS SDK Facebook. */
+export async function metaConfig(deps: ChannelSettingsDeps = {}): Promise<MetaConfig> {
+  const appId = (deps.metaAppId ?? process.env.META_APP_ID ?? '').trim();
+  const apiVersion = /^v\d{1,2}\.\d$/.test(process.env.META_API_VERSION ?? '') ? process.env.META_API_VERSION! : 'v22.0';
+  let mode: MetaMode = 'off';
+  try {
+    const out = await gatewayCall('/chatwoot/meta/status', null, deps, 'GET');
+    if (out.mode === 'mock' || out.mode === 'live') mode = out.mode;
+  } catch {
+    return { mode: 'off', appId: null, apiVersion, mockToken: null, reason: 'Máy nhận tin (Gateway) đang tắt' };
+  }
+  if (mode === 'off') return { mode, appId: null, apiVersion, mockToken: null, reason: 'Kết nối Facebook chưa bật trên máy chủ' };
+  if (mode === 'live' && !/^\d{5,20}$/.test(appId)) return { mode: 'off', appId: null, apiVersion, mockToken: null, reason: 'Thiếu META_APP_ID trên máy chủ' };
+  return { mode, appId: mode === 'live' ? appId : null, apiVersion, mockToken: mode === 'mock' ? 'mock-facebook-token' : null, reason: null };
+}
+
+export async function metaPages(orgId: string, body: unknown, deps: ChannelSettingsDeps = {}): Promise<{ mode: MetaMode; selectionId: string; pages: MetaPage[] }> {
+  const t = obj(body).userAccessToken;
+  if (typeof t !== 'string' || !t.trim() || t.length > 1000) throw new ChannelSettingsError(400, 'Thiếu token đăng nhập Facebook');
+  const out = await gatewayCall('/chatwoot/meta/pages', { orgId, userAccessToken: t.trim() }, deps);
+  const pages = (Array.isArray(out.pages) ? out.pages : []).map((p) => {
+    const r = obj(p);
+    return { id: String(r.id ?? ''), name: String(r.name ?? ''), category: String(r.category ?? ''), exists: r.exists === true };
+  }).filter((p) => p.id && p.name);
+  return { mode: out.mode === 'mock' ? 'mock' : 'live', selectionId: String(out.selectionId ?? ''), pages };
+}
+
+export async function metaConnect(orgId: string, body: unknown, deps: ChannelSettingsDeps = {}): Promise<{ channelAccountId: string | null; sync: SyncResult }> {
+  const b = obj(body);
+  if (typeof b.selectionId !== 'string' || typeof b.pageId !== 'string') throw new ChannelSettingsError(400, 'Thiếu Trang cần kết nối');
+  const out = await gatewayCall('/chatwoot/meta/connect', { orgId, selectionId: b.selectionId, pageId: b.pageId }, deps);
+  return syncAndFind(orgId, out.inbox, deps);
+}
+
+// ── Gộp 3: sửa khung chat, gỡ kênh, kết nối lại Trang ──
+/** Tài khoản kênh của tổ chức có hộp thư ẩn; sai tổ chức / sai loại → 404 (không lộ kênh của tổ chức khác). */
+async function chatwootAccount(orgId: string, id: string, types: string[], deps: ChannelSettingsDeps) {
+  const { db } = env(deps);
+  const acc = await db.channelAccount.findFirst({
+    where: { id, orgId }, select: { id: true, type: true, status: true, displayName: true, externalAccountId: true, config: true },
+  });
+  const cw = acc ? readChatwootConfig(acc.config) : null;
+  if (!acc || !types.includes(acc.type) || !acc.externalAccountId?.startsWith('chatwoot:') || !cw) {
+    throw new ChannelSettingsError(404, 'Không tìm thấy kênh');
+  }
+  return { acc, cw };
+}
+
+export async function updateWebChat(orgId: string, id: string, body: unknown, deps: ChannelSettingsDeps = {}): Promise<SyncResult> {
+  const { acc, cw } = await chatwootAccount(orgId, id, ['webchat'], deps);
+  if (acc.status === 'archived') throw new ChannelSettingsError(409, 'Kênh đã gỡ, không sửa được');
+  await gatewayCall(`/chatwoot/inboxes/${cw.inboxId}/web`, body, deps, 'PATCH');
+  return syncChatwootInboxes(orgId, deps);
+}
+
+/** Gỡ kênh: xoá hộp thư ẩn, kênh chuyển "archived" (hội thoại cũ vẫn xem được). Không hoàn tác. */
+export async function removeChannel(orgId: string, id: string, deps: ChannelSettingsDeps = {}): Promise<{ type: string; displayName: string | null }> {
+  const { db } = env(deps);
+  const { acc, cw } = await chatwootAccount(orgId, id, ['webchat', 'messenger', 'instagram'], deps);
+  if (acc.status === 'archived') throw new ChannelSettingsError(409, 'Kênh này đã gỡ');
+  await gatewayCall(`/chatwoot/inboxes/${cw.inboxId}`, null, deps, 'DELETE');
+  await db.channelAccount.update({
+    where: { id: acc.id },
+    data: { status: 'archived', config: { ...obj(acc.config), chatwoot: { ...cw, removedAt: new Date().toISOString() } } as unknown as Prisma.InputJsonValue },
+  });
+  return { type: acc.type, displayName: acc.displayName };
+}
+
+export async function metaReauthorize(orgId: string, id: string, body: unknown, deps: ChannelSettingsDeps = {}): Promise<SyncResult> {
+  const { cw } = await chatwootAccount(orgId, id, ['messenger', 'instagram'], deps);
+  const t = obj(body).userAccessToken;
+  if (typeof t !== 'string' || !t.trim() || t.length > 1000) throw new ChannelSettingsError(400, 'Thiếu token đăng nhập Facebook');
+  await gatewayCall('/chatwoot/meta/reauthorize', { inboxId: cw.inboxId, userAccessToken: t.trim() }, deps);
+  return syncChatwootInboxes(orgId, deps);
 }
 
 export interface SyncResult {

@@ -1,0 +1,47 @@
+# Lô gộp (09/12/2026): widget chat website chạy QUA ĐỊA CHỈ OMNICHAT, khách và chủ shop không thấy địa chỉ hộp thư ẩn.
+# Snippet dán vào Caddyfile của tên miền app OmniChat (tên miền chưa chốt), rồi `import omnichat_widget` ở ĐẦU khối site,
+# trước handle của app OmniChat. Sau đó đặt WIDGET_PUBLIC_URL=https://<tên miền app> trong .env backend CRM.
+#
+# Chỉ mở đúng các đường của widget như chat.takiuni.com.caddy (ADR 0003 mục 6). KHÔNG mở /app, /auth, /api/v1/accounts…
+# vì /api/v1/* còn lại là API của OmniChat. Webhook Meta (/bot, /instagram/callback) KHÔNG đi qua đây: vẫn ở chat.takiuni.com.
+# Bản dev tương ứng: proxy trong apps/crm/frontend/vite.config.ts.
+
+(omnichat_widget) {
+	@ocw_static {
+		method GET HEAD
+		path /packs/* /vite/* /audio/* /brand-assets/*
+	}
+	@ocw_page {
+		method GET HEAD
+		path /widget
+	}
+	@ocw_api path /api/v1/widget/*
+	@ocw_cable path /cable
+	@ocw_storage_read {
+		method GET HEAD
+		path /rails/active_storage/blobs/* /rails/active_storage/representations/* /rails/active_storage/disk/*
+	}
+	@ocw_storage_put {
+		method PUT
+		path /rails/active_storage/disk/*
+	}
+	handle @ocw_static {
+		reverse_proxy 127.0.0.1:3100 { header_up X-Forwarded-Proto https }
+	}
+	handle @ocw_page {
+		reverse_proxy 127.0.0.1:3100 { header_up X-Forwarded-Proto https }
+	}
+	handle @ocw_api {
+		reverse_proxy 127.0.0.1:3100 { header_up X-Forwarded-Proto https }
+	}
+	handle @ocw_cable {
+		reverse_proxy 127.0.0.1:3100 { header_up X-Forwarded-Proto https }
+	}
+	handle @ocw_storage_read {
+		reverse_proxy 127.0.0.1:3100 { header_up X-Forwarded-Proto https }
+	}
+	handle @ocw_storage_put {
+		request_body { max_size 41MB }
+		reverse_proxy 127.0.0.1:3100 { header_up X-Forwarded-Proto https }
+	}
+}

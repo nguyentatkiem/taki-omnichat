@@ -173,6 +173,7 @@ describe('đọc/ghi DB', () => {
       },
       contactIdentity: { findMany: vi.fn(async () => [{ channelType: 'messenger', displayName: 'A', verified: false }]) },
       agentSettings: { findUnique: vi.fn(async () => null) },
+      aiDnaVersion: { findFirst: vi.fn(async () => null) },
       agentIntentPolicy: { findMany: vi.fn(async () => []) },
       handoff: { findFirst: vi.fn(async () => null) },
       agentRun: {

@@ -127,12 +127,37 @@ function systemText(p: Params): string {
 /** Câu trả lời giả cho lượt soạn. Thuần. */
 export function fakeReply(p: Params): string {
   const price = fakeClassify(lastUserText(p)).intent === "hoi_gia" ? systemText(p).match(/^- ([^:\n]+): ([\d.]+đ)/m) : null;
+  // Lô 11: tên thương hiệu lấy từ luật nền (quy tắc 3) → tổ chức có DNA riêng thấy đúng tên mình.
+  const brand = /em là trợ lý AI của ([^,\n]+), và/.exec(systemText(p))?.[1] ?? "TAKI";
   return price
     ? `Dạ học phí ${price[1]} là ${price[2]} ạ (bản thử, chưa dùng model thật). Anh/chị muốn em giữ chỗ không ạ?`
-    : "Dạ em là trợ lý AI của TAKI (bản thử, chưa dùng model thật). Anh/chị cần em tư vấn thêm về chương trình nào ạ?";
+    : `Dạ em là trợ lý AI của ${brand} (bản thử, chưa dùng model thật). Anh/chị cần em tư vấn thêm về chương trình nào ạ?`;
 }
 
 /** Bước 11 — Trợ lý AI cho nhân viên: system có "[TRỢ LÝ NHÂN VIÊN]" + "[việc: …]" → kết quả giả theo việc. Thuần trừ ngày. */
+/** Lô 11: việc "AI soạn DNA" của bản thử — dựng các mục từ chữ chủ dán, đánh dấu (bản thử). */
+export function fakeDna(p: Params): string | null {
+  const sys = systemText(p);
+  if (!sys.includes("[XƯỞNG DNA]")) return null;
+  const body = lastUserText(p);
+  const keys = (body.split("Các mục cần soạn:\n")[1] ?? "").split("\n\n")[0]!.split("\n").map((l) => l.replace(/^- /, "").trim()).filter(Boolean);
+  const intro = (/<gioi_thieu>\n([\s\S]*?)\n<\/gioi_thieu>/.exec(body)?.[1] ?? "").trim();
+  const first = intro.split("\n").map((l) => l.trim()).find(Boolean) ?? "";
+  const brand = first.split(/[.:,–-]/)[0]!.trim().slice(0, 60) || "Doanh nghiệp thử";
+  const gist = intro.replace(/\s+/g, " ").slice(0, 300);
+  const text: Record<string, string> = {
+    ten: brand,
+    mo_ta_ngan: `${gist.slice(0, 150)} (bản thử)`,
+    gioi_thieu: `(bản thử, chưa dùng model thật) ${gist}`,
+    khach_hang: "- Khách quan tâm sản phẩm của doanh nghiệp (bản thử)",
+    san_pham: "- Sản phẩm, dịch vụ trong kho tri thức (bản thử)",
+    giong_noi: "- Xưng em, gọi khách anh/chị, lịch sự, ngắn gọn (bản thử)",
+    chinh_sach: "",
+    cam_noi: "- Không cam kết kết quả chắc chắn\n- Không bịa giá hay ưu đãi\n- Không chê đối thủ đích danh",
+  };
+  return JSON.stringify(Object.fromEntries(keys.map((k) => [k, text[k] ?? ""])));
+}
+
 export function fakeAssist(p: Params): string | null {
   const sys = systemText(p);
   if (!sys.includes("[TRỢ LÝ NHÂN VIÊN]")) return null;
@@ -161,7 +186,7 @@ export function createFakeMessagesClient(): MessagesClient {
     beta: {
       messages: {
         async create(p: Params): Promise<Msg> {
-          const assist = fakeAssist(p);
+          const assist = fakeDna(p) ?? fakeAssist(p);
           const isRouter = assist === null && Boolean(p.output_config?.format);
           const { rounds, results } = toolRounds(p);
           const uses = assist !== null || isRouter || p.tool_choice?.type === "none" ? [] : fakeToolUses(p, rounds, results);

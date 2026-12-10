@@ -44,11 +44,14 @@ function world(over: Partial<World> = {}) {
     shadow: [{ channelAccountId: 'ca-web', runs: 25n, firstAt: daysAgo(9), lastAt: daysAgo(0), blocked: 2n, handoff: 3n }],
     runs: [],
     doubleDrafts: 0,
+    dnaActivatedAt: null as Date | null,
+    shadowSince: [] as unknown[],
     ...over,
   };
   activity.length = 0;
   emits.length = 0;
   Object.assign(db, {
+    aiDnaVersion: { findFirst: async () => (w.dnaActivatedAt ? { activatedAt: w.dnaActivatedAt } : null) },
     agentSettings: {
       findUnique: async () => w.settings,
       upsert: async ({ create, update }: any) => { w.settings = w.settings ? { ...w.settings, ...update } : { ...create }; return w.settings; },
@@ -75,7 +78,11 @@ function world(over: Partial<World> = {}) {
       create: async ({ data }: any) => { const l = { id: `log-${w.logs.length + 1}`, createdAt: NOW, ...data }; w.logs.push(l); return l; },
     },
     // Hai câu SQL thô: chạy bóng theo kênh + đối soát hai AI cùng soạn (bước 13).
-    $queryRaw: async (sql: TemplateStringsArray) => (sql.join('?').includes('auto_reply_drafts') ? [{ n: BigInt(w.doubleDrafts) }] : w.shadow),
+    $queryRaw: async (sql: TemplateStringsArray, ...vals: unknown[]) => {
+      if (sql.join('?').includes('auto_reply_drafts')) return [{ n: BigInt(w.doubleDrafts) }];
+      w.shadowSince.push(vals[1]);
+      return w.shadow;
+    },
     agentRun: {
       aggregate: async ({ where }: any) => ({ _sum: { costUsd: where.agent === 'assistant' ? '0.05' : where.createdAt.gte.getTime() === new Date('2026-12-08T00:00:00+07:00').getTime() ? '1.25' : '18.40' } }),
       groupBy: async () => [{ status: 'sent', _count: { _all: 4 } }, { status: 'approved', _count: { _all: 10 } }, { status: 'handoff', _count: { _all: 2 } }],
@@ -224,6 +231,17 @@ describe('updateAutonomy — quyết định 5', () => {
     expect(w.policies).toEqual([expect.objectContaining({ channelAccountId: 'ca-web', intent: 'hoi_gia', autoSend: true, minConfidence: 0.9, updatedBy: 'u-owner' })]);
     expect(w.accounts.find((a) => a.id === 'ca-web')!.autonomyLevel).toBe(1);
     expect(activity[0]).toMatchObject({ action: 'ai_autonomy_update', details: { on: ['ca-web:hoi_gia'], off: [], threshold: 0.9 } });
+  });
+
+  it('Lô 11: DNA kích hoạt SAU lần eval gần nhất → không bật được; chạy bóng chỉ tính từ mốc kích hoạt', async () => {
+    goodEval();
+    w.dnaActivatedAt = daysAgo(0);
+    await expect(S.updateAutonomy(OWNER, on(), deps)).rejects.toMatchObject({ status: 422, message: expect.stringContaining('DNA doanh nghiệp vừa đổi sau lần eval gần nhất') });
+    expect(w.shadowSince.at(-1)).toEqual(w.dnaActivatedAt);
+    const view = await S.getAiSettings(OWNER, deps);
+    expect(view.autonomy.gates.dnaSince).toBe(w.dnaActivatedAt.toISOString());
+    expect(view.autonomy.channels[0]!.blockers).toContain('DNA doanh nghiệp vừa đổi sau lần eval gần nhất — chạy lại eval');
+    expect(w.policies).toEqual([]);
   });
 
   it('admin không bật được (403), nhưng tắt được → kênh về mức 0', async () => {
