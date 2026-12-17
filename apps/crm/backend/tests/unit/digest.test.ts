@@ -86,9 +86,15 @@ describe('generateDigest', () => {
     const due = dueDigests(new Date('2026-12-09T11:00:00Z')).find((d) => d.kind === 'evening')!;
     expect(due.dueAt).toEqual(new Date('2026-12-09T11:00:00Z'));
     const early = { id: 'd1', createdAt: new Date('2026-12-09T04:00:00Z') };
-    const db = { aiDigest: { findUnique: vi.fn().mockResolvedValue(early), create: vi.fn(), update: vi.fn() } } as any;
+    const db = {
+      aiDigest: { findUnique: vi.fn().mockResolvedValue(early), create: vi.fn(), update: vi.fn() },
+      // Có aiLesson để generateDigest đi tới Promise.all; nếu thiếu, nó hỏng trước khi Promise.all nhận lời gọi
+      // getAdminOverview → lời gọi đó hỏng mà không ai bắt (unhandled rejection) và vitest trả mã lỗi 1.
+      aiLesson: { count: vi.fn().mockResolvedValue(0) },
+    } as any;
     // getAdminOverview cần CSDL thật → chỉ kiểm: không trả bản cũ ngay mà đi làm lại (gọi tới bước đếm số và hỏng ở db giả).
     await expect(generateDigest('o1', due, { db })).rejects.toThrow();
+    expect(db.aiLesson.count).toHaveBeenCalled();
     expect(db.aiDigest.create).not.toHaveBeenCalled();
   });
 
